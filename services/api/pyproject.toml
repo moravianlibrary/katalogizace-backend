@@ -1,5 +1,5 @@
 [project]
-name = "katalogizace-backend"
+name = "api"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -10,4 +10,8 @@ dependencies = [
     "minio>=7.2.16",
     "pillow>=11.3.0",
     "python-dotenv>=1.1.1",
+    "shared",
 ]
+
+[tool.uv.sources]
+shared = { workspace = true }
