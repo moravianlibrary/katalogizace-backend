@@ -62,7 +62,7 @@ def upload_image(bucket_name: str, object_name: str, data: io.BytesIO, length: i
 
 @app.get("/")
 def hello():
-    return {"message": "Hello, World!"}
+    return {"message": "Hello, World!!!"}
 
 
 @app.post("/upload-images")
