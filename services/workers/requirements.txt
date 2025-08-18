@@ -1,0 +1,17 @@
+amqp==5.3.1
+billiard==4.2.1
+celery==5.5.3
+click==8.2.1
+click-didyoumean==0.3.1
+click-plugins==1.1.1.2
+click-repl==0.3.0
+kombu==5.5.4
+packaging==25.0
+prompt-toolkit==3.0.51
+python-dateutil==2.9.0.post0
+redis==6.4.0
+-e file:///Users/vojtechmacala/Dev/katalogizace-backend/services/shared
+six==1.17.0
+tzdata==2025.2
+vine==5.1.0
+wcwidth==0.2.13
