@@ -9,7 +9,8 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.40.6",
-    "hatchet-sdk>=1.17.0", 
+    "hatchet-sdk>=1.17.0",
+    "opencv-python-headless>=4.12.0.88",
 ]
 
 [build-system]
