@@ -1,17 +1,23 @@
 import io
 from botocore.exceptions import ClientError
-from fastapi import FastAPI, UploadFile
+from fastapi import FastAPI, UploadFile, Path
+from typing import Annotated
 from fastapi.middleware.cors import CORSMiddleware
 import urllib3
 from dotenv import load_dotenv
 from shared import MinIOClient
-from shared.workflows import simple_workflow, EmptyModel
+
+from shared.workflows import simple_workflow, ImageProcessingInput
+import os
 
 load_dotenv()
-
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-client = MinIOClient()
+client = MinIOClient(
+    endpoint_url=os.getenv("MINIO_ENDPOINT"),
+    access_key=os.getenv("MINIO_ACCESS_KEY"),
+    secret_key=os.getenv("MINIO_SECRET_KEY"),
+)
 app = FastAPI()
 
 origins = [
@@ -29,17 +35,33 @@ app.add_middleware(
 
 
 @app.get("/")
-def hello():
+def helloo():
     return {"message": "Hello, World!!!"}
 
 
-async def upload_image(image_file: UploadFile):
+@app.get("/books")
+async def get_books():
+    return client.list_books("images")
+
+
+@app.get("/books/{book_id}")
+async def get_book_images(
+    book_id: Annotated[
+        str, Path(title="The uuid of the book for which we want to list the images")
+    ],
+):
+    return client.list_book_images("images", book_id)
+
+
+async def upload_image(image_file: UploadFile, book_uuid: str) -> dict:
     content: bytes = await image_file.read()
     image_stream = io.BytesIO(content)
-
+    image_uuid = client.create_uuid()
     try:
-        client.upload_image("images", image_file.filename, image_stream, len(content))
-        return {"filename": image_file.filename, "status": "uploaded"}
+        object_name = client.upload_image(
+            "images", book_uuid, image_uuid, "raw", image_stream, len(content)
+        )
+        return {"filename": object_name, "status": "uploaded"}
     except ClientError as e:
         return {"filename": image_file.filename, "status": "failed", "error": str(e)}
 
@@ -48,9 +70,12 @@ async def upload_image(image_file: UploadFile):
 async def receive_images(image_files: list[UploadFile]):
     images = []
     for image_file in image_files:
-        upload_result = await upload_image(image_file)
+        book_uuid = client.create_uuid()
+        upload_result = await upload_image(image_file, book_uuid)
         images.append(upload_result)
 
-    workflow_ref = simple_workflow.run_no_wait(EmptyModel())
+        workflow_ref = simple_workflow.run_no_wait(
+            ImageProcessingInput(storage_book_uuid=book_uuid)
+        )
 
     return {"images": images}
