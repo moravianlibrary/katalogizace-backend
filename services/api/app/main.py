@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import urllib3
 from dotenv import load_dotenv
 from shared import MinIOClient
+from shared.workflows import simple_workflow, EmptyModel
 
 load_dotenv()
 
@@ -32,21 +33,24 @@ def hello():
     return {"message": "Hello, World!!!"}
 
 
+async def upload_image(image_file: UploadFile):
+    content: bytes = await image_file.read()
+    image_stream = io.BytesIO(content)
+
+    try:
+        client.upload_image("images", image_file.filename, image_stream, len(content))
+        return {"filename": image_file.filename, "status": "uploaded"}
+    except ClientError as e:
+        return {"filename": image_file.filename, "status": "failed", "error": str(e)}
+
+
 @app.post("/upload-images")
 async def receive_images(image_files: list[UploadFile]):
     images = []
     for image_file in image_files:
-        content: bytes = await image_file.read()
-        image_stream = io.BytesIO(content)
+        upload_result = await upload_image(image_file)
+        images.append(upload_result)
 
-        try:
-            client.upload_image(
-                "images", image_file.filename, image_stream, len(content)
-            )
-            images.append({"filename": image_file.filename, "status": "uploaded"})
-        except ClientError as e:
-            images.append(
-                {"filename": image_file.filename, "status": "failed", "error": str(e)}
-            )
+    workflow_ref = simple_workflow.run_no_wait(EmptyModel())
 
     return {"images": images}

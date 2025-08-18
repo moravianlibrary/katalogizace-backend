@@ -1,12 +1,23 @@
-FROM python:3.12
 
-WORKDIR /code
-ENV PYTHONPATH=/code
-COPY ./requirements.txt /code/requirements.txt
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm AS base
 
-RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
+ENV UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
-COPY ./app ./app
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+
+COPY services/shared services/shared
+COPY services/api services/api
+
+RUN uv sync --frozen --no-dev --project services/api
+
+
+ENV PATH="/app/.venv/bin:${PATH}"
+WORKDIR /app/services/api
 
 EXPOSE 8000
 
