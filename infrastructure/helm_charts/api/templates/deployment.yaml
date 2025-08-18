@@ -38,6 +38,10 @@ spec:
         env:
         - name: MINIO_ENDPOINT
           value: {{ .Values.minio.endpoint | quote }}
+        - name: HATCHET_CLIENT_TLS_STRATEGY
+          value: {{ .Values.hatchet.tlsStrategy | quote }}
+        - name: HATCHET_CLIENT_HOST
+          value: "hatchet-stack-engine.default.svc.cluster.local:7070" 
         - name: MINIO_ACCESS_KEY
           valueFrom:
             secretKeyRef:
@@ -48,5 +52,10 @@ spec:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
               key: secretkey
+        - name: HATCHET_CLIENT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.hatchet.tokenSecretName }}
+              key: HATCHET_CLIENT_TOKEN
         ports:
         - containerPort: {{ .Values.service.targetPort }}

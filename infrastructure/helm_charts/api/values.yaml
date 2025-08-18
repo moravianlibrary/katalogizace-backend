@@ -3,7 +3,7 @@ imagePullSecret: ghcr-login-secret
 replicaCount: 1
 image:
   repository: ghcr.io/vojtam/fastapi-test
-  tag: "0.3"
+  tag: "0.5"
 service:
   port: 8000
   targetPort: 8000
@@ -12,5 +12,9 @@ selectorLabels:
   app: backend
 
 minio:
-  endpoint: minio.minio-tenant.svc.cluster.local:443
+  endpoint: https://minio.minio-tenant.svc.cluster.local:443
   secretName: minio-secret
+
+hatchet:
+  tlsStrategy: none
+  tokenSecretName: hatchet-secret

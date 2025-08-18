@@ -1,0 +1,21 @@
+hatchet:
+  tlsStrategy: none
+  tokenSecretName: hatchet-secret
+
+
+imagePullSecret: ghcr-login-secret
+replicaCount: 2
+image:
+  repository: ghcr.io/vojtam/hatchet-test
+  tag: "0.91"
+service:
+  port: 8000
+  targetPort: 8000
+
+selectorLabels:
+  app: workers
+
+minio:
+  endpoint: minio.minio-tenant.svc.cluster.local:443
+  secretName: minio-secret
+
