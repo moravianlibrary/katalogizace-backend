@@ -10,7 +10,7 @@ class EmptyModel(BaseModel):
 
 
 class ImageProcessingInput(BaseModel):
-    filenames: list[str]
+    storage_book_uuid: str
     bucket_name: str = "images"
 
 
