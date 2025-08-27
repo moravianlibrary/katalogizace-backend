@@ -7,10 +7,14 @@ import urllib3
 from dotenv import load_dotenv
 from shared import MinIOClient
 
-from shared.workflows import simple_workflow, ImageProcessingInput
 import os
 
-load_dotenv()
+from shared.workflows import digitization_workflow, ImageProcessingInput
+
+load_dotenv("../../.env_local")
+print(os.environ)
+
+
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 client = MinIOClient(
@@ -74,7 +78,7 @@ async def receive_images(image_files: list[UploadFile]):
         upload_result = await upload_image(image_file, book_uuid)
         images.append(upload_result)
 
-        workflow_ref = simple_workflow.run_no_wait(
+        workflow_ref = digitization_workflow.run_no_wait(
             ImageProcessingInput(storage_book_uuid=book_uuid)
         )
 
