@@ -1,6 +1,6 @@
 from hatchet_sdk import Hatchet
 import os
-from shared.workflows import simple_workflow
+from shared.workflows import digitization_workflow
 
 hatchet = Hatchet()
 
@@ -9,7 +9,7 @@ hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
 
 
 def main() -> None:
-    worker = hatchet.worker("test-worker", workflows=[simple_workflow])
+    worker = hatchet.worker("test-worker", workflows=[digitization_workflow])
     worker.start()
 
 
