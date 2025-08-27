@@ -13,6 +13,7 @@ class MinIOClient:
             endpoint_url=endpoint_url,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
+            region_name="us-west-2",
             verify=False,
         )
 

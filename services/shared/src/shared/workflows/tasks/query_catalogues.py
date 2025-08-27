@@ -1,0 +1,485 @@
+from hatchet_sdk import Context
+from PyZ3950 import zoom
+import pymarc
+import json
+from enum import Enum
+from rich import print
+from typing import Dict, Any, List, Optional, Union
+
+
+FieldValue = Union[str, Dict[str, Any]]
+RecordDict = Dict[str, Any]
+
+
+extracted_json = """
+{
+    "author": "Charles Dickens",
+    "edition": null,
+    "illustration": null,
+    "notes": "",
+    "place_of_publishing": "PRAHA",
+    "publisher": "ALOISE HYNKA, KNÍHKUPCE",
+    "series": null,
+    "subtitle": "",
+    "title": "DOMBEY A SYN.",
+    "translation": null,
+    "year_of_publishing": 1960
+  }
+"""
+extracted_data = json.loads(extracted_json)
+
+
+class RuleMandatorinness(Enum):
+    REQUIRED = "required"
+    REQUIRED_IF_APPLICABLE = "required_if_applicable"
+    RECOMMENDED = "recommended"
+
+
+def _iter_fields(rec: RecordDict, tag: str) -> List[Dict[str, Any]]:
+    """Return a normalized list of field dicts for a tag."""
+    out: List[Dict[str, Any]] = []
+    for item in rec.get("fields", []):
+        if tag in item:
+            val: FieldValue = item[tag]
+            if isinstance(val, str):
+                # control fields (e.g., 001, 003, 005, 008)
+                out.append({"tag": tag, "control": True, "data": val})
+            else:
+                # data field: {'ind1': ' ', 'ind2': ' ', 'subfields': [{'a':'...'}, ...]}
+                d = {"tag": tag, "control": False}
+                d.update(val)
+                out.append(d)
+    return out
+
+
+def _first_field(rec: RecordDict, tag: str) -> Optional[Dict[str, Any]]:
+    f = _iter_fields(rec, tag)
+    return f[0] if f else None
+
+
+def _has_subfield(field: Optional[Dict[str, Any]], code: str) -> Optional[str]:
+    if not field or field.get("control"):
+        return None
+    for sf in field.get("subfields", []):
+        if code in sf:
+            return sf[code]
+    return None
+
+
+def _has_subfields(field: Optional[Dict[str, Any]], codes: List[str]) -> bool:
+    return all(_has_subfield(field, c) not in (None, "") for c in codes)
+
+
+def _ind(field: Optional[Dict[str, Any]], which: int) -> str:
+    if not field or field.get("control"):
+        return " "
+    return field.get("ind1" if which == 1 else "ind2", " ")
+
+
+def _format_field(field: Optional[Dict[str, Any]]) -> Optional[str]:
+    if not field:
+        return None
+    if field.get("control"):
+        return f"{field['tag']} {field.get('data', '')}"
+    parts = []
+    for sf in field.get("subfields", []):
+        for k, v in sf.items():
+            parts.append(f"${k} {v}")
+    return f"{field['tag']} [{_ind(field, 1)}{_ind(field, 2)}] " + " ".join(parts)
+
+
+def _lang_from_008(f008: Optional[Dict[str, Any]]) -> Optional[str]:
+    if f008 and f008.get("control"):
+        data = f008.get("data", "")
+        if len(data) >= 38:
+            return data[35:38].strip()
+    return None
+
+
+def _get_264_pub(rec: RecordDict) -> Optional[Dict[str, Any]]:
+    # Prefer 264 with ind2 == '1', else any 264, else 260.
+    pubs = [f for f in _iter_fields(rec, "264") if _ind(f, 2) == "1"]
+    if pubs:
+        return pubs[0]
+    any_264 = _iter_fields(rec, "264")
+    if any_264:
+        return any_264[0]
+    return _first_field(rec, "260")
+
+
+def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
+    """
+    Quality checklist for an RDA monograph (MARC21) working on a PyZ3950 'dict' record:
+    {
+      'leader': '...',
+      'fields': [{'001': '...'}, {'245': {'ind1':'1','ind2':'0','subfields':[{'a':'...'},...] }}, ...]
+    }
+    """
+    checks: List[Dict[str, Any]] = []
+
+    # CONTROL
+    leader: str = record.get("leader", "")
+    ldr_ok = isinstance(leader, str) and len(leader) == 24  # navesti
+    f001 = _first_field(record, "001")  # identifikacni cislo
+    f003 = _first_field(record, "003")  # identifikator kontrolniho cisla
+    f005 = _first_field(record, "005")  # Datum posledniho zpracovani
+    f008 = _first_field(record, "008")  # Udaje pevne delky
+
+    f020 = _first_field(
+        record, "020"
+    )  # Mezinarodni standardni cislo knihy ISBN + dostupnost (cena)
+    f020 = _iter_fields(record, "020")
+
+    f020_has_a = (
+        any(_has_subfield(field, "a") for field in f020) if f020 else False
+    )  # ISBN
+    f020_has_c = (
+        any(_has_subfield(field, "c") for field in f020) if f020 else False
+    )  # Dostupnost
+    f020_has_q = (
+        any(_has_subfield(field, "q") for field in f020) if f020 else False
+    )  # Zpřesnění
+
+    checks += [
+        {
+            "name": "Návěští přítomné & délka 24",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": ldr_ok,
+            "evidence": leader,
+        },
+        {
+            "name": "001 Kontrolní číslo",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f001),
+            "evidence": f001.get("data") if f001 else None,
+        },
+        {
+            "name": "003 Identifikátor kontrolního čísla",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f003),
+            "evidence": f003.get("data") if f003 else None,
+        },
+        {
+            "name": "005 Datum posledního zpracování",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f005),
+            "evidence": f005.get("data") if f005 else None,
+        },
+        {
+            "name": "008 Údaje pevné délky",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f008 and len(f008.get("data", "")) >= 40),
+            "evidence": f008.get("data") if f008 else None,
+        },
+        {
+            "name": "020 mezinarodni standardni cislo knihy",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": bool(f020),
+            "evidence": [_format_field(f) for f in f020] if f020 else None,
+        },
+        {
+            "name": "020 $a ISBN",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": f020_has_a,
+            "evidence": [_format_field(f) for f in f020] if f020 else None,
+        },
+        {
+            "name": "020 $c dostupnost",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": f020_has_c,
+            "evidence": [_format_field(f) for f in f020] if f020 else None,
+        },
+        {
+            "name": "020 $q zpřesnění",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": f020_has_q,
+            "evidence": [_format_field(f) for f in f020] if f020 else None,
+        },
+    ]
+
+    f040 = _iter_fields(
+        record, "040"
+    )  # Zdroj katalogizace $aBOA001$bcze$dOSA001$dABA001$erda
+    f040_has_a = any(_has_subfield(field, "a") for field in f040) if f040 else False
+    f040_has_b = any(_has_subfield(field, "b") for field in f040) if f040 else False
+    f040_has_c = any(_has_subfield(field, "c") for field in f040) if f040 else False
+    f040_has_d = any(_has_subfield(field, "d") for field in f040) if f040 else False
+    f040_has_e = any(_has_subfield(field, "e") for field in f040) if f040 else False
+
+    checks += [
+        {
+            "name": "040 Zdroj katalogizace (NO)",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f040),
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+        {
+            "name": "040 $a Agentura zajišťující původní katalogizaci (NO)",  # typicky sigla knihovny
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": f040_has_a,
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+        {
+            "name": "040 $b jazyk katalogizace (NO)",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": f040_has_b,
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+        {
+            "name": "040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u retrokonverze zaznamu z listku
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": f040_has_c,
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+        {
+            "name": "040 $d Agentura, která záznam modifikovala (O)",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": f040_has_d,
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+        {
+            "name": "040 $e Použitá pravidla popisu (NO)",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": f040_has_e,
+            "evidence": [_format_field(f) for f in f040] if f040 else None,
+        },
+    ]
+
+    # Jazyk (008 / 041)
+    lang_008 = _lang_from_008(f008)
+    f041 = _iter_fields(record, "041")
+    has_lang = bool(lang_008 or f041)
+    checks += [
+        {
+            "name": "Jazyk vydani (008/35-37 or 041)",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": has_lang,
+            "evidence": {
+                "008_lang": lang_008,
+                "041": [_format_field(f) for f in f041] if f041 else None,
+            },
+        },
+    ]
+
+    # RESPONSIBILITY (1XX)
+    f100 = _first_field(record, "100")
+    f110 = _first_field(record, "110")
+    f111 = _first_field(record, "111")
+    has_creator_1xx = bool(f100 or f110 or f111)
+    checks += [
+        {
+            "name": "100 Hlavni zahlavi: osobni jmeno",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": bool(f100),
+            "evidence": _format_field(f100) if bool(f100) else None,
+        },
+        {
+            "name": "110 Hlavni zahlavi: jmeno korporace",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": bool(f110),
+            "evidence": _format_field(f110) if bool(f110) else None,
+        },
+        {
+            "name": "111 Hlavni zahlavi: jmeno akce",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": bool(f111),
+            "evidence": _format_field(f111) if bool(f111) else None,
+        },
+    ]
+
+    # TITLE
+    f245 = _first_field(record, "245")
+    checks += [
+        {
+            "name": "245 $a Nazev",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(_has_subfield(f245, "a")),
+            "evidence": _format_field(f245) if f245 else None,
+        },
+    ]
+
+    # RESPONSIBILITY STATEMENT (245 $c)
+    f245c = _has_subfield(f245, "c")
+    checks += [
+        {
+            "name": "245 $c Udaj o odpovědnosti",
+            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "ok": bool(f245c),
+            "evidence": f245c,
+        },
+    ]
+
+    # PUBLICATION (264/260)
+    f264_pub = _get_264_pub(record)
+    pub_ok = _has_subfields(f264_pub, ["a", "b", "c"])
+    checks += [
+        {
+            "name": "Nakladatel (prefer 264 ind2=1) with $a $b $c",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": pub_ok,
+            "evidence": _format_field(f264_pub),
+        },
+    ]
+
+    # RDA 336/337/338
+    f336 = _iter_fields(record, "336")
+    f338 = _iter_fields(record, "338")
+    checks += [
+        {
+            "name": "336 Typ obsahu",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f336),
+            "evidence": _format_field(f336[0]) if f336 else None,
+        },
+        {
+            "name": "338 Typ nosiče",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f338),
+            "evidence": _format_field(f338[0]) if f338 else None,
+        },
+    ]
+
+    # EXTENT (300)
+    f300 = _iter_fields(record, "300")
+    checks += [
+        {
+            "name": "300 Fyzicky popis",
+            "rule": RuleMandatorinness.REQUIRED,
+            "ok": bool(f300),
+            "evidence": _format_field(f300[0]) if f300 else None,
+        },
+    ]
+    # --- scoring & status ---
+    required = [c for c in checks if c["rule"] == RuleMandatorinness.REQUIRED]
+    req_if = [
+        c for c in checks if c["rule"] == RuleMandatorinness.REQUIRED_IF_APPLICABLE
+    ]
+    recommended = [c for c in checks if c["rule"] == RuleMandatorinness.RECOMMENDED]
+
+    required_present = sum(c["ok"] for c in required)
+    status = "pass" if required_present == len(required) else "needs_review"
+
+    # Nudge to review if 336/337/338 are missing even when other requireds pass
+    rda_block_ok = checks[-6]["ok"] and checks[-5]["ok"] and checks[-4]["ok"]
+    if status == "pass" and not rda_block_ok:
+        status = "needs_review"
+
+    return {
+        "record_id": f001.get("data") if f001 else None,
+        "status": status,
+        "score": {
+            "required_present": required_present,
+            "required_total": len(required),
+            "required_if_applicable_present": sum(c["ok"] for c in req_if),
+            "required_if_applicable_total": len(req_if),
+            "recommended_present": sum(c["ok"] for c in recommended),
+            "recommended_total": len(recommended),
+        },
+        "checks": checks,
+    }
+
+
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "SKC"
+# conn.charset = "MARC-8"
+
+# q = zoom.Query(
+#     "PQF",
+#     '@and @attr 1=4 "Děti" @attr 1=1003 "Bouška, Sigismund"',
+# )
+# # q = zoom.Query("PQF", '@attr 1=1003 "Capek, Karel"')
+# res = conn.search(q)
+
+# print("hits:", len(res))
+# if len(res) > 0:
+#     for i in range(len(res)):
+#         record = res[i]
+#         raw_data = record.data
+#         raw_data = raw_data.encode("latin-1")
+#         record = pymarc.Record(data=raw_data)
+#         record_dict = record.as_dict()
+#         quality = rda_monograph_quality_dict(record_dict)
+#         # print(record)
+#         print(quality)
+# conn.close()
+
+
+def _pqf_term(use, term, *, relation=None, structure=None):
+    parts = [f"@attr 1={use}"]
+    if relation is not None:
+        parts.append(f"@attr 2={relation}")
+    if structure is not None:
+        parts.append(f"@attr 4={structure}")
+    parts.append(f'"{term}"')
+    return " ".join(parts)
+
+
+def search_for_existing_records(extracted_data: dict):
+    conn = zoom.Connection("aleph.nkp.cz", 9991)
+    conn.databaseName = "SKC"
+    conn.charset = "MARC-8"
+
+    title = extracted_data["title"]
+    if extracted_data["subtitle"] is not None:
+        title += f" {extracted_data['subtitle']}"
+    print(title)
+
+    q_title = _pqf_term(4, title)
+    q_author = _pqf_term(1003, extracted_data["author"])
+    q_year = _pqf_term(31, extracted_data["year_of_publishing"])
+    query = zoom.Query(
+        "PQF",
+        f"@and @and {q_title} {q_author} {q_year}",
+    )
+
+    res = conn.search(query)
+    print(len(res))
+    record_quality_list = []
+    if len(res) > 0:
+        for i in range(len(res)):
+            record = res[i]
+            raw_data = record.data
+            raw_data = raw_data.encode("latin-1")
+            record = pymarc.Record(data=raw_data)
+            record_dict = record.as_dict()
+            quality_assessment = rda_monograph_quality_dict(record_dict)
+            record_quality_list.append(quality_assessment)
+
+    return record_quality_list
+
+
+def search_for_author(extracted_data: dict):
+    conn = zoom.Connection("aleph.nkp.cz", 9991)
+    conn.databaseName = "AUT"
+    conn.charset = "MARC-8"
+
+    q_author = extracted_data["author"]
+
+    query = zoom.Query("PQF", f'@attr 1=1003 "{q_author}"')
+    res = conn.search(query)
+
+    results = []
+    if len(res) > 0:
+        for i in range(len(res)):
+            record = res[i]
+            raw_data = record.data
+            raw_data = raw_data.encode("latin-1")
+            record = pymarc.Record(data=raw_data)
+            record_dict = record.as_dict()
+            results.append(record_dict)
+
+
+def register(workflow, services, parents=None):
+    @workflow.task(parents=parents)
+    def query_catalogues(input, ctx: Context) -> dict:
+        extracted_bib_data = ctx.task_output(parents[0])["result"]
+        existing_records_assessment = search_for_existing_records(extracted_bib_data)
+        author_matches = search_for_author(extracted_bib_data)
+        return {
+            "result": {
+                "existing_records_assessment": existing_records_assessment,
+                "author_matches": author_matches,
+            }
+        }
+
+    return query_catalogues
