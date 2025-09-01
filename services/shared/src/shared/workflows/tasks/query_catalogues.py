@@ -5,27 +5,49 @@ import json
 from enum import Enum
 from rich import print
 from typing import Dict, Any, List, Optional, Union
-
+import re
+from typing import Iterable, Tuple
 
 FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
 
 
+year_pattern = r"\d{4}"
+
 extracted_json = """
 {
-    "author": "Charles Dickens",
+  "title": "MLADÍ HRDINOVÉ",
+  "subtitle": "Román pro mládež",
+  "author": "F. H. ŠUBERT",
+  "place_of_publishing": "PRAHA",
+  "year_of_publishing": 1945,
+  "edition": null,
+  "series": null,
+  "publisher": "Karel Chromovský",
+  "translation": null,
+  "illustration": null,
+  "notes": "Imprint reads: 'Nakladatel Karel Chromovský, Praha XII.'"
+}
+
+
+"""
+
+extracted_json = """
+{
+    "author": "Dr. Josef Folprecht",
     "edition": null,
     "illustration": null,
-    "notes": "",
-    "place_of_publishing": "PRAHA",
-    "publisher": "ALOISE HYNKA, KNÍHKUPCE",
+    "notes": null,
+    "place_of_publishing": "Praha",
+    "publisher": "Nákladem Československého ústavu zahraničního v Praze",
     "series": null,
-    "subtitle": "",
-    "title": "DOMBEY A SYN.",
+    "subtitle": null,
+    "title": "Studie o povaze zahraničních krajanaů",
     "translation": null,
-    "year_of_publishing": 1960
+    "year_of_publishing": 1947
   }
 """
+
 extracted_data = json.loads(extracted_json)
 
 
@@ -379,6 +401,211 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     }
 
 
+def extract_author_info(marc: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Expected input shape (example):
+    {
+      "leader": "01420cz  a2200373n  4500",
+      "fields": [
+         {"001": "jn19990001747"},
+         {"003": "CZ PrNK"},
+         {"046": {"ind1":" ", "ind2":" ", "subfields":[{"f":"1812"},{"g":"1870"}]}},
+         {"100": {"ind1":"1","ind2":" ", "subfields":[{"a":"Dickens, Charles,"},{"d":"1812-1870"},{"7":"jn19990001747"}]}},
+         ...
+      ]
+    }
+    """
+
+    def iter_fields(tag: str) -> Iterable[Dict[str, Any]]:
+        for f in marc.get("fields", []):
+            if tag in f:
+                yield f[tag]
+
+    def first_control(tag: str) -> Optional[str]:
+        for f in marc.get("fields", []):
+            if tag in f and isinstance(f[tag], str):
+                return f[tag]
+        return None
+
+    def all_control(tag: str) -> List[str]:
+        out = []
+        for f in marc.get("fields", []):
+            if tag in f and isinstance(f[tag], str):
+                out.append(f[tag])
+        return out
+
+    def subfields_map(field_obj: Dict[str, Any]) -> List[Tuple[str, str]]:
+        """Return list of (code, value) pairs from datafield.subfields."""
+        sfs = field_obj.get("subfields", [])
+        pairs = []
+        for item in sfs:
+            if isinstance(item, dict):
+                for k, v in item.items():
+                    pairs.append((k, v))
+        return pairs
+
+    def get_subs(field_obj: Dict[str, Any], code: str) -> List[str]:
+        return [v for (c, v) in subfields_map(field_obj) if c == code]
+
+    rec_001 = first_control("001")
+    rec_003 = first_control("003")
+
+    other_ids: List[Dict[str, str]] = []
+    for f in iter_fields("024"):
+        vals_a = get_subs(f, "a")
+        src = get_subs(f, "2")
+        src_val = src[0] if src else None
+        for v in vals_a:
+            other_ids.append({"type": src_val or "unknown", "value": v})
+
+    for f in iter_fields("035"):
+        vals_a = get_subs(f, "a")
+        for v in vals_a:
+            other_ids.append({"type": "035", "value": v})
+
+    authorized_name = {"a": None, "q": None, "d": None, "c": None, "0": None, "7": None}
+    auth_100 = next(iter(iter_fields("100")), None)
+    if auth_100:
+        for code in ("a", "q", "d", "c", "0", "7"):
+            vals = get_subs(auth_100, code)
+            if vals:
+                authorized_name[code] = vals[0]
+
+    # ---- Dates (prefer 046) ----
+    birth = death = None
+    f046 = next(iter(iter_fields("046")), None)
+    if f046:
+        birth_subfield = get_subs(f046, "f")
+        if birth_subfield:
+            birth_match = re.search(year_pattern, get_subs(f046, "f")[0])
+            birth = birth_match.group() if birth_match else None
+        death_subfield = get_subs(f046, "g")
+        if death_subfield:
+            death_match = re.search(year_pattern, get_subs(f046, "g")[0])
+            death = death_match.group() if death_match else None
+
+    if not birth or not death:
+        d_100 = authorized_name.get("d")
+        if isinstance(d_100, str) and "-" in d_100:
+            parts = d_100.split("-", 1)
+            birth = birth or (parts[0].strip() or None)
+            death = death or (parts[1].strip() or None)
+            if birth is not None:
+                birth_match = re.search(year_pattern, birth)
+                birth = birth_match.group() if birth_match else None
+
+            if death is not None:
+                death_match = re.search(year_pattern, death)
+                death = death_match.group() if death_match else None
+
+    # ---- Places (370) ----
+    places = {
+        "birth": None,  # 370$a
+        "death": None,  # 370$b
+        "country": [],  # 370$c
+        "residence": [],  # 370$e
+        "other": [],  # 370$f
+    }
+
+    for f in iter_fields("370"):
+        a = get_subs(f, "a")
+        b = get_subs(f, "b")
+        c = get_subs(f, "c")
+        e = get_subs(f, "e")
+        ff = get_subs(f, "f")
+
+        if a and not places["birth"]:
+            match = re.search(year_pattern, a[0])
+            places["birth"] = match.group() if match else None
+        if b and not places["death"]:
+            match = re.search(year_pattern, b[0])
+            places["death"] = match.group() if match else None
+        places["country"].extend(c)
+        places["residence"].extend(e)
+        places["other"].extend(ff)
+
+    # ---- Occupation / Field / Language / Gender ----
+    occupation: List[str] = []
+    for f in iter_fields("374"):
+        occupation.extend(get_subs(f, "a"))
+
+    field_of_activity: List[str] = []
+    for f in iter_fields("372"):
+        field_of_activity.extend(get_subs(f, "a"))
+
+    languages: List[str] = []
+    for f in iter_fields("377"):
+        languages.extend(get_subs(f, "a"))
+
+    gender: Optional[str] = None
+    for f in iter_fields("375"):
+        vals = get_subs(f, "a")
+        if vals and not gender:
+            gender = vals[0]
+
+    def name_bundle(field_obj: Dict[str, Any]) -> Dict[str, Optional[str]]:
+        return {
+            "a": (get_subs(field_obj, "a") or [None])[0],
+            "q": (get_subs(field_obj, "q") or [None])[0],
+            "d": (get_subs(field_obj, "d") or [None])[0],
+            "0": (get_subs(field_obj, "0") or [None])[0],
+            "1": (get_subs(field_obj, "1") or [None])[0],
+        }
+
+    variants: List[Dict[str, Optional[str]]] = []
+    for f in iter_fields("400"):
+        variants.append(name_bundle(f))
+
+    related_identities: List[Dict[str, Optional[str]]] = []
+    for f in iter_fields("500"):
+        related_identities.append(name_bundle(f))
+
+    notes_bio: List[str] = []
+    for f in iter_fields("678"):
+        notes_bio.extend(get_subs(f, "a"))
+
+    sources: List[str] = []
+    for f in iter_fields("670"):
+        a_vals = get_subs(f, "a")
+        b_vals = get_subs(f, "b")
+        if a_vals and b_vals:
+            sources.append(f"{a_vals[0]} — {b_vals[0]}")
+        elif a_vals:
+            sources.extend(a_vals)
+        elif b_vals:
+            sources.extend(b_vals)
+
+    external_links: List[str] = []
+    for f in iter_fields("856"):
+        external_links.extend(get_subs(f, "u"))
+
+    payload: Dict[str, Any] = {
+        "record_id": {"001": rec_001, "003": rec_003},
+        "other_ids": other_ids or [],
+        "authorized_name": {
+            "a": authorized_name["a"],
+            "q": authorized_name["q"],
+            "d": authorized_name["d"],
+            "c": authorized_name["c"],
+            "0": authorized_name["0"],
+            "7": authorized_name["7"],
+        },
+        "dates": {"birth": birth, "death": death},
+        "places": places,
+        "occupation": occupation,
+        "field_of_activity": field_of_activity,
+        "languages": languages,
+        "gender": gender,
+        "variants": variants,
+        "related_identities": related_identities,
+        "notes_bio": notes_bio,
+        "sources": sources,
+        "external_links": external_links,
+    }
+
+    return payload
+
+
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
 # conn.databaseName = "SKC"
 # conn.charset = "MARC-8"
@@ -453,20 +680,27 @@ def search_for_author(extracted_data: dict):
     conn.databaseName = "AUT"
     conn.charset = "MARC-8"
 
-    q_author = extracted_data["author"]
-
-    query = zoom.Query("PQF", f'@attr 1=1003 "{q_author}"')
-    res = conn.search(query)
-
+    q_author_whole_name = extracted_data["author"]
     results = []
-    if len(res) > 0:
-        for i in range(len(res)):
-            record = res[i]
-            raw_data = record.data
-            raw_data = raw_data.encode("latin-1")
-            record = pymarc.Record(data=raw_data)
-            record_dict = record.as_dict()
-            results.append(record_dict)
+    if q_author_whole_name is not None:
+        q_author_surname = extracted_data["author"].split(" ")[-1]
+
+        query = zoom.Query(
+            "PQF",
+            f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"',
+        )
+        res = conn.search(query)
+        print(len(res))
+
+        if len(res) > 0:
+            for i in range(len(res)):
+                record = res[i]
+                raw_data = record.data
+                raw_data = raw_data.encode("latin-1")
+                record = pymarc.Record(data=raw_data)
+                record_dict = record.as_dict()
+                results.append(record_dict)
+    return results
 
 
 def register(workflow, services, parents=None):
@@ -474,11 +708,16 @@ def register(workflow, services, parents=None):
     def query_catalogues(input, ctx: Context) -> dict:
         extracted_bib_data = ctx.task_output(parents[0])["result"]
         existing_records_assessment = search_for_existing_records(extracted_bib_data)
-        author_matches = search_for_author(extracted_bib_data)
+        author_records = search_for_author(extracted_bib_data)
+        extracted_author_info = [
+            extract_author_info(record_dict) for record_dict in author_records
+        ]
         return {
             "result": {
+                "extracted_bib_data": extracted_bib_data,
                 "existing_records_assessment": existing_records_assessment,
-                "author_matches": author_matches,
+                "author_records": author_records,
+                "extracted_author_info": extracted_author_info,
             }
         }
 
