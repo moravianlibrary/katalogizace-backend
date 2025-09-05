@@ -14,3 +14,7 @@ class Services:
             base_url=os.getenv("OPENAI_BASE_URL", "http://localhost:1234/v1"),
             api_key=os.getenv("OPENAI_API_KEY", "lm-studio"),
         )
+
+        self.llm_api = OpenAI(
+            base_url=os.getenv("API_BASE_URL"), api_key=os.getenv("API_KEY")
+        )
