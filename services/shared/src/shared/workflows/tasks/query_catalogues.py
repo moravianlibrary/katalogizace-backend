@@ -3,10 +3,13 @@ from PyZ3950 import zoom
 import pymarc
 import json
 from enum import Enum
-from rich import print
 from typing import Dict, Any, List, Optional, Union
 import re
 from typing import Iterable, Tuple
+import logging
+from datetime import timedelta
+
+logger = logging.getLogger(__name__)
 
 FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
@@ -51,7 +54,7 @@ extracted_json = """
 extracted_data = json.loads(extracted_json)
 
 
-class RuleMandatorinness(Enum):
+class RuleMandatoriness(Enum):
     REQUIRED = "required"
     REQUIRED_IF_APPLICABLE = "required_if_applicable"
     RECOMMENDED = "recommended"
@@ -165,55 +168,55 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "Návěští přítomné & délka 24",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": ldr_ok,
             "evidence": leader,
         },
         {
             "name": "001 Kontrolní číslo",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f001),
             "evidence": f001.get("data") if f001 else None,
         },
         {
             "name": "003 Identifikátor kontrolního čísla",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f003),
             "evidence": f003.get("data") if f003 else None,
         },
         {
             "name": "005 Datum posledního zpracování",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f005),
             "evidence": f005.get("data") if f005 else None,
         },
         {
             "name": "008 Údaje pevné délky",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f008 and len(f008.get("data", "")) >= 40),
             "evidence": f008.get("data") if f008 else None,
         },
         {
             "name": "020 mezinarodni standardni cislo knihy",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": bool(f020),
             "evidence": [_format_field(f) for f in f020] if f020 else None,
         },
         {
             "name": "020 $a ISBN",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": f020_has_a,
             "evidence": [_format_field(f) for f in f020] if f020 else None,
         },
         {
             "name": "020 $c dostupnost",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": f020_has_c,
             "evidence": [_format_field(f) for f in f020] if f020 else None,
         },
         {
             "name": "020 $q zpřesnění",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": f020_has_q,
             "evidence": [_format_field(f) for f in f020] if f020 else None,
         },
@@ -231,37 +234,37 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "040 Zdroj katalogizace (NO)",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f040),
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
         {
             "name": "040 $a Agentura zajišťující původní katalogizaci (NO)",  # typicky sigla knihovny
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": f040_has_a,
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
         {
             "name": "040 $b jazyk katalogizace (NO)",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": f040_has_b,
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
         {
             "name": "040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u retrokonverze zaznamu z listku
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": f040_has_c,
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
         {
             "name": "040 $d Agentura, která záznam modifikovala (O)",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": f040_has_d,
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
         {
             "name": "040 $e Použitá pravidla popisu (NO)",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": f040_has_e,
             "evidence": [_format_field(f) for f in f040] if f040 else None,
         },
@@ -274,7 +277,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "Jazyk vydani (008/35-37 or 041)",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": has_lang,
             "evidence": {
                 "008_lang": lang_008,
@@ -291,19 +294,19 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "100 Hlavni zahlavi: osobni jmeno",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": bool(f100),
             "evidence": _format_field(f100) if bool(f100) else None,
         },
         {
             "name": "110 Hlavni zahlavi: jmeno korporace",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": bool(f110),
             "evidence": _format_field(f110) if bool(f110) else None,
         },
         {
             "name": "111 Hlavni zahlavi: jmeno akce",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": bool(f111),
             "evidence": _format_field(f111) if bool(f111) else None,
         },
@@ -314,7 +317,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "245 $a Nazev",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(_has_subfield(f245, "a")),
             "evidence": _format_field(f245) if f245 else None,
         },
@@ -325,7 +328,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "245 $c Udaj o odpovědnosti",
-            "rule": RuleMandatorinness.REQUIRED_IF_APPLICABLE,
+            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             "ok": bool(f245c),
             "evidence": f245c,
         },
@@ -337,7 +340,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "Nakladatel (prefer 264 ind2=1) with $a $b $c",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": pub_ok,
             "evidence": _format_field(f264_pub),
         },
@@ -349,13 +352,13 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "336 Typ obsahu",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f336),
             "evidence": _format_field(f336[0]) if f336 else None,
         },
         {
             "name": "338 Typ nosiče",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f338),
             "evidence": _format_field(f338[0]) if f338 else None,
         },
@@ -366,17 +369,17 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     checks += [
         {
             "name": "300 Fyzicky popis",
-            "rule": RuleMandatorinness.REQUIRED,
+            "rule": RuleMandatoriness.REQUIRED,
             "ok": bool(f300),
             "evidence": _format_field(f300[0]) if f300 else None,
         },
     ]
     # --- scoring & status ---
-    required = [c for c in checks if c["rule"] == RuleMandatorinness.REQUIRED]
+    required = [c for c in checks if c["rule"] == RuleMandatoriness.REQUIRED]
     req_if = [
-        c for c in checks if c["rule"] == RuleMandatorinness.REQUIRED_IF_APPLICABLE
+        c for c in checks if c["rule"] == RuleMandatoriness.REQUIRED_IF_APPLICABLE
     ]
-    recommended = [c for c in checks if c["rule"] == RuleMandatorinness.RECOMMENDED]
+    recommended = [c for c in checks if c["rule"] == RuleMandatoriness.RECOMMENDED]
 
     required_present = sum(c["ok"] for c in required)
     status = "pass" if required_present == len(required) else "needs_review"
@@ -649,7 +652,6 @@ def search_for_existing_records(extracted_data: dict):
     title = extracted_data["title"]
     if extracted_data["subtitle"] is not None:
         title += f" {extracted_data['subtitle']}"
-    print(title)
 
     q_title = _pqf_term(4, title)
     q_author = _pqf_term(1003, extracted_data["author"])
@@ -658,10 +660,13 @@ def search_for_existing_records(extracted_data: dict):
         "PQF",
         f"@and @and {q_title} {q_author} {q_year}",
     )
+    logger.info("PQF query (SKC): %s", f"@and @and {q_title} {q_author} {q_year}")
 
     res = conn.search(query)
-    print(len(res))
+
+    logger.info(f"Found {len(res)} entries in the SKC catalogue")
     record_quality_list = []
+    record_dicts = []
     if len(res) > 0:
         for i in range(len(res)):
             record = res[i]
@@ -669,10 +674,33 @@ def search_for_existing_records(extracted_data: dict):
             raw_data = raw_data.encode("latin-1")
             record = pymarc.Record(data=raw_data)
             record_dict = record.as_dict()
+            record_dicts.append(record_dict)
             quality_assessment = rda_monograph_quality_dict(record_dict)
             record_quality_list.append(quality_assessment)
 
-    return record_quality_list
+    return record_quality_list, record_dicts
+
+
+_HONORIFICS = {
+    "dr.",
+    "doc.",
+    "mgr.",
+    "ing.",
+    "prof.",
+    "phdr.",
+    "ph.d.",
+    "thdr.",
+    "rndr.",
+}
+
+
+def _strip_honorifics(name: str) -> str:
+    parts = [
+        p
+        for p in name.replace(",", " ").split()
+        if p.lower().strip(".") not in _HONORIFICS
+    ]
+    return " ".join(parts).strip()
 
 
 def search_for_author(extracted_data: dict):
@@ -680,18 +708,22 @@ def search_for_author(extracted_data: dict):
     conn.databaseName = "AUT"
     conn.charset = "MARC-8"
 
-    q_author_whole_name = extracted_data["author"]
     results = []
-    if q_author_whole_name is not None:
+    if extracted_data["author"] is not None:
+        q_author_whole_name = _strip_honorifics(extracted_data["author"])
         q_author_surname = extracted_data["author"].split(" ")[-1]
 
         query = zoom.Query(
             "PQF",
             f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"',
         )
-        res = conn.search(query)
-        print(len(res))
 
+        logger.info(
+            f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"'
+        )
+        res = conn.search(query)
+
+        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
         if len(res) > 0:
             for i in range(len(res)):
                 record = res[i]
@@ -704,10 +736,12 @@ def search_for_author(extracted_data: dict):
 
 
 def register(workflow, services, parents=None):
-    @workflow.task(parents=parents)
+    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
     def query_catalogues(input, ctx: Context) -> dict:
         extracted_bib_data = ctx.task_output(parents[0])["result"]
-        existing_records_assessment = search_for_existing_records(extracted_bib_data)
+        existing_records_assessment, record_dicts = search_for_existing_records(
+            extracted_bib_data
+        )
         author_records = search_for_author(extracted_bib_data)
         extracted_author_info = [
             extract_author_info(record_dict) for record_dict in author_records
@@ -715,6 +749,7 @@ def register(workflow, services, parents=None):
         return {
             "result": {
                 "extracted_bib_data": extracted_bib_data,
+                "existing_records": record_dicts,
                 "existing_records_assessment": existing_records_assessment,
                 "author_records": author_records,
                 "extracted_author_info": extracted_author_info,
