@@ -73,13 +73,14 @@ async def upload_image(image_file: UploadFile, book_uuid: str) -> dict:
 @app.post("/upload-images")
 async def receive_images(image_files: list[UploadFile]):
     images = []
+    book_uuid = client.create_uuid()
     for image_file in image_files:
-        book_uuid = client.create_uuid()
         upload_result = await upload_image(image_file, book_uuid)
         images.append(upload_result)
 
-        workflow_ref = digitization_workflow.run_no_wait(
-            ImageProcessingInput(storage_book_uuid=book_uuid)
-        )
+    workflow_ref = digitization_workflow.run_no_wait(
+        ImageProcessingInput(storage_book_uuid=book_uuid)
+    )
+    print(workflow_ref)
 
     return {"images": images}
