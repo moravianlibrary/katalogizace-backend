@@ -4,6 +4,10 @@ import cv2
 import io
 import numpy as np
 from PIL import Image
+import logging
+from datetime import timedelta
+
+logger = logging.getLogger(__name__)
 
 
 def preprocess_image(image):
@@ -15,9 +19,8 @@ def preprocess_image(image):
 
 
 def register(workflow, services):
-    @workflow.task()
+    @workflow.task(execution_timeout=timedelta(minutes=2))
     def preprocess_images(input: ImageProcessingInput, ctx: Context) -> dict:
-        print(input)
         raw_image_names = services.storage.list_book_images(
             "images", input.storage_book_uuid, "raw"
         )
@@ -26,6 +29,7 @@ def register(workflow, services):
         ]
 
         print(len(images))
+        logger.info(f"Book {input.storage_book_uuid} has {len(images)} images")
         processed = []
         for i, image in enumerate(images):
             image = image.convert("RGB")
@@ -47,6 +51,8 @@ def register(workflow, services):
             )
 
         print(len(processed))
+
+        logger.info(f"Book {input.storage_book_uuid} processed {len(processed)} images")
         return {"processed_count": len(processed)}
 
     return preprocess_images
