@@ -1,7 +1,7 @@
-from hatchet_sdk import Hatchet
+from hatchet_sdk import Hatchet, ClientConfig
 import os
 from .services import Services
-
+import logging
 from .tasks.preprocess_images import register as register_preprocess
 from .tasks.extract_OCR import register as register_OCR
 from .tasks.assign_bib_info import register as register_bib_assign
@@ -9,7 +9,11 @@ from .tasks.query_catalogues import register as register_query_catalogues
 from .tasks.disambiguate import register as register_disambiguate
 from .tasks.postprocessing import register as register_postprocessing
 
-hatchet = Hatchet()
+logging.basicConfig(level=logging.INFO)
+root_logger = logging.getLogger()
+
+hatchet = Hatchet(config=ClientConfig(logger=root_logger))
+
 hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
 
 services = Services()
