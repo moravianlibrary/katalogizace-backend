@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from typing import Optional
+from .general import TaskOutput
 
 
 class BibliographyRecord(BaseModel):
@@ -23,3 +24,7 @@ class BibliographyRecord(BaseModel):
     translated_from: Optional[str] = None
 
     isbn: Optional[str] = None
+
+
+class AssignBibInfoOutput(TaskOutput):
+    result: Optional[BibliographyRecord]
