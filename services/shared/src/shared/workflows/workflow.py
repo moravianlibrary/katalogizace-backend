@@ -31,8 +31,18 @@ query_catalogues_task = register_query_catalogues(
     digitization_workflow, services, parents=[assign_bib_info_task]
 )
 disambiguate_task = register_disambiguate(
-    digitization_workflow, services, parents=[query_catalogues_task]
+    digitization_workflow,
+    services,
+    parents=[query_catalogues_task, assign_bib_info_task],
 )
 postprocessing_task = register_postprocessing(
-    digitization_workflow, services, parents=[disambiguate_task]
+    digitization_workflow,
+    services,
+    parents=[
+        preprocess_task,
+        OCR_task,
+        assign_bib_info_task,
+        query_catalogues_task,
+        disambiguate_task,
+    ],
 )
