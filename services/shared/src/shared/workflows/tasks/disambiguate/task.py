@@ -1,12 +1,14 @@
 from hatchet_sdk import Context
 from datetime import timedelta
-from pydantic import BaseModel
-from typing import List
 import os
 from shared.utils import try_and_parse_response
 import logging
 from shared.models.query_catalogues import QueryCataloguesOutput
 from shared.models.assign_bib_info import AssignBibInfoOutput
+from shared.models.disambiguate import (
+    AuthorDisambiguationOutput,
+    DisambiguationTaskOutput,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -172,17 +174,6 @@ info = """
 # print(completion.choices[0].message.content)
 
 
-class DisambiguationOutput(BaseModel):
-    record_id: str
-    author_name: str
-    match_probability: float
-    reasoning: str
-
-
-class ResponseOutput(BaseModel):
-    author_records: List[DisambiguationOutput]
-
-
 def register(workflow, services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
     def disambiguate(input, ctx: Context) -> dict:
@@ -242,7 +233,7 @@ def register(workflow, services, parents=None):
 
                             
                             Ensure your response follows this schema, for each record, return a json dict specifying the given information: \n
-                            {ResponseOutput.model_json_schema()}
+                            {AuthorDisambiguationOutput.model_json_schema()}
                             """,
                         }
                     ],
@@ -252,8 +243,13 @@ def register(workflow, services, parents=None):
         )
         result = completion.choices[0].message.content
         result_dict = try_and_parse_response(result)
-        print(result_dict)
+        author_assessments = AuthorDisambiguationOutput.model_validate(result_dict)
+        task_output = DisambiguationTaskOutput(
+            result=author_assessments,
+            status="Task finished successfully",
+        )
+        print(task_output)
 
-        return {"result": result_dict}
+        return task_output
 
     return disambiguate
