@@ -1,11 +1,12 @@
 from PyZ3950 import zoom
 import pymarc
-import json
 from enum import Enum
 from typing import Dict, Any, List, Optional, Union
 import re
 from typing import Iterable, Tuple
 import logging
+from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.query_catalogues import BookRecordAssessment, AuthorRecord
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ extracted_json = """
   }
 """
 
-extracted_data = json.loads(extracted_json)
+# extracted_data = json.loads(extracted_json)
 
 
 class RuleMandatoriness(Enum):
@@ -387,7 +388,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     if status == "pass" and not rda_block_ok:
         status = "needs_review"
 
-    return {
+    quality_dict = {
         "record_id": f001.get("data") if f001 else None,
         "status": status,
         "score": {
@@ -400,6 +401,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
         },
         "checks": checks,
     }
+    return BookRecordAssessment.model_validate(quality_dict)
 
 
 def extract_author_info(marc: Dict[str, Any]) -> Dict[str, Any]:
@@ -603,8 +605,7 @@ def extract_author_info(marc: Dict[str, Any]) -> Dict[str, Any]:
         "sources": sources,
         "external_links": external_links,
     }
-
-    return payload
+    return AuthorRecord.model_validate(payload)
 
 
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
@@ -642,18 +643,19 @@ def _pqf_term(use, term, *, relation=None, structure=None):
     return " ".join(parts)
 
 
-def search_for_existing_records(extracted_data: dict):
+def search_for_existing_records(extracted_data: BibliographyRecord):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
     conn.charset = "MARC-8"
 
-    title = extracted_data["title"]
-    if extracted_data["subtitle"] is not None:
-        title += f" {extracted_data['subtitle']}"
+    title = extracted_data.title
+    print(type(extracted_data))
+    if extracted_data.subtitle is not None:
+        title += f" {extracted_data.subtitle}"
 
     q_title = _pqf_term(4, title)
-    q_author = _pqf_term(1003, extracted_data["author"])
-    q_year = _pqf_term(31, extracted_data["year_of_publishing"])
+    q_author = _pqf_term(1003, extracted_data.author)
+    q_year = _pqf_term(31, extracted_data.year_of_publishing)
     query = zoom.Query(
         "PQF",
         f"@and @and {q_title} {q_author} {q_year}",
@@ -701,15 +703,15 @@ def _strip_honorifics(name: str) -> str:
     return " ".join(parts).strip()
 
 
-def search_for_author(extracted_data: dict):
+def search_for_author(extracted_data: BibliographyRecord):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
     conn.charset = "MARC-8"
 
     results = []
-    if extracted_data["author"] is not None:
-        q_author_whole_name = _strip_honorifics(extracted_data["author"])
-        q_author_surname = extracted_data["author"].split(" ")[-1]
+    if extracted_data.author is not None:
+        q_author_whole_name = _strip_honorifics(extracted_data.author)
+        q_author_surname = extracted_data.author.split(" ")[-1]
 
         query = zoom.Query(
             "PQF",
