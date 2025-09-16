@@ -1,6 +1,6 @@
 from hatchet_sdk import Context
-from shared.workflows.models import ImageProcessingInput
 import cv2
+from shared.models.imageProcessing import ImageProcessingInput
 import io
 import numpy as np
 from PIL import Image
@@ -28,7 +28,6 @@ def register(workflow, services):
             services.storage.download_image("images", key) for key in raw_image_names
         ]
 
-        print(len(images))
         logger.info(f"Book {input.storage_book_uuid} has {len(images)} images")
         processed = []
         for i, image in enumerate(images):
@@ -49,8 +48,6 @@ def register(workflow, services):
                 byte_io,
                 len(byte_io.getvalue()),
             )
-
-        print(len(processed))
 
         logger.info(f"Book {input.storage_book_uuid} processed {len(processed)} images")
         return {"processed_count": len(processed)}
