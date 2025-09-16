@@ -1,4 +1,4 @@
-from shared.models.extraction import BibliographyRecord
+from shared.models.assign_bib_info import BibliographyRecord
 
 prompt = f"""You are an expert librarian performing book archivation and digitization. Analyze the given images from a book and extract the following information for book archivation and digitalization in JSON format:
 

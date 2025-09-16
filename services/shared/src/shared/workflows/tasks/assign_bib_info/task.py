@@ -2,9 +2,8 @@ from hatchet_sdk import Context
 from shared.utils import encode_image, try_and_parse_response
 from datetime import timedelta
 from rich import print
-from shared.models.extraction import BibliographyRecord
+from shared.models.assign_bib_info import AssignBibInfoOutput, BibliographyRecord
 from .prompt import prompt
-from .helpers import build_initial_author_object
 
 
 def register(workflow, services, parents=None):
@@ -43,14 +42,8 @@ def register(workflow, services, parents=None):
             response = try_and_parse_response(completion.choices[0].message.content)
         except ValueError as e:
             print(e)
-            return {"result": f"failed, {e}"}
+            return AssignBibInfoOutput(status=f"failed, {e}")
         bib = BibliographyRecord(**response)
-        image_refs = processed_image_names
-        author_data = build_initial_author_object(
-            bib=bib,
-            image_refs=image_refs,
-        )
-        print(author_data)
-        return {"result": response}
+        return AssignBibInfoOutput(status="Finished successfullly", result=bib)
 
     return assign_bib_info
