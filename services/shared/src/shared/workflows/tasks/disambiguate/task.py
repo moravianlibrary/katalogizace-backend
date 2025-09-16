@@ -1,11 +1,12 @@
 from hatchet_sdk import Context
-import json
 from datetime import timedelta
 from pydantic import BaseModel
 from typing import List
 import os
 from shared.utils import try_and_parse_response
 import logging
+from shared.models.query_catalogues import QueryCataloguesOutput
+from shared.models.assign_bib_info import AssignBibInfoOutput
 
 logger = logging.getLogger(__name__)
 
@@ -185,35 +186,40 @@ class ResponseOutput(BaseModel):
 def register(workflow, services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
     def disambiguate(input, ctx: Context) -> dict:
-        workflow_data = ctx.task_output(parents[0])["result"]
-        extracted_bib_data = workflow_data["extracted_bib_data"]
-        possible_author_info = workflow_data["extracted_author_info"]
+        query_catalogues_task_output = ctx.task_output(parents[0])
+        query_catalogues_task_output: QueryCataloguesOutput = (
+            QueryCataloguesOutput.model_validate(query_catalogues_task_output)
+        )
+        assign_bib_info_task_output = ctx.task_output(parents[1])
+        assign_bib_info_task_output: AssignBibInfoOutput = (
+            AssignBibInfoOutput.model_validate(assign_bib_info_task_output)
+        )
+
+        extracted_bib_data = assign_bib_info_task_output.result
+        possible_author_info = query_catalogues_task_output.author_records
 
         result = None
         candidates = []
         if len(possible_author_info) == 0:
             return {"result": None}
 
-        if extracted_bib_data["year_of_publishing"] is not None:
-            for author_info_dict in possible_author_info:
-                birth = author_info_dict["dates"]["birth"]
-                death = author_info_dict["dates"]["death"]
+        if extracted_bib_data.year_of_publishing is not None:
+            for author_record in possible_author_info:
+                birth = author_record.dates.birth
+                death = author_record.dates.death
                 author_has_dates = birth is not None and death is not None
                 if not author_has_dates:
-                    candidates.append(author_info_dict)
+                    candidates.append(author_record)
                     continue
 
-                publishing_date = int(extracted_bib_data["year_of_publishing"])
+                publishing_date = int(extracted_bib_data.year_of_publishing)
                 if (publishing_date > int(birth) + 10) and (
                     publishing_date <= int(death)
                 ):
-                    candidates.append(author_info_dict)
+                    candidates.append(author_record)
 
         authors_info_str = "".join(
-            [
-                json.dumps(author_dict, indent=4, ensure_ascii=False)
-                for author_dict in candidates
-            ]
+            [author_record.model_dump_json(indent=4) for author_record in candidates]
         )
         logger.info(
             f"{input.storage_book_uuid} has {len(candidates)} candidates for author disambiguation"
@@ -229,7 +235,7 @@ def register(workflow, services, parents=None):
                         {
                             "type": "text",
                             "text": f"""Find the correct author of the book among the possible ones queried from database. \n
-                            Bibliographic information extracted from the title page: \n {json.dumps(extracted_bib_data, indent=4, ensure_ascii=False)} \n
+                            Bibliographic information extracted from the title page: \n {extracted_bib_data.model_dump_json(indent=4, exclude_none=True)} \n
                             Use this information to find the correct match among: \n
 
                             {authors_info_str}

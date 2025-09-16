@@ -45,7 +45,6 @@ def register(workflow, services, parents=None):
             ],
             temperature=0.2,
         )
-        print(completion)
         print(completion.choices[0].message.content)
         return {"result": completion.choices[0].message.content}
 
