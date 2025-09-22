@@ -709,18 +709,18 @@ def search_for_author(extracted_data: BibliographyRecord):
     conn.charset = "MARC-8"
 
     results = []
+    query_str = None
     if extracted_data.author is not None:
         q_author_whole_name = _strip_honorifics(extracted_data.author)
         q_author_surname = extracted_data.author.split(" ")[-1]
 
+        query_str = f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"'
         query = zoom.Query(
             "PQF",
-            f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"',
+            query_str,
         )
 
-        logger.info(
-            f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"'
-        )
+        logger.info(query_str)
         res = conn.search(query)
 
         logger.info(f"Found: {len(res)} entries in the AUT catalogue")
@@ -732,4 +732,4 @@ def search_for_author(extracted_data: BibliographyRecord):
                 record = pymarc.Record(data=raw_data)
                 record_dict = record.as_dict()
                 results.append(record_dict)
-    return results
+    return results, query_str

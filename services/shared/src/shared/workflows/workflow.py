@@ -6,7 +6,8 @@ from .tasks.preprocess_images.task import register as register_preprocess
 from .tasks.extract_OCR.task import register as register_OCR
 from .tasks.assign_bib_info.task import register as register_bib_assign
 from .tasks.query_catalogues.task import register as register_query_catalogues
-from .tasks.disambiguate.task import register as register_disambiguate
+
+# from .tasks.disambiguate.task import register as register_disambiguate
 from .tasks.postprocessing.task import register as register_postprocessing
 
 logging.basicConfig(level=logging.INFO)
@@ -30,19 +31,16 @@ assign_bib_info_task = register_bib_assign(
 query_catalogues_task = register_query_catalogues(
     digitization_workflow, services, parents=[assign_bib_info_task]
 )
-disambiguate_task = register_disambiguate(
-    digitization_workflow,
-    services,
-    parents=[query_catalogues_task, assign_bib_info_task],
-)
+# disambiguate_task = register_disambiguate(
+#     digitization_workflow,
+#     services,
+#     parents=[query_catalogues_task],
+# )
 postprocessing_task = register_postprocessing(
     digitization_workflow,
     services,
     parents=[
-        preprocess_task,
-        OCR_task,
-        assign_bib_info_task,
-        query_catalogues_task,
-        disambiguate_task,
+        # disambiguate_task,
+        query_catalogues_task
     ],
 )

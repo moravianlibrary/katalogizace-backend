@@ -2,13 +2,18 @@ from hatchet_sdk import Context
 from shared.utils import encode_image
 from datetime import timedelta
 import logging
+from shared.models.pipelineModels import WorkflowContext
 
 logger = logging.getLogger(__name__)
 
 
 def register(workflow, services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
-    def extract_OCR(input, context: Context):
+    def extract_OCR(input, ctx: Context) -> WorkflowContext:
+        preprocessing_task_output = ctx.task_output(parents[0])
+        workflow_ctx: WorkflowContext = (
+            WorkflowContext.model_validate(preprocessing_task_output)
+        )
         processed_image_names = services.storage.list_book_images(
             "images", input.storage_book_uuid, "processed"
         )
@@ -46,6 +51,7 @@ def register(workflow, services, parents=None):
             temperature=0.2,
         )
         print(completion.choices[0].message.content)
-        return {"result": completion.choices[0].message.content}
+        workflow_ctx.raw_ocr_text = completion.choices[0].message.content
+        return workflow_ctx
 
     return extract_OCR

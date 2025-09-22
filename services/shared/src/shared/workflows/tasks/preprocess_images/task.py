@@ -6,6 +6,8 @@ import numpy as np
 from PIL import Image
 import logging
 from datetime import timedelta
+from shared.models.pipelineModels import WorkflowContext
+from shared.models.assign_bib_info import BibliographyRecord
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +22,7 @@ def preprocess_image(image):
 
 def register(workflow, services):
     @workflow.task(execution_timeout=timedelta(minutes=2))
-    def preprocess_images(input: ImageProcessingInput, ctx: Context) -> dict:
+    def preprocess_images(input: ImageProcessingInput, ctx: Context) -> WorkflowContext:
         raw_image_names = services.storage.list_book_images(
             "images", input.storage_book_uuid, "raw"
         )
@@ -49,7 +51,18 @@ def register(workflow, services):
                 len(byte_io.getvalue()),
             )
 
+        workflow_ctx = WorkflowContext(
+            book_id=input.storage_book_uuid,
+            image_refs=[
+                f"images/{input.storage_book_uuid}/processed/{raw_image_names[i].split('/')[-1]}"
+                for i in range(len(raw_image_names))
+            ],
+            raw_ocr_text="",
+            raw_extracted_bibliography=BibliographyRecord(),
+            fields=dict(),
+        )
+
         logger.info(f"Book {input.storage_book_uuid} processed {len(processed)} images")
-        return {"processed_count": len(processed)}
+        return workflow_ctx
 
     return preprocess_images
