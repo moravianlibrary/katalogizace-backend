@@ -94,6 +94,7 @@ class AuthorRecord(BaseModel):
     notes_bio: List[str] = Field(default_factory=list)
     sources: List[str] = Field(default_factory=list)
     external_links: List[str] = Field(default_factory=list)
+    levenshtein_sim: float = None
 
 
 class QueryCataloguesOutput(TaskOutput):

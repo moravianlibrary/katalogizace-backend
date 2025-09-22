@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field
 from enum import Enum
-from typing import Optional, List, Dict, Any, Union
-from datetime import datetime
+from typing import Optional, List, Dict, Any
 import uuid
 from .assign_bib_info import BibliographyRecord
 
@@ -23,6 +22,13 @@ class EvidenceKind(str, Enum):
     URL = "url"
 
 
+class Stage(str, Enum):
+    DRAFT = "draft"
+    MATCHED = "matched"
+    VALIDATED = "validated"
+    READY = "ready"
+
+
 class StepKind(str, Enum):
     EXTRACTION = "extraction"
     OCR = "ocr"
@@ -35,6 +41,7 @@ class StepKind(str, Enum):
     HUMAN_EDIT = "human_edit"
 
 
+# _____________ MARC _____________________
 class MarcSubfield(BaseModel):
     code: str
     value: str
@@ -46,81 +53,51 @@ class MarcFieldValue(BaseModel):
     subfields: List[MarcSubfield] = Field(default_factory=list)
 
 
-class PersonNameSemantic(BaseModel):
-    name_text: str  # The original text, e.g., "ADAM BLADE"
-    authorized_form: Optional[str] = None  # e.g., "Blade, Adam"
-    dates: Optional[str] = None
-    role: Optional[str] = None  # e.g., "author", "illustrator"
-
-
-class TitleSemantic(BaseModel):
-    title: str
-    subtitle: Optional[str] = None
-    part_number: Optional[str] = None
-    part_name: Optional[str] = None
-
-
-class PublicationSemantic(BaseModel):
-    place: str
-    publisher: str
-    year: str
-
-
-class Stage(str, Enum):
-    DRAFT = "draft"
-    MATCHED = "matched"
-    VALIDATED = "validated"
-    READY = "ready"
-
-
 class Evidence(BaseModel):
     label: str
     kind: EvidenceKind
-    ref: str
-    excerpt: Optional[str] = None
+    # ref: List[str]
+    # excerpt: Optional[str] = None
 
 
 class Step(BaseModel):
-    id: str
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     kind: StepKind
-    agent: str  # "vLLM-OCR", "deduplication_script"
-    started_at: datetime
-    finished_at: datetime
+    agent: str
     inputs: Dict[str, Any] = Field(default_factory=dict)
-    outputs: Dict[str, Any] = Field(default_factory=dict)
+    outputs: Optional[Dict[str, Any]] = None
     evidence: List[Evidence] = Field(default_factory=list)
+
+
+class FeatureValue(BaseModel):
+    value: float | int | bool
+    source: Optional[str] = None
+    step_id: Optional[str] = None
 
 
 class MARCFieldCandidate(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    ind1: Optional[str] = None
-    ind2: Optional[str] = None
-    subfields: List[MarcSubfield] = Field(default_factory=list)
-    semantic_data: Union[
-        PersonNameSemantic, TitleSemantic, PublicationSemantic, Dict[str, Any]
-    ]
     marc_representation: MarcFieldValue
+    scoring_features: Dict[str, FeatureValue] = Field(default_factory=dict)
     provenance: List[Step]
-    confidence: float
+    score: float
 
 
 class Field(BaseModel):
     marc_code: int
-    human_description: str
     repeatable: bool
     stage: Stage
     candidates: List[MARCFieldCandidate]
 
     selected_candidate_id: Optional[str] = None
     flags: List[PolicyFlag] = Field(default_factory=list)
-    # validated_value: Optional[MARCFieldCandidate] = None # The final value after human review.
-    # This could be one of the candidates or a completely new / edited one
 
 
-class DataPipeline(BaseModel):
+class WorkflowContext(BaseModel):
     book_id: str
-    created_at: datetime
-    ocr_text: str
-    extracted_bibliography: BibliographyRecord
-    fields: List[Field]
     image_refs: List[str]
+
+    raw_ocr_text: str = ""
+    raw_extracted_bibliography: BibliographyRecord
+
+    fields: Dict[str, Field]
