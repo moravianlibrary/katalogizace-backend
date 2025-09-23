@@ -10,17 +10,17 @@ class f100Indicator(str, Enum):
     family_name = "3"
 
 
-class AuthorDisambiguationRecordOutput(BaseModel):
+class PersonDisambiguationRecordOutput(BaseModel):
     record_id: str
-    author_name: str
+    person_name: str
     MARC_first_indicator: f100Indicator
     match_probability: float
     reasoning: str
 
 
-class AuthorDisambiguationOutput(BaseModel):
-    record_assessments: List[AuthorDisambiguationRecordOutput]
+class PersonDisambiguationOutput(BaseModel):
+    record_assessments: List[PersonDisambiguationRecordOutput]
 
 
 class DisambiguationTaskOutput(TaskOutput):
-    result: AuthorDisambiguationOutput
+    result: PersonDisambiguationOutput

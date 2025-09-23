@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from enum import Enum
 from typing import Optional, List, Dict, Any
 import uuid
@@ -41,6 +41,15 @@ class StepKind(str, Enum):
     HUMAN_EDIT = "human_edit"
 
 
+class Role(str, Enum):
+    author = "aut"
+    compiler = "com"
+    translator = "trl"
+    editor = "edt"
+    illustrator = "ill"
+    printer = "prt"
+
+
 # _____________ MARC _____________________
 class MarcSubfield(BaseModel):
     code: str
@@ -58,6 +67,13 @@ class Evidence(BaseModel):
     kind: EvidenceKind
     # ref: List[str]
     # excerpt: Optional[str] = None
+
+
+class Person(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    authority_id: Optional[str] = None
+    name: str
+    roles: list[Role] = Field(default_factory=list)
 
 
 class Step(BaseModel):
@@ -83,7 +99,8 @@ class MARCFieldCandidate(BaseModel):
     score: float
 
 
-class Field(BaseModel):
+class MarcField(BaseModel):
+    id: str
     marc_code: int
     repeatable: bool
     stage: Stage
@@ -97,7 +114,18 @@ class WorkflowContext(BaseModel):
     book_id: str
     image_refs: List[str]
 
+    responsible_persons: List[Person] = Field(default_factory=list)
     raw_ocr_text: str = ""
     raw_extracted_bibliography: BibliographyRecord
 
-    fields: Dict[str, Field]
+    fields: Dict[str, list[MarcField]] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def check_non_repeatable_fields(self) -> "WorkflowContext":
+        for tag, field_list in self.fields.items():
+            for field in field_list:
+                if not field.repeatable and len(field_list) > 1:
+                    raise ValueError(
+                        f"MARC field {tag} is non-repeatable but has {len(field_list)} entries."
+                    )
+        return self

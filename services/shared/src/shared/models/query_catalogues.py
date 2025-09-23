@@ -79,7 +79,7 @@ class RelatedName(BaseModel):
     id_1: Optional[str] = Field(None, alias="1")
 
 
-class AuthorRecord(BaseModel):
+class PersonRecord(BaseModel):
     record_id: RecordId
     other_ids: List[OtherId] = Field(default_factory=list)
     authorized_name: AuthorizedName
@@ -99,7 +99,7 @@ class AuthorRecord(BaseModel):
 
 class QueryCataloguesOutput(TaskOutput):
     existing_records_assessments: List[BookRecordAssessment]
-    author_records: List[AuthorRecord]
+    person_records: List[PersonRecord]
 
     raw_book_records: List[Dict[str, Any]]
-    raw_author_records: List[Dict[str, Any]]
+    raw_person_records: List[Dict[str, Any]]

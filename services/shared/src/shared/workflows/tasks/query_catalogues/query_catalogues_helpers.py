@@ -6,7 +6,7 @@ import re
 from typing import Iterable, Tuple
 import logging
 from shared.models.assign_bib_info import BibliographyRecord
-from shared.models.query_catalogues import BookRecordAssessment, AuthorRecord
+from shared.models.query_catalogues import BookRecordAssessment, PersonRecord
 
 logger = logging.getLogger(__name__)
 
@@ -404,7 +404,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     return BookRecordAssessment.model_validate(quality_dict)
 
 
-def extract_author_info(marc: Dict[str, Any]) -> Dict[str, Any]:
+def extract_person_info(marc: Dict[str, Any]) -> Dict[str, Any]:
     """
     Expected input shape (example):
     {
@@ -605,7 +605,7 @@ def extract_author_info(marc: Dict[str, Any]) -> Dict[str, Any]:
         "sources": sources,
         "external_links": external_links,
     }
-    return AuthorRecord.model_validate(payload)
+    return PersonRecord.model_validate(payload)
 
 
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
@@ -654,7 +654,7 @@ def search_for_existing_records(extracted_data: BibliographyRecord):
         title += f" {extracted_data.subtitle}"
 
     q_title = _pqf_term(4, title)
-    q_author = _pqf_term(1003, extracted_data.author)
+    q_author = _pqf_term(1003, " ".join(extracted_data.authors))
     q_year = _pqf_term(31, extracted_data.year_of_publishing)
     query = zoom.Query(
         "PQF",
@@ -703,33 +703,35 @@ def _strip_honorifics(name: str) -> str:
     return " ".join(parts).strip()
 
 
-def search_for_author(extracted_data: BibliographyRecord):
+def search_for_person(person_name: str):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
     conn.charset = "MARC-8"
 
     results = []
     query_str = None
-    if extracted_data.author is not None:
-        q_author_whole_name = _strip_honorifics(extracted_data.author)
-        q_author_surname = extracted_data.author.split(" ")[-1]
 
-        query_str = f'@or @attr 1=1003 "{q_author_whole_name}" @attr 1=1003 "{q_author_surname}"'
-        query = zoom.Query(
-            "PQF",
-            query_str,
-        )
+    q_person_whole_name = _strip_honorifics(person_name)
+    q_person_surname = person_name.split(" ")[-1]
 
-        logger.info(query_str)
-        res = conn.search(query)
+    query_str = (
+        f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
+    )
+    query = zoom.Query(
+        "PQF",
+        query_str,
+    )
 
-        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
-        if len(res) > 0:
-            for i in range(len(res)):
-                record = res[i]
-                raw_data = record.data
-                raw_data = raw_data.encode("latin-1")
-                record = pymarc.Record(data=raw_data)
-                record_dict = record.as_dict()
-                results.append(record_dict)
+    logger.info(query_str)
+    res = conn.search(query)
+
+    logger.info(f"Found: {len(res)} entries in the AUT catalogue")
+    if len(res) > 0:
+        for i in range(len(res)):
+            record = res[i]
+            raw_data = record.data
+            raw_data = raw_data.encode("latin-1")
+            record = pymarc.Record(data=raw_data)
+            record_dict = record.as_dict()
+            results.append(record_dict)
     return results, query_str
