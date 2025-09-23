@@ -4,20 +4,23 @@ prompt = f"""You are an expert librarian performing book archivation and digitiz
 
 1. **title**: Extract the complete main title, preserving original capitalization and punctuation. 
 2. **subtitle**: Any secondary title
-3. **author**: Full name(s) as they appear, including titles. Do not add prefixes like "by" or "written by"
+3. **authors**: Full name(s) as they appear, including titles. Do not add prefixes like "by" or "written by"
 4. **place ofpublishing**: City name only (not full address)
 5. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
 6. **edition**: The edition of the book
 7. **series**: The book series.
 8. **publisher**: Official publisher name. Do not add prefixes like "nakladatel" or "nákladem"
-9. **translator**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
-10. **illustrator**: Illustrator name(s) if credited. Same rules as author. Do not include "illustrated by" or similar phrases
-11. **editor**: The name of the editor, if explicitly mentioned. Same rules as author
-12. **printer**: The name of the printer / print house, if explicitly mentioned
-13. **number of pages**: Read the number of the last page.
-14. **language**: The language of the book.
-15. **translated_from**: The original language of the book. Only applicable if the book is translated.
-16. **isbn**: ISBN identifier if present.
+9. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
+10. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
+11. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors
+12. **printers**: The names of the printers / print house, if explicitly mentioned
+13. **compilers**: The names of the compilers, if explicitly mentioned. Usually prefixed by "sestavil" or similar.
+14. **number of pages**: Read the number of the last page.
+15. **language**: The language of the book.
+16. **translated_from**: The original language of the book. Only applicable if the book is translated.
+17. **isbn**: ISBN identifier if present.
+
+A single person can have multiple roles.
 
 TITLE SELECTION RULES:
 - Choose the text block most likely to be the MAIN BOOK TITLE
@@ -35,15 +38,20 @@ example of output structure:
 {{
     "title": "O LITERÁRNÍ VÝCHOVĚ",
     "subtitle": "(sborník statí)",
-    "author": "Vladimíra Dostálová",
+    "authors": ["Vladimíra Dostálová"],
     "place_of_publishing": "PRAHA",
     "year_of_publishing": 1971,
     "edition": null,
     "series": null,
     "publisher": "STÁTNÍ PEDAGOGICKÉ NAKLADATELSTVÍ",
-    "translation": null,
-    "illustration": null,
+    "translators": null,
+    "illustrators": null,
+    "editors": null,
+    "printers": null,
+    "compilers": ["Lubomír Novák"],
     "number_of_pages": 228,
-    "language": "cze"
+    "language": "cze",
+    "translated_from": null,
+    "isbn": null
 }}
 """

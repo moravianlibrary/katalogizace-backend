@@ -6,7 +6,7 @@ from .general import TaskOutput
 class BibliographyRecord(BaseModel):
     title: Optional[str] = None
     subtitle: Optional[str] = None
-    author: Optional[str] = None
+    authors: Optional[list[str]] = None
 
     place_of_publishing: Optional[str] = None
     year_of_publishing: Optional[int] = None
@@ -14,10 +14,11 @@ class BibliographyRecord(BaseModel):
     series: Optional[str] = None
     publisher: Optional[str] = None
 
-    translator: Optional[str] = None
-    illustrator: Optional[str] = None
-    editor: Optional[str] = None
-    printer: Optional[str] = None
+    translators: Optional[list[str]] = None
+    illustrators: Optional[list[str]] = None
+    editors: Optional[list[str]] = None
+    printers: Optional[list[str]] = None
+    compilers: Optional[list[str]] = None
 
     number_of_pages: Optional[int] = None
     language: Optional[str] = None
