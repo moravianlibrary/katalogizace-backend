@@ -8,7 +8,7 @@ class BibliographyRecord(BaseModel):
     subtitle: Optional[str] = None
     authors: Optional[list[str]] = None
 
-    place_of_publishing: Optional[str] = None
+    places_of_publishing: Optional[list[str]] = None
     year_of_publishing: Optional[int] = None
     edition: Optional[str] = None
     series: Optional[str] = None
