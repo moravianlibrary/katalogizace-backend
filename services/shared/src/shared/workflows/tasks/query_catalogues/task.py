@@ -26,13 +26,12 @@ from shared.models.pipelineModels import (
     Step,
     FeatureValue,
     StepKind,
-    Stage,
     MarcSubfield,
     EvidenceKind,
 )
 from rich import print
 
-LEV_MIN = 0.60
+LEV_MIN = 0.65
 BIRTH_BUFFER = 10
 
 logger = logging.getLogger(__name__)
@@ -52,6 +51,7 @@ def filter_candidates(
         return []
 
     for person_record in person_info:
+        print(person_record)
         levenshtein_sim = compare_levenshtein(
             extracted_name_aut_form,
             person_record.authorized_name.a,
@@ -301,6 +301,8 @@ def add_person_candidates(
         f"{len(candidate_records)} candidates for {authorized_person_name} person disambiguation"
     )
 
+    if len(candidate_records) == 0:
+        return
     person_disambiguation_result: PersonDisambiguationOutput = disambiguate_LLM(
         services, candidate_records, extracted_bib_data, roles
     )
@@ -312,86 +314,6 @@ def add_person_candidates(
         roles,
     )
     field.candidates.extend(person_candidates)
-
-
-def process_person(
-    workflow_ctx: WorkflowContext, services: Services
-) -> WorkflowContext:
-    extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-
-    for i in range(len(extracted_bib_data.authors)):
-        author_name = extracted_bib_data.authors[i]
-        extracted_author_name = NameConverter.to_authorized_form(author_name)
-
-        raw_person_records, query = search_for_person(author_name)
-        person_records = [
-            extract_person_info(record_dict) for record_dict in raw_person_records
-        ]
-
-        candidates = filter_candidates(
-            extracted_author_name, extracted_bib_data.year_of_publishing, person_records
-        )
-        step_search = Step(
-            kind=StepKind.AUTHORITY_SEARCH,
-            agent="vyhledávání v AUT katalogu - Z39.50",
-            inputs={
-                "query": query,
-                "fetched_count": len(raw_person_records),
-            },
-            evidence=[
-                make_evidence_for_person(person_record) for person_record in candidates
-            ],
-        )
-        logger.info(
-            f"{len(candidates)} candidates for {extracted_author_name} author disambiguation"
-        )
-
-        person_disambiguation: PersonDisambiguationOutput = disambiguate_LLM(
-            services, candidates, extracted_bib_data
-        )
-
-        if i == 0:
-            author_fields: list[MarcField] = workflow_ctx.fields.get("100")
-
-            if author_fields is None:
-                author_field = MarcField(
-                    marc_code="100",
-                    repeatable=False,
-                    stage=Stage.DRAFT,
-                    candidates=[],
-                )
-                workflow_ctx.fields["100"] = [author_field]
-
-            f100 = workflow_ctx.fields.get("100")[0]
-            author_candidates = create_marc_person_candidates(
-                candidates,
-                person_disambiguation.record_assessments,
-                extracted_author_name,
-                step_search,
-            )
-            f100.candidates.extend(author_candidates)
-        else:
-            f700_fields: list[MarcField] = workflow_ctx.fields.get("700")
-
-            if f700_fields is None:
-                author_field = MarcField(
-                    marc_code=700,
-                    repeatable=True,
-                    stage=Stage.DRAFT,
-                    candidates=[],
-                )
-                workflow_ctx.fields["700"] = [author_field]
-
-            if len(f700_fields) >= i:
-                f_700 = f700_fields[i - 1]
-                author_candidates = create_marc_person_candidates(
-                    candidates,
-                    person_disambiguation.record_assessments,
-                    extracted_author_name,
-                    step_search,
-                )
-                f_700.candidates.extend(author_candidates)
-    return workflow_ctx
 
 
 def register(workflow, services: Services, parents=None):

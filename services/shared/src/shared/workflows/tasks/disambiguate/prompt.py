@@ -2,16 +2,16 @@ from shared.models.disambiguate import (
     AuthorDisambiguationOutput,
 )
 from shared.models.assign_bib_info import BibliographyRecord
-from shared.models.query_catalogues import AuthorRecord
+from shared.models.query_catalogues import PersonRecord
 
 
 def get_author_disambiguation_prompt(
-    extracted_bib_data: BibliographyRecord, author_records_list: list[AuthorRecord]
+    extracted_bib_data: BibliographyRecord, person_records_list: list[PersonRecord]
 ):
     authors_info_str = "".join(
         [
-            author_record.model_dump_json(indent=4)
-            for author_record in author_records_list
+            person_record.model_dump_json(indent=4)
+            for person_record in person_records_list
         ]
     )
     prompt = (
