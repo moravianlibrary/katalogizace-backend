@@ -196,32 +196,59 @@ def assign_name_roles(
     return people
 
 
-# def assign_name_roles(
-#     extracted_bibliography_data: BibliographyRecord,
-# ) -> dict[str, PersonRoles]:
-#     role_map = {
-#         "authors": Role.author,
-#         "compilers": Role.compiler,
-#         "translators": Role.translator,
-#         "editors": Role.editor,
-#         "illustrators": Role.illustrator,
-#         "printers": Role.printer,
-#     }
+def assign_f041_language(
+    extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
+) -> Optional[MarcField]:
+    if extracted_bib_data.language is None:
+        return None
 
-#     roles_by_name: defaultdict[str, PersonRoles] = defaultdict()
+    if extracted_bib_data.translated_from is not None:
+        # translated 041
+        # ind = 1
+        # $a kod jazyka textu
+        # $h kod jazyka originalu
 
-#     def add_roles(names, role: Role):
-#         for raw_name in names or []:
-#             name = raw_name.strip() if isinstance(raw_name, str) else raw_name
-#             if not name:
-#                 continue
-#             if role not in roles_by_name[name]:
-#                 roles_by_name[name].append(role)
+        step = Step(
+            kind=StepKind.EXTRACTION,
+            agent="qwen-ocr-bib-info",
+            inputs={"images": processed_image_names},
+            evidence=[
+                Evidence(label="OCR Text + Page Images", kind=EvidenceKind.PAGE_IMAGE)
+            ],
+            outputs={
+                "language": extracted_bib_data.language,
+                "translated_from": extracted_bib_data.translated_from,
+            },
+        )
+        language_of_text = extracted_bib_data.language.strip().lower()
+        translated_from = extracted_bib_data.translated_from.strip().lower()
+        field = MarcField(
+            marc_code="041",
+            repeatable=True,
+            stage=Stage.DRAFT,
+            candidates=[
+                MARCFieldCandidate(
+                    score="0.75",  # extraction default
+                    provenance=[step],
+                    marc_representation=MarcFieldValue(
+                        ind1="1",
+                        subfields=[
+                            MarcSubfield(code="$a", value=language_of_text),
+                            MarcSubfield(code="$h", value=translated_from),
+                        ],
+                    ),
+                )
+            ],
+        )
+        return field
+    else:
+        # 008/35-37 only
+        ...
 
-#     for attr, role in role_map.items():
-#         add_roles(getattr(extracted_bibliography_data, attr, None), role)
 
-#     return dict(roles_by_name)
+def assign_f264_publisher(
+    extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
+) -> Optional[MarcField]: ...  # TODO
 
 
 def register(workflow, services, parents=None):
@@ -240,6 +267,10 @@ def register(workflow, services, parents=None):
         )
 
         workflow_ctx = process_people(workflow_ctx, processed_image_names)
+
+        f041 = assign_f041_language(extracted_bibliography_data, processed_image_names)
+        if f041 is not None:
+            workflow_ctx.fields.setdefault("041", []).append(f041)
         return workflow_ctx
 
     return assign_bib_info
