@@ -100,8 +100,8 @@ class MARCFieldCandidate(BaseModel):
 
 
 class MarcField(BaseModel):
-    id: str
-    marc_code: int
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    marc_code: str
     repeatable: bool
     stage: Stage
     candidates: List[MARCFieldCandidate]
