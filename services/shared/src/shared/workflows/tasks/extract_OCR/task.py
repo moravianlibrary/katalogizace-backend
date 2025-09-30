@@ -26,32 +26,40 @@ def register(workflow, services, parents=None):
         )
 
         base64_images = [encode_image(image) for image in images]
-        completion = services.llm.chat.completions.create(
-            model="qwen/qwen2.5-vl-7b",
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/jpeg;base64,{base64_img}"
+        
+        # Process each image separately to ensure we get OCR text from all pages
+        ocr_results = []
+        for i, base64_img in enumerate(base64_images):
+            logger.info(f"Processing OCR for image {i+1}/{len(base64_images)}")
+            completion = services.llm.chat.completions.create(
+                model="qwen/qwen2.5-vl-7b",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{base64_img}"
+                                },
                             },
-                        }
-                        for base64_img in base64_images
-                    ]
-                    + [
-                        {
-                            "type": "text",
-                            "text": "Return the plain text representation of these documents as if you were reading them naturally. \n Do not include any other text",
-                        }
-                    ],
-                }
-            ],
-            temperature=0.2,
-        )
-        print(completion.choices[0].message.content)
-        workflow_ctx.raw_ocr_text = completion.choices[0].message.content
+                            {
+                                "type": "text",
+                                "text": "Return the plain text representation of this document as if you were reading it naturally. \n Do not include any other text",
+                            }
+                        ],
+                    }
+                ],
+                temperature=0.2,
+            )
+            ocr_text = completion.choices[0].message.content
+            ocr_results.append(ocr_text)
+            logger.info(f"OCR completed for image {i+1}, extracted {len(ocr_text)} characters")
+        
+        combined_ocr_text = "\n\n--- PAGE BREAK ---\n\n".join(ocr_results)
+        print(f"Combined OCR text from {len(images)} pages:")
+        print(combined_ocr_text)
+        workflow_ctx.raw_ocr_text = combined_ocr_text
         return workflow_ctx
 
     return extract_OCR
