@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any
+from typing import Optional, Dict, Any
 from enum import Enum
 from .general import TaskOutput
 
@@ -11,8 +11,6 @@ class RuleMandatoriness(str, Enum):
 
 
 class QualityCheck(BaseModel):
-    """Represents a single check in the RDA quality assessment."""
-
     name: str
     rule: RuleMandatoriness
     ok: bool
@@ -20,8 +18,6 @@ class QualityCheck(BaseModel):
 
 
 class QualityScore(BaseModel):
-    """Represents the scoring summary of the quality assessment."""
-
     required_present: int
     required_total: int
     required_if_applicable_present: int
@@ -31,21 +27,14 @@ class QualityScore(BaseModel):
 
 
 class BookRecordAssessment(BaseModel):
-    """The complete quality assessment for a single found book record."""
-
     record_id: Optional[str] = None
     status: str
     score: QualityScore
-    checks: List[QualityCheck]
+    checks: list[QualityCheck]
 
 
-class RecordId(BaseModel):
-    id_001: Optional[str] = Field(None, alias="001")
-    id_003: Optional[str] = Field(None, alias="003")
-
-
-class OtherId(BaseModel):
-    type: Optional[str]
+class AuthorityId(BaseModel):
+    authority_catalogue_name: Optional[str]
     value: str
 
 
@@ -66,9 +55,9 @@ class LifeDates(BaseModel):
 class Places(BaseModel):
     birth: Optional[str] = None
     death: Optional[str] = None
-    country: List[str] = Field(default_factory=list)
-    residence: List[str] = Field(default_factory=list)
-    other: List[str] = Field(default_factory=list)
+    country: list[str] = Field(default_factory=list)
+    residence: list[str] = Field(default_factory=list)
+    other: list[str] = Field(default_factory=list)
 
 
 class RelatedName(BaseModel):
@@ -79,27 +68,37 @@ class RelatedName(BaseModel):
     id_1: Optional[str] = Field(None, alias="1")
 
 
+class ViafPersonRecord(BaseModel):
+    viaf_record_id: str
+    authority_ids: dict[str, str] = Field(default_factory=dict)
+    authorized_name: AuthorizedName
+    dates: LifeDates
+
+
+
+
 class PersonRecord(BaseModel):
-    record_id: RecordId
-    other_ids: List[OtherId] = Field(default_factory=list)
+    record_id: str
+    record_source: str
+    viaf_record_id: Optional[str] = None
+    authority_ids: dict[str, str] = Field(default_factory=dict)
     authorized_name: AuthorizedName
     dates: LifeDates
     places: Places
-    occupation: List[str] = Field(default_factory=list)
-    field_of_activity: List[str] = Field(default_factory=list)
-    languages: List[str] = Field(default_factory=list)
+    occupation: list[str] = Field(default_factory=list)
+    field_of_activity: list[str] = Field(default_factory=list)
+    languages: list[str] = Field(default_factory=list)
     gender: Optional[str] = None
-    variants: List[RelatedName] = Field(default_factory=list)
-    related_identities: List[RelatedName] = Field(default_factory=list)
-    notes_bio: List[str] = Field(default_factory=list)
-    sources: List[str] = Field(default_factory=list)
-    external_links: List[str] = Field(default_factory=list)
-    levenshtein_sim: float = None
-
+    variants: list[RelatedName] = Field(default_factory=list)
+    related_identities: list[RelatedName] = Field(default_factory=list)
+    notes_bio: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    external_links: list[str] = Field(default_factory=list)
+    levenshtein_sim: Optional[float] = None
 
 class QueryCataloguesOutput(TaskOutput):
-    existing_records_assessments: List[BookRecordAssessment]
-    person_records: List[PersonRecord]
+    existing_records_assessments: list[BookRecordAssessment]
+    person_records: list[PersonRecord]
 
-    raw_book_records: List[Dict[str, Any]]
-    raw_person_records: List[Dict[str, Any]]
+    raw_book_records: list[Dict[str, Any]]
+    raw_person_records: list[Dict[str, Any]]

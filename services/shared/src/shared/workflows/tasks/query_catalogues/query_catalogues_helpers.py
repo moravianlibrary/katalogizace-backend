@@ -16,42 +16,6 @@ RecordDict = Dict[str, Any]
 
 year_pattern = r"\d{4}"
 
-extracted_json = """
-{
-  "title": "MLADÍ HRDINOVÉ",
-  "subtitle": "Román pro mládež",
-  "author": "F. H. ŠUBERT",
-  "place_of_publishing": "PRAHA",
-  "year_of_publishing": 1945,
-  "edition": null,
-  "series": null,
-  "publisher": "Karel Chromovský",
-  "translation": null,
-  "illustration": null,
-  "notes": "Imprint reads: 'Nakladatel Karel Chromovský, Praha XII.'"
-}
-
-
-"""
-
-extracted_json = """
-{
-    "author": "Dr. Josef Folprecht",
-    "edition": null,
-    "illustration": null,
-    "notes": null,
-    "place_of_publishing": "Praha",
-    "publisher": "Nákladem Československého ústavu zahraničního v Praze",
-    "series": null,
-    "subtitle": null,
-    "title": "Studie o povaze zahraničních krajanaů",
-    "translation": null,
-    "year_of_publishing": 1947
-  }
-"""
-
-# extracted_data = json.loads(extracted_json)
-
 
 class RuleMandatoriness(Enum):
     REQUIRED = "required"
@@ -404,7 +368,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     return BookRecordAssessment.model_validate(quality_dict)
 
 
-def extract_person_info(marc: Dict[str, Any]) -> Dict[str, Any]:
+def extract_person_info(marc: Dict[str, Any], record_source: str) -> PersonRecord:
     """
     Expected input shape (example):
     {
@@ -582,9 +546,9 @@ def extract_person_info(marc: Dict[str, Any]) -> Dict[str, Any]:
     for f in iter_fields("856"):
         external_links.extend(get_subs(f, "u"))
 
-    payload: Dict[str, Any] = {
-        "record_id": {"001": rec_001, "003": rec_003},
-        "other_ids": other_ids or [],
+    person_record_dict: Dict[str, Any] = {
+        "record_id": rec_001,
+        "record_source": record_source,
         "authorized_name": {
             "a": authorized_name["a"],
             "q": authorized_name["q"],
@@ -605,7 +569,7 @@ def extract_person_info(marc: Dict[str, Any]) -> Dict[str, Any]:
         "sources": sources,
         "external_links": external_links,
     }
-    return PersonRecord.model_validate(payload)
+    return PersonRecord.model_validate(person_record_dict)
 
 
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
@@ -643,24 +607,91 @@ def _pqf_term(use, term, *, relation=None, structure=None):
     return " ".join(parts)
 
 
+def search_by_isbn(isbn: str):
+    """Search NKC catalog by ISBN."""
+    conn = zoom.Connection("aleph.nkp.cz", 9991)
+    conn.databaseName = "SKC"
+    conn.charset = "MARC-8"
+
+    clean_isbn = isbn.replace("-", "").replace(" ", "")
+    
+    q_isbn = _pqf_term(7, clean_isbn)  # @attr 1=7 is for ISBN
+    query = zoom.Query("PQF", q_isbn)
+    
+    logger.info("PQF query (SKC by ISBN): %s", q_isbn)
+    
+    try:
+        res = conn.search(query)
+        logger.info(f"Found {len(res)} entries in SKC catalogue for ISBN {isbn}")
+        
+        record_quality_list = []
+        record_dicts = []
+        
+        if len(res) > 0:
+            for i in range(len(res)):
+                record = res[i]
+                raw_data = record.data
+                raw_data = raw_data.encode("latin-1")
+                record = pymarc.Record(data=raw_data)
+                record_dict = record.as_dict()
+                record_dicts.append(record_dict)
+                quality_assessment = rda_monograph_quality_dict(record_dict)
+                record_quality_list.append(quality_assessment)
+        
+        return record_quality_list, record_dicts
+    
+    except Exception as e:
+        logger.error(f"Error searching by ISBN {isbn}: {e}")
+        return [], []
+    finally:
+        conn.close()
+
+
 def search_for_existing_records(extracted_data: BibliographyRecord):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
     conn.charset = "MARC-8"
 
-    title = extracted_data.title
+    # Try ISBN search first if available
+    if extracted_data.isbn:
+        logger.info(f"Searching by ISBN: {extracted_data.isbn}")
+        isbn_results = search_by_isbn(extracted_data.isbn)
+        if isbn_results[0]:  # If we found results by ISBN
+            conn.close()
+            return isbn_results
+    
+    # Fallback to title/author/year search
+    title = extracted_data.title or ""
     print(type(extracted_data))
     if extracted_data.subtitle is not None:
         title += f" {extracted_data.subtitle}"
 
     q_title = _pqf_term(4, title)
-    q_author = _pqf_term(1003, " ".join(extracted_data.authors))
-    q_year = _pqf_term(31, extracted_data.year_of_publishing)
-    query = zoom.Query(
-        "PQF",
-        f"@and @and {q_title} {q_author} {q_year}",
-    )
-    logger.info("PQF query (SKC): %s", f"@and @and {q_title} {q_author} {q_year}")
+    authors = extracted_data.authors or []
+    q_author = _pqf_term(1003, " ".join(authors)) if authors else _pqf_term(1003, "")
+    q_year = _pqf_term(31, extracted_data.year_of_publishing or "")
+    
+    query_parts = []
+    if title:
+        query_parts.append(q_title)
+    if authors:
+        query_parts.append(q_author)
+    if extracted_data.year_of_publishing:
+        query_parts.append(q_year)
+    
+    if len(query_parts) == 3:
+        query_str = f"@and @and {query_parts[0]} {query_parts[1]} {query_parts[2]}"
+    elif len(query_parts) == 2:
+        query_str = f"@and {query_parts[0]} {query_parts[1]}"
+    elif len(query_parts) == 1:
+        query_str = query_parts[0]
+    else:
+        logger.warning("No search criteria available")
+        conn.close()
+        return [], []
+    
+    query = zoom.Query("PQF", query_str)
+    logger.info("PQF query (SKC): %s", query_str)
 
     res = conn.search(query)
 
@@ -703,7 +734,7 @@ def _strip_honorifics(name: str) -> str:
     return " ".join(parts).strip()
 
 
-def search_for_person(person_name: str):
+def search_for_person(person_name: str, or_surname: bool = True):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
     conn.charset = "MARC-8"
@@ -713,10 +744,10 @@ def search_for_person(person_name: str):
 
     q_person_whole_name = _strip_honorifics(person_name)
     q_person_surname = person_name.split(" ")[-1]
-
-    query_str = (
-        f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
-    )
+    if or_surname:
+        query_str = f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
+    else:
+        query_str = f'@attr 1=1003 "{q_person_whole_name}"'
     query = zoom.Query(
         "PQF",
         query_str,
@@ -735,3 +766,37 @@ def search_for_person(person_name: str):
             record_dict = record.as_dict()
             results.append(record_dict)
     return results, query_str
+
+
+def search_aut_by_id(record_id: str):
+    conn = zoom.Connection("aleph.nkp.cz", 9991)
+    conn.databaseName = "AUT"
+    conn.charset = "MARC-8"
+
+    q_id = _pqf_term(12, record_id)
+    query = zoom.Query("PQF", q_id)
+
+    logger.info("PQF query (AUT by ID): %s", q_id)
+
+    try:
+        res = conn.search(query)
+        logger.info(
+            f"Found {len(res)} authority record(s) with ID {record_id} in the AUT catalogue"
+        )
+
+        if len(res) > 0:
+            record = res[0]
+            raw_data = record.data
+            raw_data = raw_data.encode("latin-1")
+            marc_record = pymarc.Record(data=raw_data)
+            record_dict = marc_record.as_dict()
+            return record_dict
+
+        else:
+            return None
+
+    except Exception as e:
+        logger.error(f"Error searching AUT by ID {record_id}: {e}")
+        return None
+    finally:
+        conn.close()

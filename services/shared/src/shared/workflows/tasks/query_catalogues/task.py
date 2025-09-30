@@ -8,12 +8,14 @@ from shared.models.disambiguate import (
 )
 from shared.models.assign_bib_info import BibliographyRecord
 import Levenshtein
+from shared.models.query_catalogues import ViafPersonRecord
 from shared.workflows.helpers import NameConverter
-from .query_catalogues_helpers import search_for_person, extract_person_info
+from .query_catalogues_helpers import extract_person_info
+from .query_person_viaf import search_viaf_for_person
 import logging
 from shared.utils import try_and_parse_response
 from .prompt import get_person_disambiguation_prompt
-from .query_catalogues_helpers import search_for_existing_records
+from .query_catalogues_helpers import search_for_existing_records, search_aut_by_id
 from shared.workflows.services import Services
 import os
 from typing import Optional
@@ -41,6 +43,146 @@ def compare_levenshtein(extracted_name: str, authority_name: str):
     return Levenshtein.ratio(extracted_name, authority_name)
 
 
+def process_people(
+    workflow_ctx: WorkflowContext,
+    services: Services,
+):
+    def find_field_by_person_id(field: MarcField, person_id):
+        return field.id == person_id
+
+    extracted_bib_data = workflow_ctx.raw_extracted_bibliography
+    people: list[Person] = workflow_ctx.responsible_persons
+
+    direct_creators = [person for person in people if Role.author in person.roles]
+
+    f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
+    if direct_creators:
+        first_author = direct_creators[0]
+
+        f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
+        if not f100_field:
+            print(f"No 100 field found for first author {first_author.name}")
+            return
+        add_person_candidates(
+            services,
+            extracted_bib_data,
+            first_author.name,
+            f100_field,
+            first_author.roles,
+        )
+        for person in direct_creators[1:]:
+            person_field_list = list(
+                filter(
+                    lambda field: find_field_by_person_id(field, person.id), f700_fields
+                )
+            )
+            if person_field_list:
+                person_field = person_field_list[0]
+                add_person_candidates(
+                    services,
+                    extracted_bib_data,
+                    person.name,
+                    person_field,
+                    person.roles,
+                )
+
+    for person in people:
+        if person in direct_creators:
+            continue
+
+        person_field_list = list(
+            filter(lambda field: find_field_by_person_id(field, person.id), f700_fields)
+        )
+        if person_field_list:
+            person_field = person_field_list[0]
+            add_person_candidates(
+                services, extracted_bib_data, person.name, person_field, person.roles
+            )
+
+
+def filter_viaf_records(
+    person_name_raw: str,
+    authorized_person_name: str,
+    viaf_person_records: list[ViafPersonRecord],
+) -> list[ViafPersonRecord]:
+    passed = []
+    for record in viaf_person_records:
+        if record.authorized_name.a is not None:
+            raw_sim = Levenshtein.ratio(person_name_raw, record.authorized_name.a)
+            authorized_sim = Levenshtein.ratio(
+                authorized_person_name, record.authorized_name.a
+            )
+
+            if (raw_sim >= LEV_MIN) or (authorized_sim >= LEV_MIN):
+                passed.append(record)
+        else:
+            passed.append(record)
+
+    return passed
+
+
+def add_person_candidates(
+    services,
+    extracted_bib_data: BibliographyRecord,
+    person_name_raw: str,
+    field: MarcField,
+    roles: list[Role],
+):
+    authorized_person_name = NameConverter.to_authorized_form(person_name_raw)
+    viaf_person_records, query = search_viaf_for_person(person_name_raw)
+    viaf_person_records = filter_viaf_records(
+        person_name_raw, authorized_person_name, viaf_person_records
+    )
+
+    candidates = []
+    
+    for viaf_record in viaf_person_records:
+        if viaf_record.authority_ids.get("NKC", None) is None:
+            continue
+        person_record_raw = search_aut_by_id(viaf_record.authority_ids["NKC"])
+        if person_record_raw is None:
+            continue
+        person_record = extract_person_info(person_record_raw, "AUT")
+        person_record.viaf_record_id = viaf_record.viaf_record_id
+        person_record.authority_ids = viaf_record.authority_ids
+
+        candidates.append(person_record)
+
+    candidate_records = filter_candidates( 
+        authorized_person_name, extracted_bib_data.year_of_publishing, candidates
+    )
+
+    step_search = Step(
+        kind=StepKind.AUTHORITY_SEARCH,
+        agent="vyhledávání v AUT katalogu - Z39.50",
+        inputs={
+            "query": query,
+            "fetched_count": len(candidates),
+        },
+        evidence=[
+            make_evidence_for_person(person_record)
+            for person_record in candidate_records
+        ],
+    )
+    logger.info(
+        f"{len(candidate_records)} candidates for {authorized_person_name} person disambiguation"
+    )
+
+    if len(candidate_records) == 0:
+        return
+    person_disambiguation_result: PersonDisambiguationOutput = disambiguate_LLM(
+        services, candidate_records, extracted_bib_data, roles
+    )
+    person_candidates = create_marc_person_candidates(
+        candidate_records,
+        person_disambiguation_result.record_assessments,
+        authorized_person_name,
+        step_search,
+        roles,
+    )
+    field.candidates.extend(person_candidates)
+
+
 def filter_candidates(
     extracted_name_aut_form: str,
     year_of_publishing: Optional[int],
@@ -51,7 +193,8 @@ def filter_candidates(
         return []
 
     for person_record in person_info:
-        print(person_record)
+        if person_record.authorized_name.a is None:
+            continue
         levenshtein_sim = compare_levenshtein(
             extracted_name_aut_form,
             person_record.authorized_name.a,
@@ -106,7 +249,7 @@ def disambiguate_LLM(
 
 def make_evidence_for_person(person_record: PersonRecord) -> Evidence:
     return Evidence(
-        label=f"AUT {person_record.record_id.id_001 or ''} — {person_record.authorized_name.a}",
+        label=f"AUT {person_record.record_id or ''} — {person_record.authorized_name.a}",
         kind=EvidenceKind.AUTHORITY,
     )
 
@@ -117,8 +260,8 @@ def _subfields_for_100(ar: PersonRecord, roles: list[Role]) -> list[MarcSubfield
         subfields.append(MarcSubfield(code="a", value=ar.authorized_name.a))
     if ar.authorized_name.d:
         subfields.append(MarcSubfield(code="d", value=ar.authorized_name.d))
-    if ar.record_id and ar.record_id.id_001:
-        subfields.append(MarcSubfield(code="7", value=ar.record_id.id_001))
+    if ar.record_id:
+        subfields.append(MarcSubfield(code="7", value=ar.record_id))
 
     for role in roles:
         subfields.append(MarcSubfield(code="4", value=role.value))
@@ -155,8 +298,8 @@ def create_marc_person_candidates(
     extracted_person_name: str,
     step_search: Step,
     roles: list[Role],
-) -> MARCFieldCandidate:
-    candidates = []
+) -> list[MARCFieldCandidate]:
+    candidates: list[MARCFieldCandidate] = []
     for assessment in record_assessments:
         if assessment.match_probability <= 0.05:
             continue
@@ -165,7 +308,7 @@ def create_marc_person_candidates(
             (
                 record
                 for record in person_candidates
-                if (record.record_id.id_001 == assessment.record_id)
+                if (record.record_id == assessment.record_id)
             ),
             None,
         )
@@ -182,7 +325,7 @@ def create_marc_person_candidates(
             inputs={
                 "disambiguation": [
                     {
-                        "id": person_record.record_id.id_001,
+                        "id": person_record.record_id,
                         "name": person_record.authorized_name.a,
                         "field_of_activity": person_record.field_of_activity,
                         "bio": person_record.notes_bio,
@@ -214,106 +357,6 @@ def create_marc_person_candidates(
         )
         candidates.append(marc_candidate)
     return candidates
-
-
-def process_people(
-    workflow_ctx: WorkflowContext,
-    services: Services,
-):
-    def find_field_by_person_id(field: MarcField, person_id):
-        return field.id == person_id
-
-    extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-    people: list[Person] = workflow_ctx.responsible_persons
-
-    direct_creators = [person for person in people if Role.author in person.roles]
-
-    f700_fields: list[MarcField] = workflow_ctx.fields.get("700")
-    if direct_creators:
-        first_author = direct_creators[0]
-
-        f100_field: list[MarcField] = workflow_ctx.fields.get("100")[0]
-        add_person_candidates(
-            services,
-            extracted_bib_data,
-            first_author.name,
-            f100_field,
-            first_author.roles,
-        )
-        for person in direct_creators[1:]:
-            person_field_list = list(
-                filter(
-                    lambda field: find_field_by_person_id(field, person.id), f700_fields
-                )
-            )
-            if person_field_list:
-                person_field = person_field_list[0]
-                add_person_candidates(
-                    services,
-                    extracted_bib_data,
-                    person.name,
-                    person_field,
-                    person.roles,
-                )
-
-    for person in people:
-        if person in direct_creators:
-            continue
-
-        person_field_list = list(
-            filter(lambda field: find_field_by_person_id(field, person.id), f700_fields)
-        )
-        if person_field_list:
-            person_field = person_field_list[0]
-            add_person_candidates(
-                services, extracted_bib_data, person.name, person_field, person.roles
-            )
-
-
-def add_person_candidates(
-    services,
-    extracted_bib_data: BibliographyRecord,
-    person_name_raw: str,
-    field: MarcField,
-    roles: list[Role],
-):
-    authorized_person_name = NameConverter.to_authorized_form(person_name_raw)
-    raw_person_records, query = search_for_person(person_name_raw)
-    person_records = [
-        extract_person_info(record_dict) for record_dict in raw_person_records
-    ]
-    candidate_records = filter_candidates(
-        authorized_person_name, extracted_bib_data.year_of_publishing, person_records
-    )
-    step_search = Step(
-        kind=StepKind.AUTHORITY_SEARCH,
-        agent="vyhledávání v AUT katalogu - Z39.50",
-        inputs={
-            "query": query,
-            "fetched_count": len(raw_person_records),
-        },
-        evidence=[
-            make_evidence_for_person(person_record)
-            for person_record in candidate_records
-        ],
-    )
-    logger.info(
-        f"{len(candidate_records)} candidates for {authorized_person_name} person disambiguation"
-    )
-
-    if len(candidate_records) == 0:
-        return
-    person_disambiguation_result: PersonDisambiguationOutput = disambiguate_LLM(
-        services, candidate_records, extracted_bib_data, roles
-    )
-    person_candidates = create_marc_person_candidates(
-        candidate_records,
-        person_disambiguation_result.record_assessments,
-        authorized_person_name,
-        step_search,
-        roles,
-    )
-    field.candidates.extend(person_candidates)
 
 
 def register(workflow, services: Services, parents=None):
