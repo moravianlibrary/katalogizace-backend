@@ -2,9 +2,11 @@ from hatchet_sdk import Context
 from shared.utils import encode_image, try_and_parse_response
 from datetime import timedelta
 from rich import print
-from shared.models.assign_bib_info import AssignBibInfoOutput, BibliographyRecord
+from shared.models.assign_bib_info import BibliographyRecord
 from shared.workflows.services import Services
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import search_by_isbn
+from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+    search_by_isbn,
+)
 from .prompt import get_extraction_prompt
 import os
 import re
@@ -21,6 +23,7 @@ from shared.models.pipelineModels import (
     EvidenceKind,
     Role,
     MarcSubfield,
+    Marc008Field,
 )
 from shared.workflows.helpers import NameConverter
 from typing import Callable, Optional, Any
@@ -45,7 +48,9 @@ def add_person_field(
         ],
         outputs={"name": person_name},
     )
-    authorized_name = NameConverter.to_authorized_form(person_name) if person_name else None
+    authorized_name = (
+        NameConverter.to_authorized_form(person_name) if person_name else None
+    )
     subfields = [
         MarcSubfield(
             code="a",
@@ -130,10 +135,12 @@ def extract_bib_info(
 
     content: list[Any] = [{"type": "text", "text": get_extraction_prompt(OCR_text)}]
     for base64_img in base64_images:
-        content.append({
-            "type": "image_url",
-            "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
-        })
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
+            }
+        )
 
     completion = services.llm.chat.completions.create(
         model="qwen/qwen2.5-vl-7b",
@@ -288,11 +295,13 @@ def clean_record(
 def assign_f264_publisher(
     extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
 ) -> Optional[MarcField]:
-    if (not extracted_bib_data.places_of_publishing and 
-        not extracted_bib_data.publishers and
-        not extracted_bib_data.year_of_publishing):
+    if (
+        not extracted_bib_data.places_of_publishing
+        and not extracted_bib_data.publishers
+        and not extracted_bib_data.year_of_publishing
+    ):
         return None
-    
+
     step = Step(
         kind=StepKind.EXTRACTION,
         agent="qwen-ocr-bib-info",
@@ -307,7 +316,7 @@ def assign_f264_publisher(
         },
     )
 
-    # $a - Place of publication 
+    # $a - Place of publication
     subfields = []
     if extracted_bib_data.places_of_publishing:
         for place in extracted_bib_data.places_of_publishing:
@@ -323,34 +332,35 @@ def assign_f264_publisher(
     # $c - Date of publication
     year = str(extracted_bib_data.year_of_publishing)
     subfields.append(MarcSubfield(code="c", value=year))
-    
+
     candidate = MARCFieldCandidate(
         provenance=[step],
-        score=0.75, 
+        score=0.75,
         marc_representation=MarcFieldValue(
-            ind1=None, 
+            ind1=None,
             ind2="1",
             subfields=subfields,
         ),
     )
-    
+
     field = MarcField(
         marc_code="264",
         repeatable=True,
         stage=Stage.DRAFT,
         candidates=[candidate],
     )
-    
+
     return field
 
+
 def assign_f245_title(
-    extracted_bib_data: BibliographyRecord, 
+    extracted_bib_data: BibliographyRecord,
     processed_image_names: list[str],
-    workflow_ctx: WorkflowContext
+    workflow_ctx: WorkflowContext,
 ) -> Optional[MarcField]:
     if extracted_bib_data.title is None:
         return None
-    
+
     step = Step(
         kind=StepKind.EXTRACTION,
         agent="qwen-ocr-bib-info",
@@ -365,80 +375,83 @@ def assign_f245_title(
         },
     )
 
-    # Determine first indicator based on whether there's a main entry (1XX field)
     has_main_entry = any(
-        person for person in workflow_ctx.responsible_persons 
+        person
+        for person in workflow_ctx.responsible_persons
         if Role.author in person.roles
     )
     ind1 = "1" if has_main_entry else "0"
-    
-    # Determine second indicator for non-filing characters
-    # Count initial articles to exclude from sorting
+
+
     title = extracted_bib_data.title.strip()
     ind2 = _count_non_filing_characters(title)
-    
+
     subfields = []
-    
+
     subfields.append(MarcSubfield(code="a", value=title))
-    
+
     b_parts = []
-    
+
     if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
         b_parts.append(extracted_bib_data.subtitle.strip())
-    
+
     if extracted_bib_data.original_title and extracted_bib_data.original_title.strip():
         b_parts.append(extracted_bib_data.original_title.strip())
-    
-    if b_parts:
 
+    if b_parts:
         b_value = ""
         if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
             b_value = extracted_bib_data.subtitle.strip()
-            if extracted_bib_data.original_title and extracted_bib_data.original_title.strip():
+            if (
+                extracted_bib_data.original_title
+                and extracted_bib_data.original_title.strip()
+            ):
                 b_value += f" = {extracted_bib_data.original_title.strip()}"
-        elif extracted_bib_data.original_title and extracted_bib_data.original_title.strip():
+        elif (
+            extracted_bib_data.original_title
+            and extracted_bib_data.original_title.strip()
+        ):
             b_value = extracted_bib_data.original_title.strip()
-        
+
         if b_value:
             subfields.append(MarcSubfield(code="b", value=b_value))
-    
 
     responsibility_parts = []
-    
+
     if extracted_bib_data.authors:
         authors_str = ", ".join(extracted_bib_data.authors)
         responsibility_parts.append(authors_str)
-    
+
     other_contributors = []
     if extracted_bib_data.editors:
         editors_str = ", ".join(extracted_bib_data.editors)
-        other_contributors.append(f"editor {editors_str}" if len(extracted_bib_data.editors) == 1 else f"editoři {editors_str}")
-    
+        other_contributors.append(
+            f"editor {editors_str}"
+            if len(extracted_bib_data.editors) == 1
+            else f"editoři {editors_str}"
+        )
+
     if extracted_bib_data.translators:
         translators_str = ", ".join(extracted_bib_data.translators)
         other_contributors.append(f"překlad {translators_str}")
-    
+
     if extracted_bib_data.illustrators:
         illustrators_str = ", ".join(extracted_bib_data.illustrators)
         other_contributors.append(f"ilustrace {illustrators_str}")
-    
+
     if other_contributors:
         responsibility_parts.extend(other_contributors)
-    
+
     if responsibility_parts:
         responsibility_statement = " ; ".join(responsibility_parts)
         subfields.append(MarcSubfield(code="c", value=responsibility_statement))
-    
+
     candidate = MARCFieldCandidate(
         provenance=[step],
-        score=0.75, 
-        marc_representation=MarcFieldValue(
-            ind1=ind1, 
-            ind2=ind2,
-            subfields=subfields
-        ),
+        score=0.75,
+        marc_representation=MarcFieldValue(ind1=ind1, ind2=ind2, subfields=subfields),
     )
-    
+
     field = MarcField(
         marc_code="245",
         repeatable=False,
@@ -451,10 +464,10 @@ def assign_f245_title(
 
 def _count_non_filing_characters(title: str) -> str:
     """Count non-filing characters at the beginning of title for MARC 245 second indicator.
-    
+
     Args:
         title: The main title string
-        
+
     Returns:
         String representation of number of characters to skip for filing
     """
@@ -463,24 +476,39 @@ def _count_non_filing_characters(title: str) -> str:
         return "0"
 
     # Common articles
-    common_articles = ["the ", "a ", "an ", "der ", "die ", "das ", "le ", "la ", "les ", "un ", "une "]
+    common_articles = [
+        "the ",
+        "a ",
+        "an ",
+        "der ",
+        "die ",
+        "das ",
+        "le ",
+        "la ",
+        "les ",
+        "un ",
+        "une ",
+    ]
 
     title_lower = title.lower()
 
     for article in common_articles:
         if title_lower.startswith(article):
             return str(len(article))
-    
+
     # Check for contractions like "l'" in French
     if len(title) >= 2 and title_lower[1] == "'":
         return "2"
-    
+
     return "0"
 
-def assign_f250_edition(extracted_bib_data: BibliographyRecord, processed_image_names: list[str]) -> Optional[MarcField]:
+
+def assign_f250_edition(
+    extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
+) -> Optional[MarcField]:
     if extracted_bib_data.edition is None:
         return None
-    
+
     step = Step(
         kind=StepKind.EXTRACTION,
         agent="qwen-ocr-bib-info",
@@ -495,11 +523,13 @@ def assign_f250_edition(extracted_bib_data: BibliographyRecord, processed_image_
 
     candidate = MARCFieldCandidate(
         provenance=[step],
-        score=0.75, 
+        score=0.75,
         marc_representation=MarcFieldValue(
-            ind1=None, 
+            ind1=None,
             ind2=None,
-            subfields=[MarcSubfield(code="a", value=extracted_bib_data.edition.strip())],
+            subfields=[
+                MarcSubfield(code="a", value=extracted_bib_data.edition.strip())
+            ],
         ),
     )
     field = MarcField(
@@ -511,10 +541,13 @@ def assign_f250_edition(extracted_bib_data: BibliographyRecord, processed_image_
 
     return field
 
-def assign_f490_series(extracted_bib_data: BibliographyRecord, processed_image_names: list[str]) -> Optional[MarcField]:
+
+def assign_f490_series(
+    extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
+) -> Optional[MarcField]:
     if extracted_bib_data.series is None:
         return None
-    
+
     step = Step(
         kind=StepKind.EXTRACTION,
         agent="qwen-ocr-bib-info",
@@ -530,16 +563,14 @@ def assign_f490_series(extracted_bib_data: BibliographyRecord, processed_image_n
 
     subfields = [MarcSubfield(code="a", value=extracted_bib_data.series.strip())]
     if extracted_bib_data.volume:
-        subfields.append(MarcSubfield(code="v", value=extracted_bib_data.volume.strip()))
+        subfields.append(
+            MarcSubfield(code="v", value=extracted_bib_data.volume.strip())
+        )
 
     candidate = MARCFieldCandidate(
         provenance=[step],
-        score=0.75, 
-        marc_representation=MarcFieldValue(
-            ind1="0", 
-            ind2="0",
-            subfields=subfields
-        ),
+        score=0.75,
+        marc_representation=MarcFieldValue(ind1="0", ind2="0", subfields=subfields),
     )
     field = MarcField(
         marc_code="490",
@@ -549,6 +580,7 @@ def assign_f490_series(extracted_bib_data: BibliographyRecord, processed_image_n
     )
 
     return field
+
 
 def assign_f020_isbn(
     extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
@@ -588,20 +620,77 @@ def assign_f020_isbn(
     )
     return field
 
+
+def assign_f008_control_field(
+    extracted_bib_data: BibliographyRecord,
+    processed_image_names: list[str],
+    workflow_ctx: WorkflowContext,
+) -> Marc008Field:
+    step = Step(
+        kind=StepKind.EXTRACTION,
+        agent="qwen-ocr-bib-info",
+        inputs={"images": processed_image_names},
+        evidence=[
+            Evidence(label="OCR Text + Page Images", kind=EvidenceKind.PAGE_IMAGE)
+        ],
+        outputs={
+            "year_of_publishing": str(extracted_bib_data.year_of_publishing)
+            if extracted_bib_data.year_of_publishing
+            else None,
+            "language": extracted_bib_data.language,
+            "places_of_publishing": extracted_bib_data.places_of_publishing,
+        },
+    )
+
+    language_code = "und"
+    if extracted_bib_data.language:
+        language_code = extracted_bib_data.language.strip().lower()[:3]
+
+    place_code = "xx"  # TODO
+
+    literary_form = "0"  # TODO
+
+    illustrations = None
+    if extracted_bib_data.illustrators:
+        illustrations = "a"
+
+    field_008 = Marc008Field(
+        date_type="s",
+        date1=str(extracted_bib_data.year_of_publishing)
+        if extracted_bib_data.year_of_publishing
+        else None,
+        place_of_publication=place_code,
+        illustrations=illustrations,
+        target_audience=" ",
+        literary_form=literary_form,
+        language=language_code,
+        provenance=[step],
+        stage=Stage.DRAFT,
+    )
+
+    return field_008
+
+
 def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str]):
     workflow_ctx = process_people(workflow_ctx, processed_image_names)
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
 
+    f008 = assign_f008_control_field(
+        extracted_bibliography_data, processed_image_names, workflow_ctx
+    )
+    workflow_ctx.field_008 = f008
 
     f020 = assign_f020_isbn(extracted_bibliography_data, processed_image_names)
     if f020 is not None:
         workflow_ctx.fields.setdefault("020", []).append(f020)
-        
+
     f041 = assign_f041_language(extracted_bibliography_data, processed_image_names)
     if f041 is not None:
         workflow_ctx.fields.setdefault("041", []).append(f041)
 
-    f245 = assign_f245_title(extracted_bibliography_data, processed_image_names, workflow_ctx)
+    f245 = assign_f245_title(
+        extracted_bibliography_data, processed_image_names, workflow_ctx
+    )
     if f245 is not None:
         workflow_ctx.fields.setdefault("245", []).append(f245)
 
@@ -616,7 +705,7 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     f490 = assign_f490_series(extracted_bibliography_data, processed_image_names)
     if f490 is not None:
         workflow_ctx.fields.setdefault("490", []).append(f490)
-        
+
 
 def register(workflow, services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
@@ -642,7 +731,7 @@ def register(workflow, services, parents=None):
         )
 
         assign_fields(workflow_ctx, processed_image_names)
-        
+
         return workflow_ctx
 
     return assign_bib_info
