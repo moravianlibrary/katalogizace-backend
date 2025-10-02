@@ -14,7 +14,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
     6. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
     7. **series**: The book series.
     8. **volume**: The volume number if the book is part of a multi-volume work or series.
-    9. **publishers**: Official publisher name(s). Do not add prefixes like "nakladatel". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work.
+    9. **publishers**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work.
     10. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
     11. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
     12. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
