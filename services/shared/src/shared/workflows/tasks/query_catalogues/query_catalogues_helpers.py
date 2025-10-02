@@ -5,7 +5,6 @@ from typing import Dict, Any, List, Optional, Union
 import re
 from typing import Iterable, Tuple
 import logging
-from shared.models.assign_bib_info import BibliographyRecord
 from shared.models.query_catalogues import BookRecordAssessment, PersonRecord
 
 logger = logging.getLogger(__name__)
@@ -572,30 +571,6 @@ def extract_person_info(marc: Dict[str, Any], record_source: str) -> PersonRecor
     return PersonRecord.model_validate(person_record_dict)
 
 
-# conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "SKC"
-# conn.charset = "MARC-8"
-
-# q = zoom.Query(
-#     "PQF",
-#     '@and @attr 1=4 "Děti" @attr 1=1003 "Bouška, Sigismund"',
-# )
-# # q = zoom.Query("PQF", '@attr 1=1003 "Capek, Karel"')
-# res = conn.search(q)
-
-# print("hits:", len(res))
-# if len(res) > 0:
-#     for i in range(len(res)):
-#         record = res[i]
-#         raw_data = record.data
-#         raw_data = raw_data.encode("latin-1")
-#         record = pymarc.Record(data=raw_data)
-#         record_dict = record.as_dict()
-#         quality = rda_monograph_quality_dict(record_dict)
-#         # print(record)
-#         print(quality)
-# conn.close()
-
 
 def _pqf_term(use, term, *, relation=None, structure=None):
     parts = [f"@attr 1={use}"]
@@ -614,19 +589,19 @@ def search_by_isbn(isbn: str):
     conn.charset = "MARC-8"
 
     clean_isbn = isbn.replace("-", "").replace(" ", "")
-    
+
     q_isbn = _pqf_term(7, clean_isbn)  # @attr 1=7 is for ISBN
     query = zoom.Query("PQF", q_isbn)
-    
+
     logger.info("PQF query (SKC by ISBN): %s", q_isbn)
-    
+
     try:
         res = conn.search(query)
         logger.info(f"Found {len(res)} entries in SKC catalogue for ISBN {isbn}")
-        
+
         record_quality_list = []
         record_dicts = []
-        
+
         if len(res) > 0:
             for i in range(len(res)):
                 record = res[i]
@@ -637,9 +612,9 @@ def search_by_isbn(isbn: str):
                 record_dicts.append(record_dict)
                 quality_assessment = rda_monograph_quality_dict(record_dict)
                 record_quality_list.append(quality_assessment)
-        
+
         return record_quality_list, record_dicts
-    
+
     except Exception as e:
         logger.error(f"Error searching by ISBN {isbn}: {e}")
         return [], []
@@ -647,38 +622,42 @@ def search_by_isbn(isbn: str):
         conn.close()
 
 
-def search_for_existing_records(extracted_data: BibliographyRecord):
+def search_for_existing_records(
+    title: Optional[str] = None,
+    authors: Optional[list[str]] = None,
+    year: Optional[int] = None,
+    isbn: Optional[str] = None
+):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
     conn.charset = "MARC-8"
 
     # Try ISBN search first if available
-    if extracted_data.isbn:
-        logger.info(f"Searching by ISBN: {extracted_data.isbn}")
-        isbn_results = search_by_isbn(extracted_data.isbn)
-        if isbn_results[0]:  # If we found results by ISBN
+    if isbn:
+        logger.info(f"Searching by ISBN: {isbn}")
+        isbn_results = search_by_isbn(isbn)
+        if isbn_results[0]:
             conn.close()
             return isbn_results
-    
-    # Fallback to title/author/year search
-    title = extracted_data.title or ""
-    print(type(extracted_data))
-    if extracted_data.subtitle is not None:
-        title += f" {extracted_data.subtitle}"
+
+    title = title or ""
+    print(type(title))
+    if title:
+        title += f" {title}"
 
     q_title = _pqf_term(4, title)
-    authors = extracted_data.authors or []
+    authors = authors or []
     q_author = _pqf_term(1003, " ".join(authors)) if authors else _pqf_term(1003, "")
-    q_year = _pqf_term(31, extracted_data.year_of_publishing or "")
-    
+    q_year = _pqf_term(31, year or "")
+
     query_parts = []
     if title:
         query_parts.append(q_title)
     if authors:
         query_parts.append(q_author)
-    if extracted_data.year_of_publishing:
+    if year:
         query_parts.append(q_year)
-    
+
     if len(query_parts) == 3:
         query_str = f"@and @and {query_parts[0]} {query_parts[1]} {query_parts[2]}"
     elif len(query_parts) == 2:
@@ -689,7 +668,7 @@ def search_for_existing_records(extracted_data: BibliographyRecord):
         logger.warning("No search criteria available")
         conn.close()
         return [], []
-    
+
     query = zoom.Query("PQF", query_str)
     logger.info("PQF query (SKC): %s", query_str)
 
