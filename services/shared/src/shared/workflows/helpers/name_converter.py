@@ -4,7 +4,7 @@ import re
 
 class NameConverter:
     @staticmethod
-    def to_authorized_form(original_name: Optional[str]) -> Optional[str]:
+    def to_authorized_form(original_name: str) -> str:
         name = original_name.strip()
         name = re.sub(r"\s+", " ", name)
         parts = name.title().split()
