@@ -15,7 +15,7 @@ from .query_person_viaf import search_viaf_for_person
 import logging
 from shared.utils import try_and_parse_response
 from .prompt import get_person_disambiguation_prompt
-from .query_catalogues_helpers import search_for_existing_records, search_aut_by_id
+from .query_catalogues_helpers import search_for_existing_records, search_aut_by_id, search_for_person
 from shared.workflows.services import Services
 import os
 from typing import Optional
@@ -106,13 +106,14 @@ def filter_viaf_records(
     viaf_person_records: list[ViafPersonRecord],
 ) -> list[ViafPersonRecord]:
     passed = []
+    print(f"Filtering {len(viaf_person_records)} VIAF records for {authorized_person_name} | {person_name_raw}")
     for record in viaf_person_records:
         if record.authorized_name.a is not None:
-            raw_sim = Levenshtein.ratio(person_name_raw, record.authorized_name.a)
+            raw_sim = Levenshtein.ratio(person_name_raw.lower(), record.authorized_name.a.lower())
             authorized_sim = Levenshtein.ratio(
-                authorized_person_name, record.authorized_name.a
+                authorized_person_name.lower(), record.authorized_name.a.lower()    
             )
-
+            print(f"VIAF {record.viaf_record_id} | {record.authorized_name.a} | raw_sim: {raw_sim} | auth_sim: {authorized_sim}")
             if (raw_sim >= LEV_MIN) or (authorized_sim >= LEV_MIN):
                 passed.append(record)
         else:
@@ -134,13 +135,16 @@ def add_person_candidates(
         person_name_raw, authorized_person_name, viaf_person_records
     )
 
-    candidates = []
+    candidates: list[PersonRecord] = []
     
     for viaf_record in viaf_person_records:
+        print(viaf_record.authority_ids)
         if viaf_record.authority_ids.get("NKC", None) is None:
+            print("No NKC ID, skipping")
             continue
         person_record_raw = search_aut_by_id(viaf_record.authority_ids["NKC"])
         if person_record_raw is None:
+            print("No AUT record found, skipping")
             continue
         person_record = extract_person_info(person_record_raw, "AUT")
         person_record.viaf_record_id = viaf_record.viaf_record_id
@@ -148,10 +152,18 @@ def add_person_candidates(
 
         candidates.append(person_record)
 
+    aut_candidates_raw, aut_query = search_for_person(authorized_person_name, or_surname=False)
+    aut_candidates = [extract_person_info(raw, "AUT") for raw in aut_candidates_raw]
+    for aut_record in aut_candidates:
+        if aut_record.record_id in [c.record_id for c in candidates]:
+            continue
+        candidates.append(aut_record)
+    candidates.extend(aut_candidates)
+    print(f"Found {len(candidates)} AUT candidates for {authorized_person_name}")
     candidate_records = filter_candidates( 
         authorized_person_name, extracted_bib_data.year_of_publishing, candidates
     )
-
+    print(f"Filtered to {len(candidate_records)} AUT candidates after date check")
     step_search = Step(
         kind=StepKind.AUTHORITY_SEARCH,
         agent="vyhledávání v AUT katalogu - Z39.50",
@@ -215,6 +227,7 @@ def filter_candidates(
         ):
             candidates.append(person_record)
     return candidates
+
 
 
 def disambiguate_LLM(
@@ -358,6 +371,11 @@ def create_marc_person_candidates(
         candidates.append(marc_candidate)
     return candidates
 
+def new_f245_candidates(workflow_ctx: WorkflowContext) -> list[MARCFieldCandidate]:
+    extracted_bib_data = workflow_ctx.raw_extracted_bibliography
+    candidates: list[MARCFieldCandidate] = []
+    
+    
 
 def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
@@ -366,8 +384,9 @@ def register(workflow, services: Services, parents=None):
         workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
             parent_task_output
         )
+        extracted_bib_data = workflow_ctx.raw_extracted_bibliography
         existing_records_assessment, raw_book_records = search_for_existing_records(
-            workflow_ctx.raw_extracted_bibliography
+            extracted_bib_data.title, extracted_bib_data.authors, extracted_bib_data.year_of_publishing, extracted_bib_data.isbn
         )
         process_people(workflow_ctx, services)
 
