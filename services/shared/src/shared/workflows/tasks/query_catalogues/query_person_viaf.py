@@ -1,9 +1,8 @@
-from typing import Dict, Any, Union, List
+from typing import Dict, Any, Union
 import logging
 from viapy.api import ViafAPI
 from typing import Optional
 from shared.models.query_catalogues import (
-    PersonRecord,
     ViafPersonRecord,
     AuthorizedName,
     LifeDates,
@@ -17,6 +16,27 @@ RecordDict = Dict[str, Any]
 
 
 year_pattern = r"\d{4}"
+
+_HONORIFICS = {
+    "dr.",
+    "doc.",
+    "mgr.",
+    "ing.",
+    "prof.",
+    "phdr.",
+    "ph.d.",
+    "thdr.",
+    "rndr.",
+}
+
+
+def _strip_honorifics(name: str) -> str:
+    parts = [
+        p
+        for p in name.replace(",", " ").split()
+        if p.lower().strip(".") not in _HONORIFICS
+    ]
+    return " ".join(parts).strip()
 
 
 def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], str]:
@@ -116,11 +136,9 @@ def parse_viaf_record(viaf_cluster: dict) -> Optional[ViafPersonRecord]:
             viaf_record_id=str(viaf_id),
             authority_ids=catalogue_ids,
             authorized_name=authorized_name,
-            dates=(
-                LifeDates(
-                    birth=str(birth_date) if birth_date else None,
-                    death=str(death_date) if death_date else None,
-                )
+            dates=LifeDates(
+                birth=str(birth_date) if birth_date else None,
+                death=str(death_date) if death_date else None,
             ),
         )
         return viaf_person_record
@@ -423,25 +441,3 @@ def _extract_catalogue_ids_from_viaf(viaf_cluster: dict) -> Dict[str, str]:
 #     except Exception as e:
 #         logger.error(f"Error converting VIAF record: {e}")
 #         return None
-
-
-_HONORIFICS = {
-    "dr.",
-    "doc.",
-    "mgr.",
-    "ing.",
-    "prof.",
-    "phdr.",
-    "ph.d.",
-    "thdr.",
-    "rndr.",
-}
-
-
-def _strip_honorifics(name: str) -> str:
-    parts = [
-        p
-        for p in name.replace(",", " ").split()
-        if p.lower().strip(".") not in _HONORIFICS
-    ]
-    return " ".join(parts).strip()
