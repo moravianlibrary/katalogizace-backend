@@ -51,12 +51,42 @@ class MinIOClient:
             )
 
             print(f"Successfully uploaded {object_name} to {bucket_name}")
+            return image_id
+
+        except ClientError as e:
+            print(f"Error uploading {image_id} for book {book_id}: {e}")
+            raise e
+
+    def upload_text_file(
+        self,
+        bucket_name: str,
+        book_id: str,
+        file_name: str,
+        data: str,
+        file_prefix: str | None = None,
+    ):
+        try:
+            self._ensure_bucket_exists(bucket_name)
+
+            if file_prefix:
+                object_name = f"{book_id}/{file_prefix}/{file_name}"
+            else:
+                object_name = f"{book_id}/{file_name}"
+
+            result = self.client.put_object(
+                Bucket=bucket_name,
+                Key=object_name,
+                Body=data.encode("utf-8"),
+                ContentType="text/plain",
+            )
+
+            print(f"Successfully uploaded {object_name} to {bucket_name}")
             return object_name
 
         except ClientError as e:
-            print(f"Error uploading {object_name}: {e}")
+            print(f"Error uploading {file_name} for book id: {book_id}: {e}")
             raise e
-
+    
     def list_book_images(
         self, bucket_name: str, book_id: str, prefix: str
     ) -> list[str]:
