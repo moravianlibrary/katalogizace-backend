@@ -9,6 +9,7 @@ dependencies = [
     "hatchet>=1.4.0",
     "lxml>=6.0.1",
     "polars>=1.33.0",
+    "pymongo>=4.15.3",
     "viapy>=0.4.0",
 ]
 
