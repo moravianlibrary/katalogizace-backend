@@ -154,11 +154,11 @@ def add_person_candidates(
 
     aut_candidates_raw, aut_query = search_for_person(authorized_person_name, or_surname=False)
     aut_candidates = [extract_person_info(raw, "AUT") for raw in aut_candidates_raw]
+    viaf_candidate_ids = [c.record_id for c in candidates if c.record_id is not None]
     for aut_record in aut_candidates:
-        if aut_record.record_id in [c.record_id for c in candidates]:
+        if aut_record.record_id in viaf_candidate_ids:
             continue
         candidates.append(aut_record)
-    candidates.extend(aut_candidates)
     print(f"Found {len(candidates)} AUT candidates for {authorized_person_name}")
     candidate_records = filter_candidates( 
         authorized_person_name, extracted_bib_data.year_of_publishing, candidates
@@ -214,13 +214,16 @@ def filter_candidates(
         if levenshtein_sim < LEV_MIN:
             continue
         person_record.levenshtein_sim = levenshtein_sim
-        birth = person_record.dates.birth
-        death = person_record.dates.death
-        person_has_dates = birth is not None and death is not None
-        if not person_has_dates or year_of_publishing:
+        birth_str = person_record.dates.birth
+        death_str = person_record.dates.death
+        if birth_str is None or death_str is None:
             candidates.append(person_record)
             continue
-
+        birth = int(birth_str)
+        death = int(death_str)
+        if year_of_publishing is None:
+            candidates.append(person_record)
+            continue
         publishing_date = int(year_of_publishing)
         if (publishing_date > int(birth) + BIRTH_BUFFER) and (
             publishing_date <= int(death)
@@ -237,7 +240,7 @@ def disambiguate_LLM(
     roles: list[Role],
 ) -> PersonDisambiguationOutput:
     completion = services.llm_api.chat.completions.create(
-        model=os.getenv("API_MODEL", "gpt-oss-120b"),
+        model=services.text_model,
         messages=[
             {
                 "role": "user",
@@ -371,10 +374,6 @@ def create_marc_person_candidates(
         candidates.append(marc_candidate)
     return candidates
 
-def new_f245_candidates(workflow_ctx: WorkflowContext) -> list[MARCFieldCandidate]:
-    extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-    candidates: list[MARCFieldCandidate] = []
-    
     
 
 def register(workflow, services: Services, parents=None):
