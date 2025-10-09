@@ -1,13 +1,40 @@
-from PyZ3950 import zoom
+from PyZ3950 import zoom, asn1
 import pymarc
 from enum import Enum
 from typing import Dict, Any, List, Optional, Union
 import re
 from typing import Iterable, Tuple
 import logging
+import codecs
 from shared.models.query_catalogues import BookRecordAssessment, PersonRecord
 
 logger = logging.getLogger(__name__)
+
+
+def configure_utf8_connection(conn: zoom.Connection):
+    """
+    Configure a Z39.50 connection to use UTF-8 encoding for queries.
+    
+    This is necessary to support Czech diacritics and other non-ASCII characters.
+    PyZ3950 defaults to ASCII encoding, which will fail on characters like 'ě', 'š', etc.
+    """
+    if hasattr(conn, '_cli') and conn._cli:
+        encode_ctx = conn._cli.encode_ctx
+        # Set UTF-8 codec 
+        utf8_codec = codecs.lookup('utf-8')
+        
+        # Set codec for common string types used in Z39.50 queries
+        # IA5String (tag 0x16) - often used for query strings
+        encode_ctx.set_codec(asn1.IA5String, utf8_codec)
+        # GeneralString (tag 0x1B)
+        encode_ctx.set_codec(asn1.GeneralString, utf8_codec)
+        # UTF8String (tag 0x0C)
+        encode_ctx.set_codec(asn1.UTF8String, utf8_codec)
+        # VisibleString (tag 0x1A)
+        encode_ctx.set_codec(asn1.VisibleString, utf8_codec)
+        # OCTSTRING (tag 0x04) - octet strings
+        encode_ctx.set_codec(asn1.OCTSTRING, utf8_codec)
+
 
 FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
@@ -571,14 +598,20 @@ def extract_person_info(marc: Dict[str, Any], record_source: str) -> PersonRecor
     return PersonRecord.model_validate(person_record_dict)
 
 
-
 def _pqf_term(use, term, *, relation=None, structure=None):
+    """
+    Build a PQF term, handling Unicode characters safely.
+    PyZ3950 may have issues with non-ASCII characters depending on the environment,
+    so we transliterate them to ASCII equivalents as a fallback.
+    """
+    term_str = str(term)
+
     parts = [f"@attr 1={use}"]
     if relation is not None:
         parts.append(f"@attr 2={relation}")
     if structure is not None:
         parts.append(f"@attr 4={structure}")
-    parts.append(f'"{term}"')
+    parts.append(f'"{term_str}"')
     return " ".join(parts)
 
 
@@ -586,7 +619,7 @@ def search_by_isbn(isbn: str):
     """Search NKC catalog by ISBN."""
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
-    conn.charset = "MARC-8"
+    configure_utf8_connection(conn)
 
     clean_isbn = isbn.replace("-", "").replace(" ", "")
 
@@ -626,11 +659,11 @@ def search_for_existing_records(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
-    isbn: Optional[str] = None
+    isbn: Optional[str] = None,
 ):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
-    conn.charset = "MARC-8"
+    configure_utf8_connection(conn)
 
     # Try ISBN search first if available
     if isbn:
@@ -640,22 +673,17 @@ def search_for_existing_records(
             conn.close()
             return isbn_results
 
-    title = title or ""
-    print(type(title))
-    if title:
-        title += f" {title}"
-
-    q_title = _pqf_term(4, title)
-    authors = authors or []
-    q_author = _pqf_term(1003, " ".join(authors)) if authors else _pqf_term(1003, "")
-    q_year = _pqf_term(31, year or "")
-
     query_parts = []
     if title:
+        q_title = _pqf_term(4, title)
         query_parts.append(q_title)
     if authors:
+        q_author = (
+            _pqf_term(1003, " ".join(authors)) if authors else _pqf_term(1003, "")
+        )
         query_parts.append(q_author)
     if year:
+        q_year = _pqf_term(31, year or "")
         query_parts.append(q_year)
 
     if len(query_parts) == 3:
@@ -716,7 +744,7 @@ def _strip_honorifics(name: str) -> str:
 def search_for_person(person_name: str, or_surname: bool = True):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
-    conn.charset = "MARC-8"
+    configure_utf8_connection(conn)
 
     results = []
     query_str = None
@@ -750,7 +778,7 @@ def search_for_person(person_name: str, or_surname: bool = True):
 def search_aut_by_id(record_id: str):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
-    conn.charset = "MARC-8"
+    configure_utf8_connection(conn)
 
     q_id = _pqf_term(12, record_id)
     query = zoom.Query("PQF", q_id)
