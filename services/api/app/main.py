@@ -1,31 +1,17 @@
-import io
-from botocore.exceptions import ClientError
-from fastapi import UploadFile, Path, Depends, FastAPI
-from typing import Annotated
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from .deps import get_db, lifespan
-from shared.db.schemas import BookRecord, TaskState
+from .deps import get_db, get_minio_client, lifespan
+from .routers.books import router as books_router
+from .routers.batches import router as batches_router
 import urllib3
 from dotenv import load_dotenv
-from shared import MinIOClient
 
-
-import os
-
-from shared.workflows import digitization_workflow
 
 load_dotenv("../../.env_local")
-# print(os.environ)
 
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
-client = MinIOClient(
-    endpoint_url=os.getenv("MINIO_ENDPOINT"),
-    access_key=os.getenv("MINIO_ACCESS_KEY"),
-    secret_key=os.getenv("MINIO_SECRET_KEY"),
-)
 
 
 origins = [
@@ -34,6 +20,8 @@ origins = [
 ]
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(books_router)
+app.include_router(batches_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -43,66 +31,31 @@ app.add_middleware(
 )
 
 
-@app.get("/")
-def helloo():
-    return {"message": "Hello, World!!!"}
+@app.get("/health")
+async def health_check():
+    """
+    Health check endpoint for monitoring and load balancers.
+    Returns 200 if the service is running.
+    """
+    return {"status": "healthy", "service": "katalogizace-api", "version": "0.1.0"}
 
 
-@app.get("/books")
-async def get_books():
-    return client.list_books("images")
-
-
-@app.get("/books/{book_id}")
-async def get_book_images(
-    book_id: Annotated[
-        str, Path(title="The uuid of the book for which we want to list the images")
-    ],
-):
-    return client.list_book_images("images", book_id, "raw")
-
-
-async def upload_image(image_file: UploadFile, book_uuid: str) -> dict:
-    content: bytes = await image_file.read()
-    image_stream = io.BytesIO(content)
-    image_uuid = client.create_uuid()
+@app.get("/ready")
+async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_client)):
+    """
+    Readiness check endpoint for Kubernetes.
+    Returns 200 only if all dependencies (DB, MinIO) are accessible.
+    """
     try:
-        image_name = client.upload_image(
-            "images", book_uuid, image_uuid, "raw", image_stream, len(content)
+        # Check MongoDB connection
+        await db.command("ping")
+
+        # Check MinIO connection
+        minio_client.client.list_buckets()
+
+        return {"status": "ready", "mongodb": "connected", "minio": "connected"}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Service not ready: {str(e)}",
         )
-        return {"filename": image_name, "status": "uploaded"}
-    except ClientError as e:
-        return {"filename": image_file.filename, "status": "failed", "error": str(e)}
-
-
-@app.post("/upload-images")
-async def receive_images(image_files: list[UploadFile], db=Depends(get_db)):
-    book_uuid = client.create_uuid()
-    # 1. Create a new BookRecord
-    book = BookRecord(
-        id=book_uuid,
-    )
-    # 2. Upload each image and collect their IDs
-    for image_file in image_files:
-        upload_result = await upload_image(image_file, book_uuid)
-        if upload_result["status"] == "uploaded":
-            book.image_ids.append(upload_result["filename"])
-
-    # 3. Save the record into db
-    result = await db.book_records.insert_one(book.model_dump())
-
-    # 4. Start the digitization workflow
-    workflow_ref = digitization_workflow.run_no_wait(
-        book
-    )
-
-    book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
-    book.state = TaskState.scheduled
-
-    # 5. update the record with workflow id and new state
-    await db.book_records.update_one(
-        {"_id": book_uuid},
-        {"$set": {"hatchet_workflow_id": book.hatchet_workflow_id, "state": book.state}},
-    )
-
-    return book.model_dump()
