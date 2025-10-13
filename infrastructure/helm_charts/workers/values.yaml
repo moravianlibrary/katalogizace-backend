@@ -6,8 +6,8 @@ hatchet:
 imagePullSecret: ghcr-login-secret
 replicaCount: 2
 image:
-  repository: ghcr.io/vojtam/hatchet-test
-  tag: "0.93"
+  repository: ghcr.io/vojtam/hatchet-worker
+  tag: "0.1.6"
 service:
   port: 8000
   targetPort: 8000
@@ -18,4 +18,5 @@ selectorLabels:
 minio:
   endpoint: https://minio.minio-tenant.svc.cluster.local:443
   secretName: minio-secret
+
 
