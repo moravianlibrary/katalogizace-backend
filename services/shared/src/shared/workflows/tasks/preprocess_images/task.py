@@ -1,6 +1,5 @@
 from hatchet_sdk import Context
 import cv2
-from shared.models.imageProcessing import ImageProcessingInput
 import io
 import numpy as np
 from PIL import Image
@@ -8,7 +7,7 @@ import logging
 from datetime import timedelta
 from shared.models.pipelineModels import WorkflowContext
 from shared.models.assign_bib_info import BibliographyRecord
-from shared.db.schemas import TaskState, BookRecord
+from shared.models.schemas import BookRecord
 
 logger = logging.getLogger(__name__)
 
@@ -45,9 +44,7 @@ def register(workflow, services):
             WorkflowContext: The initialized workflow context object.
         """
         logger.info(f"Starting preprocessing for book {input.id}")
-        raw_image_names = services.storage.list_book_images(
-            "images", input.id, "raw"
-        )
+        raw_image_names = services.storage.list_book_images("images", input.id, "raw")
         images = [
             services.storage.download_image("images", key) for key in raw_image_names
         ]

@@ -4,12 +4,11 @@ from datetime import timedelta
 from rich import print
 from shared.models.assign_bib_info import BibliographyRecord
 from shared.workflows.services import Services
-from shared.db.schemas import BookRecord
+from shared.models.schemas import BookRecord
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
     search_by_isbn,
 )
 from .prompt import get_extraction_prompt
-import os
 import re
 from shared.models.pipelineModels import (
     WorkflowContext,
@@ -224,7 +223,9 @@ def assign_name_roles(
 
 
 def assign_f041_language(
-    language: Optional[str], translated_from: Optional[str], processed_image_names: list[str]
+    language: Optional[str],
+    translated_from: Optional[str],
+    processed_image_names: list[str],
 ) -> Optional[MarcField]:
     """
     Creates the MARC 041 field for language information. Based on the extracted language data.
@@ -323,7 +324,10 @@ def clean_record(
 
 
 def assign_f264_publisher(
-    places_of_publishing: Optional[list[str]], publishers: Optional[list[str]], year_of_publishing: Optional[int], processed_image_names: list[str]
+    places_of_publishing: Optional[list[str]],
+    publishers: Optional[list[str]],
+    year_of_publishing: Optional[int],
+    processed_image_names: list[str],
 ) -> Optional[MarcField]:
     """
     Creates the MARC 264 field for publisher information. Based on the extracted places of publishing, publishers, and year of publishing data.
@@ -335,11 +339,7 @@ def assign_f264_publisher(
     Returns:
         Optional[MarcField]: The assigned MARC field or None if no relevant data is provided
     """
-    if (
-        not places_of_publishing
-        and not publishers
-        and not year_of_publishing
-    ):
+    if not places_of_publishing and not publishers and not year_of_publishing:
         return None
 
     step = Step(
@@ -352,7 +352,9 @@ def assign_f264_publisher(
         outputs={
             "place_of_publishing": places_of_publishing,
             "publisher": publishers,
-            "year_of_publishing": str(year_of_publishing) if year_of_publishing else None,
+            "year_of_publishing": str(year_of_publishing)
+            if year_of_publishing
+            else None,
         },
     )
 
@@ -421,7 +423,6 @@ def assign_f245_title(
         if Role.author in person.roles
     )
     ind1 = "1" if has_main_entry else "0"
-
 
     title = extracted_bib_data.title.strip()
     ind2 = _count_non_filing_characters(title)
@@ -546,7 +547,6 @@ def _count_non_filing_characters(title: str) -> str:
 def assign_f250_edition(
     edition: Optional[str], processed_image_names: list[str]
 ) -> Optional[MarcField]:
-    
     """
     Creates the MARC 250 field for edition information. Based on the extracted edition data.
     Args:
@@ -576,9 +576,7 @@ def assign_f250_edition(
         marc_representation=MarcFieldValue(
             ind1=None,
             ind2=None,
-            subfields=[
-                MarcSubfield(code="a", value=edition.strip())
-            ],
+            subfields=[MarcSubfield(code="a", value=edition.strip())],
         ),
     )
     field = MarcField(
@@ -621,9 +619,7 @@ def assign_f490_series(
 
     subfields = [MarcSubfield(code="a", value=series.strip())]
     if volume:
-        subfields.append(
-            MarcSubfield(code="v", value=volume.strip())
-        )
+        subfields.append(MarcSubfield(code="v", value=volume.strip()))
 
     candidate = MARCFieldCandidate(
         provenance=[step],
@@ -690,8 +686,7 @@ def assign_f020_isbn(
 
 
 def assign_f008_control_field(
-    extracted_bib_data: BibliographyRecord,
-    processed_image_names: list[str]
+    extracted_bib_data: BibliographyRecord, processed_image_names: list[str]
 ) -> Marc008Field:
     """
     Assigns the MARC 008 control field based on extracted bibliography data.
@@ -760,16 +755,18 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     workflow_ctx = process_people(workflow_ctx, processed_image_names)
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
 
-    f008 = assign_f008_control_field(
-        extracted_bibliography_data, processed_image_names
-    )
+    f008 = assign_f008_control_field(extracted_bibliography_data, processed_image_names)
     workflow_ctx.field_008 = f008
 
     f020 = assign_f020_isbn(extracted_bibliography_data.isbn, processed_image_names)
     if f020 is not None:
         workflow_ctx.fields.setdefault("020", []).append(f020)
 
-    f041 = assign_f041_language(extracted_bibliography_data.language, extracted_bibliography_data.translated_from, processed_image_names)
+    f041 = assign_f041_language(
+        extracted_bibliography_data.language,
+        extracted_bibliography_data.translated_from,
+        processed_image_names,
+    )
     if f041 is not None:
         workflow_ctx.fields.setdefault("041", []).append(f041)
 
@@ -779,15 +776,26 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     if f245 is not None:
         workflow_ctx.fields.setdefault("245", []).append(f245)
 
-    f250 = assign_f250_edition(extracted_bibliography_data.edition, processed_image_names)
+    f250 = assign_f250_edition(
+        extracted_bibliography_data.edition, processed_image_names
+    )
     if f250 is not None:
         workflow_ctx.fields.setdefault("250", []).append(f250)
 
-    f264 = assign_f264_publisher(extracted_bibliography_data.publishers, extracted_bibliography_data.places_of_publishing, extracted_bibliography_data.year_of_publishing, processed_image_names)
+    f264 = assign_f264_publisher(
+        extracted_bibliography_data.publishers,
+        extracted_bibliography_data.places_of_publishing,
+        extracted_bibliography_data.year_of_publishing,
+        processed_image_names,
+    )
     if f264 is not None:
         workflow_ctx.fields.setdefault("264", []).append(f264)
 
-    f490 = assign_f490_series(extracted_bibliography_data.series, extracted_bibliography_data.volume, processed_image_names)
+    f490 = assign_f490_series(
+        extracted_bibliography_data.series,
+        extracted_bibliography_data.volume,
+        processed_image_names,
+    )
     if f490 is not None:
         workflow_ctx.fields.setdefault("490", []).append(f490)
 
@@ -797,7 +805,7 @@ def register(workflow, services, parents=None):
     def assign_bib_info(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
         Task for extracting and assigning bibliographic information from OCR text and book images
-        
+
         Args:
             input (BookRecord): The book record containing book ID and image references.
             ctx (Context): The Hatchet task context.
