@@ -36,16 +36,6 @@ spec:
             drop:
             - ALL
         env:
-        - name: API_BASE_URL
-          valueFrom: 
-            secretKeyRef:
-              name: {{ .Values.llm.secretName }}
-              key: API_BASE_URL
-        - name: API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.llm.secretName }}
-              key: API_KEY
         - name: MINIO_ENDPOINT
           value: {{ .Values.minio.endpoint | quote }}
         - name: HATCHET_CLIENT_TLS_STRATEGY
@@ -67,5 +57,16 @@ spec:
             secretKeyRef:
               name: {{ .Values.hatchet.tokenSecretName }}
               key: HATCHET_CLIENT_TOKEN
+        - name: MONGODB_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: uri
+        - name: MONGODB_DB
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: database
+              optional: true
         ports:
         - containerPort: {{ .Values.service.targetPort }}
