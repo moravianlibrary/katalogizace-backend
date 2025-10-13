@@ -4,12 +4,16 @@ from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv("../../.env_local")
+
 
 class Settings(BaseSettings):
     mongodb_uri: str = os.getenv(
         "MONGODB_URI", "mongodb://katalogizace:your-password@mongodb:27017/katalogizace"
     )
-    mongodb_db: str = os.getenv("MONGODB_DB", "test")
+    mongodb_db: str = os.getenv("MONGODB_DB", "katalogizace_db")
 
 
 settings = Settings()
@@ -18,11 +22,15 @@ client: AsyncMongoClient | None = None
 
 @asynccontextmanager
 async def lifespan(app):
+    print("Starting up and connecting to MongoDB...")
+    print(settings.mongodb_uri)
     global client
     client = AsyncMongoClient(
         settings.mongodb_uri,
         serverSelectionTimeoutMS=5000,
         uuidRepresentation="standard",
+        tls=True,
+        tlsAllowInvalidCertificates=False,
         tlsCAFile=certifi.where(),
     )
     await client.admin.command("ping")
@@ -34,3 +42,14 @@ def get_db():
     assert client is not None, "DB client not initialized"
     db = client.get_database(settings.mongodb_db)
     return db
+
+
+def get_minio_client():
+    from shared.storage import MinIOClient
+
+    minio_client = MinIOClient(
+        endpoint_url=os.getenv("MINIO_ENDPOINT"),
+        access_key=os.getenv("MINIO_ACCESS_KEY"),
+        secret_key=os.getenv("MINIO_SECRET_KEY"),
+    )
+    return minio_client
