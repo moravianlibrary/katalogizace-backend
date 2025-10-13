@@ -1,0 +1,193 @@
+from fastapi import APIRouter, HTTPException, Path, Query, Depends, status, UploadFile
+from typing import Optional, Annotated
+from shared.models.schemas import TaskState
+from app.db_operations import BookService
+from app.deps import get_db, get_minio_client
+import io
+from botocore.exceptions import ClientError
+from shared.storage import MinIOClient
+from shared.models.schemas import BookRecord
+from shared.models.api import (
+    BookResultResponse,
+    PaginatedBooksResponse,
+    BookStatusResponse,
+    BookUploadResponse,
+)
+
+from shared.workflows import digitization_workflow
+
+router = APIRouter(prefix="/books", tags=["books"])
+
+
+@router.get("/", response_model=PaginatedBooksResponse)
+async def list_books(
+    page: Annotated[int, Query(ge=1, description="Page number")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
+    state: Annotated[
+        Optional[TaskState], Query(description="Filter by task state")
+    ] = None,
+    batch_id: Annotated[Optional[str], Query(description="Filter by batch ID")] = None,
+    db=Depends(get_db),
+):
+    """
+    List all books - paginated.
+
+    Supports filtering by state and batch_id, and returns paginated results.
+    """
+    service = BookService(db)
+    books, total = await service.get_books_paginated(
+        page=page, page_size=page_size, state=state, batch_id=batch_id
+    )
+
+    has_next = page * page_size < total
+    has_prev = page > 1
+
+    return PaginatedBooksResponse(
+        books=books,
+        total=total,
+        page=page,
+        page_size=page_size,
+        has_next=has_next,
+        has_prev=has_prev,
+    )
+
+
+@router.get("/{book_id}/status", response_model=BookStatusResponse)
+async def get_book_status(
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    db=Depends(get_db),
+):
+    """
+    Get the current status of a book cataloging task.
+
+    Returns information about the processing state, timestamps, and any errors.
+    """
+    service = BookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    return BookStatusResponse(**book.model_dump())
+
+
+async def upload_image(
+    image_file: UploadFile, book_uuid: str, minio_client: MinIOClient
+) -> dict:
+    content: bytes = await image_file.read()
+    image_stream = io.BytesIO(content)
+    image_uuid = minio_client.create_uuid()
+    try:
+        image_name = minio_client.upload_image(
+            "images", book_uuid, image_uuid, "raw", image_stream, len(content)
+        )
+        return {"filename": image_name, "status": "uploaded"}
+    except ClientError as e:
+        return {"filename": image_file.filename, "status": "failed", "error": str(e)}
+
+
+@router.post("/upload-images", response_model=BookUploadResponse)
+async def receive_images(
+    image_files: list[UploadFile],
+    batch_id: Optional[str] = None,
+    db=Depends(get_db),
+    minio_client=Depends(get_minio_client),
+):
+    """
+    Upload images for cataloging and start the digitization workflow.
+
+    Args:
+        image_files: List of image files to process
+        batch_id: Optional batch ID to group multiple books together
+
+    Returns:
+        BookUploadResponse with created book information
+    """
+    book_uuid = minio_client.create_uuid()
+
+    if not batch_id:
+        batch_id = minio_client.create_uuid()
+
+    # 1. Create a new BookRecord
+    book = BookRecord(
+        id=book_uuid,
+        batch_id=batch_id,
+    )
+
+    # 2. Upload each image and collect their IDs
+    for image_file in image_files:
+        upload_result = await upload_image(image_file, book_uuid, minio_client)
+        if upload_result["status"] == "uploaded":
+            book.image_ids.append(upload_result["filename"])
+
+    # 3. Save the record into db
+    result = await db.book_records.insert_one(book.model_dump())
+
+    # 4. Start the digitization workflow
+    try:
+        workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+        book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
+        book.state = TaskState.scheduled
+    except Exception as e:
+        book.state = TaskState.failed
+        book.error_message = f"Failed to start workflow: {str(e)}"
+
+    # 5. update the record with workflow id and new state
+    await db.book_records.update_one(
+        {"_id": book_uuid},
+        {
+            "$set": {
+                "hatchet_workflow_id": book.hatchet_workflow_id,
+                "state": book.state,
+                "error_message": book.error_message,
+            }
+        },
+    )
+
+    return BookUploadResponse(
+        id=book.id,
+        state=book.state,
+        hatchet_workflow_id=book.hatchet_workflow_id,
+        batch_id=book.batch_id,
+        image_ids=book.image_ids,
+        created_at=book.created_at,
+    )
+
+
+@router.get("/{book_id}/result", response_model=BookResultResponse)
+async def get_book_result(
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    db=Depends(get_db),
+):
+    """
+    Get the MARC record result for a completed book.
+
+    Returns the MARC record if available. Returns 404 if book doesn't exist,
+    or 409 if the book processing is not yet completed.
+    """
+    service = BookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    if book.state not in [TaskState.completed, TaskState.ready]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Book is in state '{book.state}', result not yet available",
+        )
+
+    return BookResultResponse(
+        id=book.id,
+        state=book.state,
+        marc_record=book.marc_record,
+        created_at=book.created_at,
+        modified_at=book.modified_at,
+        error_message=book.error_message,
+    )
