@@ -8,6 +8,7 @@ from datetime import timedelta
 from shared.models.pipelineModels import WorkflowContext
 from shared.models.assign_bib_info import BibliographyRecord
 from shared.models.schemas import BookRecord
+from shared.workflows.services import Services
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ def preprocess_image(image: Image.Image) -> Image.Image:
     return Image.fromarray(gray)
 
 
-def register(workflow, services):
+def register(workflow, services: Services):
     @workflow.task(execution_timeout=timedelta(minutes=2))
     def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
@@ -43,15 +44,20 @@ def register(workflow, services):
         Returns:
             WorkflowContext: The initialized workflow context object.
         """
-        logger.info(f"Starting preprocessing for book {input.id}")
-        raw_image_names = services.storage.list_book_images("images", input.id, "raw")
+        logger.info(f"Starting preprocessing for book {input.book_id}")
+        raw_image_names = services.storage.list_book_images(
+            "images", input.book_id, "raw"
+        )
         images = [
             services.storage.download_image("images", key) for key in raw_image_names
         ]
 
-        logger.info(f"Book {input.id} has {len(images)} images")
+        logger.info(f"Book {input.book_id} has {len(images)} images")
         processed = []
         for i, image in enumerate(images):
+            if not image:
+                logger.warning(f"Image {i} for book {input.book_id} is empty, skipping")
+                continue
             image = image.convert("RGB")
             processed_img = preprocess_image(image)
             processed.append(processed_img)
@@ -61,19 +67,24 @@ def register(workflow, services):
             if not ok:
                 raise RuntimeError("Failed to encode image")
             byte_io = io.BytesIO(buf.tobytes())
-            services.storage.upload_image(
-                "images",
-                input.id,
-                raw_image_names[i].split("/")[-1].replace(".jpg", ""),
-                "processed",
-                byte_io,
-                len(byte_io.getvalue()),
-            )
+            try:
+                services.storage.upload_image(
+                    "images",
+                    input.book_id,
+                    raw_image_names[i].split("/")[-1].replace(".jpg", ""),
+                    "processed",
+                    byte_io,
+                    len(byte_io.getvalue()),
+                )
+            except Exception as e:
+                logger.error(
+                    f"Error uploading processed image for book {input.book_id}: {e}"
+                )
 
         workflow_ctx = WorkflowContext(
-            book_id=input.id,
+            book_id=input.book_id,
             image_refs=[
-                f"images/{input.id}/processed/{raw_image_names[i].split('/')[-1]}"
+                f"images/{input.book_id}/processed/{raw_image_names[i].split('/')[-1]}"
                 for i in range(len(raw_image_names))
             ],
             raw_ocr_text="",
@@ -81,7 +92,7 @@ def register(workflow, services):
             fields=dict(),
         )
 
-        logger.info(f"Book {input.id} processed {len(processed)} images")
+        logger.info(f"Book {input.book_id} processed {len(processed)} images")
         return workflow_ctx
 
     return preprocess_images

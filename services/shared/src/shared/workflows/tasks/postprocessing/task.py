@@ -3,22 +3,60 @@ from shared.models.pipelineModels import WorkflowContext
 from typing import Dict, List
 from shared.workflows.services import Services
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def select_best_candidates(workflow_ctx: WorkflowContext):
+    logger.info("Starting candidate selection for MARC fields")
+
+    total_fields = 0
+    fields_with_candidates = 0
+    fields_selected = 0
+
     for marc_code, marc_code_fields in workflow_ctx.fields.items():
+        logger.debug(
+            f"Processing {len(marc_code_fields)} field(s) for MARC code {marc_code}"
+        )
+
         for field in marc_code_fields:
+            total_fields += 1
+
+            if not field.candidates or len(field.candidates) == 0:
+                logger.debug(
+                    f"Field {marc_code} (id: {field.id}): No candidates available"
+                )
+                continue
+
+            fields_with_candidates += 1
             field_max_score = 0
             top_candidate = None
+
             for candidate in field.candidates:
                 if candidate.score > field_max_score:
                     field_max_score = candidate.score
                     top_candidate = candidate
+
             if top_candidate is not None:
                 field.selected_candidate_id = top_candidate.id
+                fields_selected += 1
+                logger.debug(
+                    f"Field {marc_code} (id: {field.id}): Selected candidate {top_candidate.id} "
+                    f"with score {field_max_score:.3f} from {len(field.candidates)} candidates"
+                )
+            else:
+                logger.warning(
+                    f"Field {marc_code} (id: {field.id}): No valid candidate found"
+                )
+
+    logger.info(
+        f"Candidate selection complete: {fields_selected}/{fields_with_candidates} fields selected "
+        f"({total_fields - fields_with_candidates} fields had no candidates)"
+    )
 
 
-def render_MARC_json(workflow_ctx: WorkflowContext) -> Dict[str, List[Dict]]:
+def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
     """
     Returns:
         Dict mapping MARC field codes to lists of field representations.
@@ -29,9 +67,11 @@ def render_MARC_json(workflow_ctx: WorkflowContext) -> Dict[str, List[Dict]]:
         - subfields: List of subfield dicts with 'code' and 'value'
         - value: For control fields like 008 (direct string value)
     """
+    logger.info("Starting MARC JSON rendering")
     marc_record = {}
 
     if workflow_ctx.field_008 is not None:
+        logger.debug("Rendering 008 control field")
         field_008_value = workflow_ctx.field_008.build_008_string()
         marc_record["008"] = [
             {
@@ -42,12 +82,22 @@ def render_MARC_json(workflow_ctx: WorkflowContext) -> Dict[str, List[Dict]]:
                 "value": field_008_value,
             }
         ]
+        logger.debug(f"Field 008: {field_008_value}")
+    else:
+        logger.warning("No 008 control field available")
+
+    fields_rendered = 0
+    fields_skipped = 0
 
     for marc_code, marc_fields in workflow_ctx.fields.items():
         rendered_fields = []
 
         for field in marc_fields:
             if field.selected_candidate_id is None:
+                fields_skipped += 1
+                logger.debug(
+                    f"Field {marc_code} (id: {field.id}): No selected candidate, skipping"
+                )
                 continue
 
             selected_candidate = None
@@ -57,6 +107,11 @@ def render_MARC_json(workflow_ctx: WorkflowContext) -> Dict[str, List[Dict]]:
                     break
 
             if selected_candidate is None:
+                fields_skipped += 1
+                logger.warning(
+                    f"Field {marc_code} (id: {field.id}): Selected candidate {field.selected_candidate_id} "
+                    f"not found in candidates list"
+                )
                 continue
 
             marc_representation = selected_candidate.marc_representation
@@ -74,10 +129,23 @@ def render_MARC_json(workflow_ctx: WorkflowContext) -> Dict[str, List[Dict]]:
                 )
 
             rendered_fields.append(rendered_field)
+            fields_rendered += 1
+
+            subfield_summary = ", ".join(
+                [f"${sf['code']}" for sf in rendered_field["subfields"]]
+            )
+            logger.debug(
+                f"Rendered field {marc_code} (ind1={marc_representation.ind1}, "
+                f"ind2={marc_representation.ind2}): {subfield_summary}"
+            )
 
         if rendered_fields:
             marc_record[marc_code] = rendered_fields
 
+    logger.info(
+        f"MARC JSON rendering complete: {fields_rendered} fields rendered, "
+        f"{fields_skipped} fields skipped, {len(marc_record)} unique MARC codes"
+    )
     return marc_record
 
 
@@ -91,9 +159,13 @@ def render_MARC_text(marc_json: Dict[str, List[Dict]]) -> str:
     Returns:
         String in MARC21 text format
     """
+    logger.info(
+        f"Converting MARC JSON to text format ({len(marc_json)} unique field codes)"
+    )
     lines = []
 
     sorted_tags = sorted(marc_json.keys(), key=lambda x: (len(x), x))
+    logger.debug(f"Sorted MARC tags: {', '.join(sorted_tags)}")
 
     for tag in sorted_tags:
         fields = marc_json[tag]
@@ -138,10 +210,67 @@ def render_MARC_text(marc_json: Dict[str, List[Dict]]) -> str:
                     f"     {tag_code}                {ind1}{ind2}{subfield_str}"
                 )
 
+    logger.info(f"MARC text rendering complete: {len(lines)} lines generated")
     return "\n".join(lines)
 
 
-def render_MARC_text_from_workflow(workflow_ctx: WorkflowContext) -> str:
+def upload_to_object_storage(
+    services: Services,
+    workflow_ctx: WorkflowContext,
+    marc_text: str,
+    marc_json: Dict[str, List[Dict]],
+):
+    """
+    Uploads MARC text, MARC JSON, and workflow context dump to object storage.
+
+    Args:
+        services: Services instance for storage operations
+        workflow_ctx: The workflow context containing book_id
+        marc_text: The MARC21 text representation
+        marc_json: The MARC JSON representation
+    """
+    logger.info("Uploading files to storage")
+    try:
+        services.storage.upload_text_file(
+            "images", workflow_ctx.book_id, "record_marc.txt", data=marc_text
+        )
+        logger.debug(f"Uploaded record_marc.txt ({len(marc_text)} bytes)")
+    except Exception as e:
+        logger.error(f"Failed to upload record_marc.txt: {e}", exc_info=True)
+        raise
+
+    try:
+        marc_json_str = json.dumps(marc_json, indent=2, ensure_ascii=False)
+        services.storage.upload_text_file(
+            "images",
+            workflow_ctx.book_id,
+            "record_marc_selected.json",
+            data=marc_json_str,
+        )
+        logger.debug(f"Uploaded record_marc_selected.json ({len(marc_json_str)} bytes)")
+    except Exception as e:
+        logger.error(f"Failed to upload record_marc_selected.json: {e}", exc_info=True)
+        raise
+
+    try:
+        workflow_dump = workflow_ctx.model_dump_json(indent=2)
+        services.storage.upload_text_file(
+            "images",
+            workflow_ctx.book_id,
+            "record_workflow_context_dump.json",
+            data=workflow_dump,
+        )
+        logger.debug(
+            f"Uploaded record_workflow_context_dump.json ({len(workflow_dump)} bytes)"
+        )
+    except Exception as e:
+        logger.error(f"Failed to upload workflow context dump: {e}", exc_info=True)
+        raise
+
+    logger.info("All files uploaded successfully to storage")
+
+
+def render_MARC_text_from_workflow(workflow_ctx: "WorkflowContext") -> str:
     """
     Convenience function to render MARC text directly from WorkflowContext.
 
@@ -158,44 +287,44 @@ def render_MARC_text_from_workflow(workflow_ctx: WorkflowContext) -> str:
 def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents)
     def postprocessing(input, ctx: Context) -> WorkflowContext:
+        logger.info(f"Starting postprocessing task for book: {input.book_id}")
+
         if parents and len(parents) > 0:
+            logger.debug(f"Retrieved output from parent task: {parents[0]}")
             parent_task_output = ctx.task_output(parents[0])
         else:
+            logger.debug("No parent task, using input directly")
             parent_task_output = input
 
-        workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
-            parent_task_output
-        )
+        try:
+            workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
+                parent_task_output
+            )
+            logger.debug("Successfully validated workflow context")
+        except Exception as e:
+            logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
+            raise
 
         select_best_candidates(workflow_ctx)
 
         marc_record = render_MARC_json(workflow_ctx)
         marc_text = render_MARC_text(marc_record)
+        try:
+            upload_to_object_storage(services, workflow_ctx, marc_text, marc_record)
+        except Exception as e:
+            logger.error(f"Failed to upload files to storage: {e}", exc_info=True)
+            raise
 
-        # Upload files to MinIO
-        services.storage.upload_text_file(
-            "images", workflow_ctx.book_id, "record_marc.txt", data=marc_text
-        )
-        services.storage.upload_text_file(
-            "images",
-            workflow_ctx.book_id,
-            "record_marc_selected.json",
-            data=json.dumps(marc_record, indent=2, ensure_ascii=False),
-        )
-        services.storage.upload_text_file(
-            "images",
-            workflow_ctx.book_id,
-            "record_workflow_context_dump.json",
-            data=workflow_ctx.model_dump_json(indent=2),
-        )
+        logger.info("All files uploaded successfully to storage")
 
         # Save MARC record to database and mark as completed
+        logger.info(f"Updating database record for book: {workflow_ctx.book_id}")
         try:
             from shared.models.schemas import TaskState
             from datetime import datetime
 
-            services.db.book_records.update_one(
-                {"_id": workflow_ctx.book_id},
+            result = services.db.book_records.update_one(
+                {"book_id": workflow_ctx.book_id},
                 {
                     "$set": {
                         "marc_record": marc_record,
@@ -204,9 +333,29 @@ def register(workflow, services: Services, parents=None):
                     }
                 },
             )
-        except Exception as e:
-            print(f"Failed to update database with MARC record: {e}")
 
+            if result.matched_count == 0:
+                logger.warning(
+                    f"No database record found for book_id: {workflow_ctx.book_id}"
+                )
+            elif result.modified_count == 0:
+                logger.warning(
+                    f"Database record found but not modified for book_id: {workflow_ctx.book_id}"
+                )
+            else:
+                logger.info(
+                    f"Database updated successfully: book_id={workflow_ctx.book_id}, "
+                    f"state={TaskState.completed.value}"
+                )
+        except Exception as e:
+            logger.error(
+                f"Failed to update database with MARC record for book {workflow_ctx.book_id}: {e}",
+                exc_info=True,
+            )
+
+        logger.info(
+            f"Successfully completed postprocessing task for book: {input.book_id}"
+        )
         return workflow_ctx
 
     return postprocessing

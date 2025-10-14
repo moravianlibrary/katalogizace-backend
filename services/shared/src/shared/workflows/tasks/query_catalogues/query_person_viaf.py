@@ -40,8 +40,6 @@ def _strip_honorifics(name: str) -> str:
 
 
 def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], str]:
-    logger.info(f"Searching VIAF for person: {person_name}")
-
     clean_name = _strip_honorifics(person_name)
 
     try:
@@ -52,7 +50,7 @@ def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], st
             return [], f"VIAF API search for '{clean_name}' - no results"
 
         raw_person_records = []
-        for result in results:
+        for result in results:  # type: ignore
             try:
                 record_data = result.get("recordData", {})
                 viaf_cluster = record_data.get("VIAFCluster", {})
@@ -69,7 +67,6 @@ def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], st
                 continue
 
         query_description = f"VIAF API search for '{clean_name}'"
-        logger.info(f"Found {len(raw_person_records)} person records in VIAF")
 
         return raw_person_records, query_description
 
@@ -195,9 +192,6 @@ def _extract_catalogue_ids_from_viaf(viaf_cluster: dict) -> Dict[str, str]:
         if key not in seen and cat_type and cat_value:
             seen.add(key)
             unique_ids_dict[cat_type] = cat_value
-
-    if unique_ids_dict:
-        logger.info(f"Extracted {len(unique_ids_dict)} catalogue IDs from VIAF")
 
     return unique_ids_dict
 

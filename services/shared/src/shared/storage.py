@@ -4,6 +4,9 @@ import io
 import uuid
 from botocore.exceptions import ClientError
 from PIL import Image
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class MinIOClient:
@@ -50,11 +53,11 @@ class MinIOClient:
                 data, bucket_name, object_name, ExtraArgs={"ContentType": "image/jpeg"}
             )
 
-            print(f"Successfully uploaded {object_name} to {bucket_name}")
+            logger.info(f"Successfully uploaded {object_name} to {bucket_name}")
             return image_id
 
         except ClientError as e:
-            print(f"Error uploading {image_id} for book {book_id}: {e}")
+            logger.error(f"Error uploading {image_id} for book {book_id}: {e}")
             raise e
 
     def upload_text_file(
@@ -86,7 +89,7 @@ class MinIOClient:
         except ClientError as e:
             print(f"Error uploading {file_name} for book id: {book_id}: {e}")
             raise e
-    
+
     def list_book_images(
         self, bucket_name: str, book_id: str, prefix: str
     ) -> list[str]:

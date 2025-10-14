@@ -1,7 +1,7 @@
+import logging
 from hatchet_sdk import Context
 from shared.utils import encode_image, try_and_parse_response
 from datetime import timedelta
-from rich import print
 from shared.models.assign_bib_info import BibliographyRecord
 from shared.workflows.services import Services
 from shared.models.schemas import BookRecord
@@ -27,6 +27,8 @@ from shared.models.pipelineModels import (
 )
 from shared.workflows.helpers import NameConverter
 from typing import Callable, Optional, Any
+
+logger = logging.getLogger(__name__)
 
 
 def add_person_field(
@@ -84,11 +86,13 @@ def process_people(
     workflow_ctx: WorkflowContext, processed_image_names: list[str]
 ) -> WorkflowContext:
     people: list[Person] = workflow_ctx.responsible_persons
+    logger.info(f"Processing {len(people)} people for MARC field assignment")
 
     direct_creators = [person for person in people if Role.author in person.roles]
 
     if direct_creators:
         first_author = direct_creators[0]
+        logger.info(f"Assigning main author (100): {first_author.name}")
         add_person_field(
             workflow_ctx,
             first_author.id,
@@ -98,6 +102,7 @@ def process_people(
             is_main=True,
         )
 
+        logger.info(f"Assigning {len(direct_creators) - 1} additional authors (700)")
         for person in direct_creators[1:]:
             add_person_field(
                 workflow_ctx,
@@ -107,19 +112,23 @@ def process_people(
                 person.roles,
                 is_main=False,
             )
+    else:
+        logger.warning("No authors found in extracted bibliography data")
 
-    for person in people:
-        if person in direct_creators:
-            continue
-
-        add_person_field(
-            workflow_ctx,
-            person.id,
-            processed_image_names,
-            person.name,
-            person.roles,
-            False,
+    other_contributors = [p for p in people if p not in direct_creators]
+    if other_contributors:
+        logger.info(
+            f"Assigning {len(other_contributors)} non-author contributors (700)"
         )
+        for person in other_contributors:
+            add_person_field(
+                workflow_ctx,
+                person.id,
+                processed_image_names,
+                person.name,
+                person.roles,
+                False,
+            )
 
     return workflow_ctx
 
@@ -137,11 +146,23 @@ def extract_bib_info(
     Returns:
         BibliographyRecord: The extracted bibliography record.
     """
+    logger.info(
+        f"Starting bibliography extraction with {len(processed_image_names)} images, "
+        f"OCR text length: {len(OCR_text)} characters"
+    )
+
     images = [
         services.storage.download_image("images", key) for key in processed_image_names
     ]
 
+    successful_downloads = sum(1 for img in images if img is not None)
+    if successful_downloads < len(images):
+        logger.warning(
+            f"Only {successful_downloads}/{len(images)} images downloaded successfully"
+        )
+
     base64_images = [encode_image(image) for image in images if image is not None]
+    logger.info(f"Encoded {len(base64_images)} images for LLM processing")
 
     content: list[Any] = [{"type": "text", "text": get_extraction_prompt(OCR_text)}]
     for base64_img in base64_images:
@@ -152,20 +173,30 @@ def extract_bib_info(
             }
         )
 
-    completion = services.llm_api.chat.completions.create(
-        model=services.vision_model,
-        messages=[
-            {
-                "role": "user",
-                "content": content,
-            },
-        ],
-        temperature=0.1,
-    )
+    logger.info(f"Calling LLM API with model: {services.vision_model}")
+    try:
+        completion = services.llm_api.chat.completions.create(
+            model=services.vision_model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": content,
+                },
+            ],
+            temperature=0.1,
+        )
+        logger.info(
+            f"LLM API call successful. Tokens used: "
+            f"{getattr(completion.usage, 'total_tokens', 'unknown')}"
+        )
+    except Exception as e:
+        logger.error(f"LLM API call failed: {e}", exc_info=True)
+        raise
     try:
         response = try_and_parse_response(completion.choices[0].message.content)
+        logger.info("Successfully parsed LLM response for bibliography extraction")
     except ValueError as e:
-        print(e)
+        logger.error(f"Failed to parse LLM response: {e}")
         raise ValueError(f"Failed to parse LLM response: {e}")
 
     extracted_bibliography_data = BibliographyRecord(**response)
@@ -213,12 +244,14 @@ def assign_name_roles(
 
     for attr, role in role_map.items():
         add_roles(getattr(extracted_bibliography_data, attr, None), role)
-    print(by_name)
+
+    logger.debug(f"Name-role mapping: {by_name}")
 
     people: list[Person] = []
     for name, roles in by_name.items():
         people.append(Person(name=name, roles=list(roles)))
 
+    logger.info(f"Assigned roles to {len(people)} people")
     return people
 
 
@@ -287,8 +320,11 @@ def assign_f041_language(
 def clean_record(
     services: Services, extracted_bibliography: BibliographyRecord
 ) -> BibliographyRecord:
-    print("##### BEFORE CLEANING ######")
-    print(extracted_bibliography.model_dump_json(indent=2))
+    logger.info("Starting bibliography record cleaning")
+    logger.debug(
+        f"Record before cleaning: {extracted_bibliography.model_dump_json(indent=2)}"
+    )
+
     prompt = f"""
     Clean up the given bibliography record extracted from book title page so that it can be turned into MARC record later.
     
@@ -303,23 +339,37 @@ def clean_record(
     
     {extracted_bibliography.model_dump_json(indent=2)}
     """
-    completion = services.llm_api.chat.completions.create(
-        model="gemini-2.5-flash",
-        messages=[
-            {"role": "user", "content": [{"type": "text", "text": prompt}]},
-        ],
-        temperature=0.1,
-    )
+
+    logger.info("Calling LLM API for record cleaning with model: gemini-2.5-flash")
+    try:
+        completion = services.llm_api.chat.completions.create(
+            model="gemini-2.5-flash",
+            messages=[
+                {"role": "user", "content": [{"type": "text", "text": prompt}]},
+            ],
+            temperature=0.1,
+        )
+        logger.info(
+            f"Cleaning LLM call successful. Tokens used: "
+            f"{getattr(completion.usage, 'total_tokens', 'unknown')}"
+        )
+    except Exception as e:
+        logger.error(f"LLM API call for cleaning failed: {e}", exc_info=True)
+        raise
+
     try:
         response = try_and_parse_response(completion.choices[0].message.content)
     except ValueError as e:
-        print(e)
+        logger.error(f"Failed to parse cleaned record response: {e}")
+        logger.debug(f"Raw LLM response: {completion.choices[0].message.content}")
         raise ValueError(f"Failed to clean record: {e}")
 
-    print(completion)
     extracted_bibliography_data = BibliographyRecord(**response)
-    print("##### AFTER CLEANING ######")
-    print(extracted_bibliography_data.model_dump_json(indent=2))
+    logger.info("Record cleaning completed successfully")
+    logger.debug(
+        f"Record after cleaning: {extracted_bibliography_data.model_dump_json(indent=2)}"
+    )
+
     return extracted_bibliography_data
 
 
@@ -650,10 +700,15 @@ def assign_f020_isbn(
         Optional[MarcField]: The assigned MARC field or None if not applicable
     """
     if isbn is None:
+        logger.debug("No ISBN found in extracted data")
         return None
 
+    logger.info(f"Validating ISBN: {isbn}")
     if not search_by_isbn(isbn):
+        logger.warning(f"ISBN validation failed for: {isbn}")
         return None
+
+    logger.info(f"ISBN validated successfully: {isbn}")
     step = Step(
         kind=StepKind.EXTRACTION,
         agent="qwen-ocr-bib-info",
@@ -752,9 +807,12 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     Returns:
         None (modifies workflow_ctx in place)
     """
+    logger.info("Starting MARC field assignment")
+
     workflow_ctx = process_people(workflow_ctx, processed_image_names)
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
 
+    logger.debug("Assigning MARC 008 control field")
     f008 = assign_f008_control_field(extracted_bibliography_data, processed_image_names)
     workflow_ctx.field_008 = f008
 
@@ -799,6 +857,11 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     if f490 is not None:
         workflow_ctx.fields.setdefault("490", []).append(f490)
 
+    assigned_fields = [k for k, v in workflow_ctx.fields.items() if v]
+    logger.info(
+        f"MARC field assignment complete. Assigned fields: {', '.join(assigned_fields)}"
+    )
+
 
 def register(workflow, services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
@@ -812,28 +875,54 @@ def register(workflow, services, parents=None):
         Returns:
             WorkflowContext: The updated workflow context object with extracted bibliographic information.
         """
+        logger.info(f"Starting assign_bib_info task for book: {input.book_id}")
+
         if parents and len(parents) > 0:
             ocr_task_output = ctx.task_output(parents[0])
+            logger.debug(f"Retrieved output from parent task: {parents[0]}")
         else:
+            logger.error("No parent task provided for assign_bib_info")
             raise ValueError("Parent task is required for assign_bib_info")
-        workflow_ctx: WorkflowContext = WorkflowContext.model_validate(ocr_task_output)
+
+        try:
+            workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
+                ocr_task_output
+            )
+            logger.debug("Successfully validated workflow context from parent task")
+        except Exception as e:
+            logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
+            raise
+
         processed_image_names = services.storage.list_book_images(
-            "images", input.id, "processed"
+            "images", input.book_id, "processed"
+        )
+        logger.info(
+            f"Found {len(processed_image_names)} processed images for book {input.book_id}"
         )
 
-        extracted_bibliography_data = extract_bib_info(
-            services, processed_image_names, workflow_ctx.raw_ocr_text
-        )
-        extracted_bibliography_data = clean_record(
-            services, extracted_bibliography_data
-        )
-        workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
-        workflow_ctx.responsible_persons = assign_name_roles(
-            extracted_bibliography_data
-        )
+        try:
+            extracted_bibliography_data = extract_bib_info(
+                services, processed_image_names, workflow_ctx.raw_ocr_text
+            )
+            extracted_bibliography_data = clean_record(
+                services, extracted_bibliography_data
+            )
+            workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
+            workflow_ctx.responsible_persons = assign_name_roles(
+                extracted_bibliography_data
+            )
 
-        assign_fields(workflow_ctx, processed_image_names)
+            assign_fields(workflow_ctx, processed_image_names)
 
-        return workflow_ctx
+            logger.info(
+                f"Successfully completed assign_bib_info task for book: {input.book_id}"
+            )
+            return workflow_ctx
+        except Exception as e:
+            logger.error(
+                f"Failed to complete assign_bib_info task for book {input.book_id}: {e}",
+                exc_info=True,
+            )
+            raise
 
     return assign_bib_info

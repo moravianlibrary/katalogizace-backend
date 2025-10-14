@@ -19,13 +19,13 @@ def register(workflow, services, parents=None):
             preprocessing_task_output
         )
         processed_image_names = services.storage.list_book_images(
-            "images", input.id, "processed"
+            "images", input.book_id, "processed"
         )
         images = [
             services.storage.download_image("images", key)
             for key in processed_image_names
         ]
-        logger.info(f"Book {input.id} has {len(images)} for OCR extraction")
+        logger.info(f"Book {input.book_id} has {len(images)} for OCR extraction")
 
         base64_images = [encode_image(image) for image in images]
 
@@ -61,8 +61,6 @@ def register(workflow, services, parents=None):
             )
 
         combined_ocr_text = "\n\n--- PAGE BREAK ---\n\n".join(ocr_results)
-        print(f"Combined OCR text from {len(images)} pages:")
-        print(combined_ocr_text)
         workflow_ctx.raw_ocr_text = combined_ocr_text
         return workflow_ctx
 
