@@ -29,11 +29,10 @@ class BookService:
         if not include_marc_record:
             projection = {"marc_record": 0}
 
-        result = await self.collection.find_one({"_id": book_id}, projection)  # type: ignore
+        result = await self.collection.find_one({"book_id": book_id}, projection)  # type: ignore
         if not result:
             return None
 
-        result["id"] = result.pop("_id")
         return BookRecord.model_validate(result)
 
     async def get_books_by_batch(self, batch_id: str) -> list[BookRecordInfo]:
@@ -41,7 +40,7 @@ class BookService:
         Retrieve all books in a batch
         """
         projection = {
-            "_id": 1,
+            "book_id": 1,
             "created_at": 1,
             "modified_at": 1,
             "state": 1,
@@ -55,7 +54,6 @@ class BookService:
         cursor = self.collection.find({"batch_id": batch_id}, projection)
         books = []
         async for doc in cursor:  # type: ignore
-            doc["id"] = str(doc.pop("_id"))
             books.append(BookRecordInfo.model_validate(doc))
         return books
 
@@ -82,7 +80,7 @@ class BookService:
         skip = (page - 1) * page_size
 
         projection = {
-            "_id": 1,
+            "book_id": 1,
             "created_at": 1,
             "modified_at": 1,
             "state": 1,
@@ -100,8 +98,6 @@ class BookService:
         )
         books = []
         async for doc in cursor:  # type: ignore
-            doc["id"] = str(doc.pop("_id"))
-            print(doc)
             books.append(BookRecordInfo.model_validate(doc))
 
         return books, total
@@ -115,7 +111,7 @@ class BookService:
             update_doc["error_message"] = error_message
 
         result = await self.collection.update_one(  # type: ignore
-            {"_id": book_id}, {"$set": update_doc}
+            {"book_id": book_id}, {"$set": update_doc}
         )
         return result.modified_count > 0
 
@@ -124,7 +120,7 @@ class BookService:
     ) -> bool:
         """Update the book record with the final MARC result."""
         result = await self.collection.update_one(  # type: ignore
-            {"_id": book_id}, {"$set": {"marc_record": marc_record, "state": state}}
+            {"book_id": book_id}, {"$set": {"marc_record": marc_record, "state": state}}
         )
         return result.modified_count > 0
 
@@ -136,7 +132,8 @@ class BookService:
         ]
 
         counts: dict[str, int] = {}
-        async for doc in self.collection.aggregate(pipeline):  # type: ignore
+        results = await self.collection.aggregate(pipeline)
+        async for doc in results:
             counts[doc["_id"]] = doc["count"]
 
         return counts

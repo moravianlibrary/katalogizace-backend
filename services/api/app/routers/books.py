@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, HTTPException, Path, Query, Depends, status, UploadFile
 from typing import Optional, Annotated
 from shared.models.schemas import TaskState
@@ -16,6 +17,7 @@ from shared.models.api import (
 
 from shared.workflows import digitization_workflow
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
 
 
@@ -42,6 +44,8 @@ async def list_books(
     has_next = page * page_size < total
     has_prev = page > 1
 
+    logger.info(f"Listing books: page {page}, page_size {page_size}, total {total}")
+
     return PaginatedBooksResponse(
         books=books,
         total=total,
@@ -65,7 +69,9 @@ async def get_book_status(
     service = BookService(db)
     book = await service.get_book_by_id(book_id)
 
+    logger.info(f"Fetching status for book {book_id}")
     if not book:
+        logger.error(f"Book {book_id} not found")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Book with id {book_id} not found",
@@ -80,12 +86,16 @@ async def upload_image(
     content: bytes = await image_file.read()
     image_stream = io.BytesIO(content)
     image_uuid = minio_client.create_uuid()
+    logger.info(
+        f"Uploading image {image_file.filename} to object storage as {image_uuid}"
+    )
     try:
         image_name = minio_client.upload_image(
             "images", book_uuid, image_uuid, "raw", image_stream, len(content)
         )
         return {"filename": image_name, "status": "uploaded"}
     except ClientError as e:
+        logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
         return {"filename": image_file.filename, "status": "failed", "error": str(e)}
 
 
@@ -107,13 +117,14 @@ async def receive_images(
         BookUploadResponse with created book information
     """
     book_uuid = minio_client.create_uuid()
+    logger.info(f"Received {len(image_files)} images for new book {book_uuid}")
 
     if not batch_id:
         batch_id = minio_client.create_uuid()
 
     # 1. Create a new BookRecord
     book = BookRecord(
-        id=book_uuid,
+        book_id=book_uuid,
         batch_id=batch_id,
     )
 
@@ -125,19 +136,23 @@ async def receive_images(
 
     # 3. Save the record into db
     result = await db.book_records.insert_one(book.model_dump())
-
+    logger.info(
+        f"Created book record {book_uuid} in database with id {result.inserted_id}"
+    )
     # 4. Start the digitization workflow
     try:
+        logger.info(f"Starting digitization workflow for book {book.book_id}")
         workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
         book.state = TaskState.scheduled
     except Exception as e:
         book.state = TaskState.failed
+        logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
         book.error_message = f"Failed to start workflow: {str(e)}"
 
     # 5. update the record with workflow id and new state
     await db.book_records.update_one(
-        {"_id": book_uuid},
+        {"book_id": book_uuid},
         {
             "$set": {
                 "hatchet_workflow_id": book.hatchet_workflow_id,
@@ -148,7 +163,7 @@ async def receive_images(
     )
 
     return BookUploadResponse(
-        id=book.id,
+        book_id=book.book_id,
         state=book.state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
@@ -184,7 +199,7 @@ async def get_book_result(
         )
 
     return BookResultResponse(
-        id=book.id,
+        book_id=book.book_id,
         state=book.state,
         marc_record=book.marc_record,
         created_at=book.created_at,

@@ -6,7 +6,9 @@ from shared.models.api import BatchBooksResponse, BookStatusResponse
 from app.db_operations import BookService
 from app.deps import get_db
 
+import logging
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/batches", tags=["batches"])
 
 
@@ -20,8 +22,10 @@ async def get_batch_books(
     """
     service = BookService(db)
     books = await service.get_books_by_batch(batch_id)
+    logger.info(f"Fetched {len(books)} books for batch {batch_id}")
 
     if not books:
+        logger.error(f"No books found for batch {batch_id}")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"No books found for batch {batch_id}",
@@ -31,7 +35,7 @@ async def get_batch_books(
 
     book_responses = [
         BookStatusResponse(
-            id=book.id,
+            book_id=book.book_id,
             state=book.state,
             created_at=book.created_at,
             modified_at=book.modified_at,
@@ -42,6 +46,7 @@ async def get_batch_books(
         )
         for book in books
     ]
+    logger.info(f"Batch {batch_id} state counts: {state_counts}")
 
     return BatchBooksResponse(
         batch_id=batch_id,
