@@ -14,7 +14,7 @@ class TaskState(str, Enum):
 
 
 class BookRecordInfo(BaseModel):
-    id: str
+    book_id: str
     created_at: datetime = Field(default_factory=datetime.now)
     modified_at: datetime = Field(default_factory=datetime.now)
     state: TaskState = Field(default=TaskState.new)

@@ -19,7 +19,7 @@ class BookResultResponse(BookRecord):
 class BookUploadResponse(BaseModel):
     """Response model for image upload."""
 
-    id: str
+    book_id: str
     state: TaskState
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None
