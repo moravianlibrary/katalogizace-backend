@@ -172,6 +172,49 @@ async def receive_images(
     )
 
 
+@router.get("/{book_id}/rerun", response_model=BookUploadResponse)
+async def rerun_book_workflow(
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    db=Depends(get_db),
+):
+    """
+    Rerun the digitization workflow for a previously uploaded book.
+
+    Args:
+        book_id: The UUID of the book to rerun the workflow for
+    Returns:
+        BookUploadResponse with updated book information
+    """
+
+    service = BookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    try:
+        digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+        book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
+        book.state = TaskState.scheduled
+        book.error_message = None
+    except Exception as e:
+        book.state = TaskState.failed
+        logger.error(f"Failed to restart workflow for book {book.book_id}: {str(e)}")
+        book.error_message = f"Failed to restart workflow: {str(e)}"
+
+    return BookUploadResponse(
+        book_id=book.book_id,
+        state=book.state,
+        hatchet_workflow_id=book.hatchet_workflow_id,
+        batch_id=book.batch_id,
+        image_ids=book.image_ids,
+        created_at=book.created_at,
+    )
+
+
 @router.get("/{book_id}/result", response_model=BookResultResponse)
 async def get_book_result(
     book_id: Annotated[str, Path(description="The UUID of the book")],
