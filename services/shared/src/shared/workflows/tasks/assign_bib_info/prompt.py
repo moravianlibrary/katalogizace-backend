@@ -64,3 +64,21 @@ def get_extraction_prompt(OCR_text: str) -> str:
     }}
     """
     return prompt
+
+
+def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
+    prompt = f"""
+    Clean up the given bibliography record extracted from book title page so that it can be turned into MARC record later.
+    
+    rules: 
+    - All names (of both people and corporations) should be in nominative. e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
+    - Keep the casing.
+    - There should not be any prefixes or roles in front of the names (such as "translated by"). 
+    - The places of publishing should be kept as they are.
+
+    return the processed record in the same json format as it is on the input, following this schema, do not include any other text:
+    {BibliographyRecord.model_json_schema()}
+    
+    {extracted_bibliography.model_dump_json(indent=2)}
+    """
+    return prompt

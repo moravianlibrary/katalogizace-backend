@@ -1,0 +1,122 @@
+import logging
+from openai.types.chat import (
+    ChatCompletionMessageParam,
+    ChatCompletionContentPartParam,
+)
+from shared.models.llm import LLMClient
+from shared.models.assign_bib_info import BibliographyRecord
+from shared.utils import try_and_parse_response
+
+logger = logging.getLogger(__name__)
+
+
+def prepare_extraction_content(
+    prompt: str, base64_images: list[str]
+) -> list[ChatCompletionContentPartParam]:
+    """
+    Prepares the content array for LLM API call.
+
+    Args:
+        prompt: The text prompt for extraction
+        base64_images: List of base64-encoded images
+
+    Returns:
+        List of content items for the LLM API
+    """
+    content: list[ChatCompletionContentPartParam] = [{"type": "text", "text": prompt}]
+
+    for base64_img in base64_images:
+        content.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
+            }
+        )
+
+    return content
+
+
+def parse_bibliography_response(raw_response: str) -> BibliographyRecord:
+    """
+    Parses the raw LLM response into a BibliographyRecord.
+
+    Args:
+        raw_response: Raw text response from LLM
+
+    Returns:
+        BibliographyRecord: Parsed bibliography data
+
+    Raises:
+        ValueError: If parsing fails
+    """
+    try:
+        response_dict = try_and_parse_response(raw_response)
+        logger.info("Successfully parsed LLM response for bibliography extraction")
+    except ValueError as e:
+        logger.error(f"Failed to parse LLM response: {e}")
+        raise ValueError(f"Failed to parse LLM response: {e}")
+
+    return BibliographyRecord(**response_dict)
+
+
+def extract_bib_info(
+    llm_client: LLMClient,
+    model: str,
+    prompt: str,
+    base64_images: list[str],
+) -> BibliographyRecord:
+    """
+    Extracts bibliography information from OCR text and images using a vLLM.
+
+    Args:
+        llm_client: The LLM client
+        model: The model name to use
+        prompt: The extraction prompt text
+        base64_images: List of base64-encoded images
+
+    Returns:
+        BibliographyRecord: The extracted bibliography record
+
+    Raises:
+        ValueError: If response parsing fails
+        Exception: If LLM API call fails
+    """
+    logger.info(f"Starting bibliography extraction with {len(base64_images)} images")
+
+    content = prepare_extraction_content(prompt, base64_images)
+
+    messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": content}]
+    raw_response = llm_client.chat_completion(
+        model=model,
+        messages=messages,
+        temperature=0.1,
+    )
+
+    bibliography_record = parse_bibliography_response(raw_response)
+
+    return bibliography_record
+
+
+def clean_record(llm_client: LLMClient, model: str, prompt: str) -> BibliographyRecord:
+    logger.info("Starting bibliography record cleaning")
+
+    logger.info("Calling LLM API for record cleaning with model: gemini-2.5-flash")
+    messages: list[ChatCompletionMessageParam] = [
+        {"role": "user", "content": [{"type": "text", "text": prompt}]}
+    ]
+
+    try:
+        response = llm_client.chat_completion(model, messages, temperature=0.1)
+        logger.info("Cleaning LLM call successful")
+    except Exception as e:
+        logger.error(f"LLM API call for cleaning failed: {e}", exc_info=True)
+        raise
+
+    extracted_bibliography_data = parse_bibliography_response(response)
+
+    logger.info("Record cleaning completed successfully")
+    logger.debug(
+        f"Record after cleaning: {extracted_bibliography_data.model_dump_json(indent=2)}"
+    )
+
+    return extracted_bibliography_data
