@@ -1,8 +1,9 @@
 from hatchet_sdk import Context
 from shared.utils import encode_image
 from datetime import timedelta
-from shared.models.schemas import BookRecord
+from shared.models.schemas import BookRecord, TaskState
 import logging
+from shared.workflows.services import Services
 from shared.models.pipelineModels import WorkflowContext
 
 logger = logging.getLogger(__name__)
@@ -32,12 +33,17 @@ def extract_image_text(base64_img: str, services) -> str:
     return ocr_text
 
 
-def register(workflow, services, parents=None):
+def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
-    def extract_OCR(input: BookRecord, ctx: Context) -> WorkflowContext:
+    async def extract_OCR(input: BookRecord, ctx: Context) -> WorkflowContext:
         if parents:
             preprocessing_task_output = ctx.task_output(parents[0])
         else:
+            await services.db_service.update_book_state(
+                input.book_id,
+                TaskState.FAILED,
+                "Failed: OCR extraction had no parent task",
+            )
             raise ValueError("extract_OCR task requires a parent task")
         workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
             preprocessing_task_output
@@ -51,7 +57,7 @@ def register(workflow, services, parents=None):
         ]
         logger.info(f"Book {input.book_id} has {len(images)} for OCR extraction")
 
-        base64_images = [encode_image(image) for image in images]
+        base64_images = [encode_image(image) for image in images if image is not None]
 
         # Process each image separately to ensure we get OCR text from all pages
         ocr_results = []

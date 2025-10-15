@@ -2,10 +2,11 @@ import os
 import certifi
 from openai import OpenAI
 from shared import MinIOClient
-from pymongo import MongoClient
+from pymongo import AsyncMongoClient
 from typing import Iterable
 from openai.types.chat import ChatCompletionMessageParam
 import logging
+from shared.db.db_operations import DBBookService
 from dotenv import load_dotenv
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
@@ -38,7 +39,7 @@ class Services:
             "MONGODB_URI",
             "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
         )
-        self.db_client = MongoClient(
+        db_client = AsyncMongoClient(
             mongodb_uri,
             serverSelectionTimeoutMS=5000,
             uuidRepresentation="standard",
@@ -47,7 +48,8 @@ class Services:
             tlsCAFile=certifi.where(),
         )
         mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
-        self.db = self.db_client.get_database(mongodb_db)
+        db = db_client.get_database(mongodb_db)
+        self.db_service = DBBookService(db)
 
 
 class LLMAdapter:

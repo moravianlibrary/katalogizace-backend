@@ -9,6 +9,7 @@ from shared.models.disambiguate import (
 from shared.models.assign_bib_info import BibliographyRecord
 import Levenshtein
 from shared.models.query_catalogues import ViafPersonRecord
+from shared.models.schemas import TaskState
 from shared.workflows.helpers import NameConverter
 from .query_catalogues_helpers import extract_person_info
 from .query_person_viaf import search_viaf_for_person
@@ -582,11 +583,16 @@ def create_marc_person_candidates(
 
 def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
-    def query_catalogues(input, ctx: Context) -> WorkflowContext:
+    async def query_catalogues(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting query_catalogues task for book: {input.book_id}")
 
         if not parents or len(parents) == 0:
             logger.error("No parent task provided for query_catalogues")
+            await services.db_service.update_book_state(
+                input.book_id,
+                TaskState.FAILED,
+                "Query catalogues task requires a parent task",
+            )
             raise ValueError("Parent task is required for query_catalogues")
 
         try:
@@ -597,6 +603,11 @@ def register(workflow, services: Services, parents=None):
             )
             logger.debug("Successfully validated workflow context from parent task")
         except Exception as e:
+            await services.db_service.update_book_state(
+                input.book_id,
+                TaskState.FAILED,
+                "Failed to validate workflow context from parent task",
+            )
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
             raise
 
@@ -619,7 +630,6 @@ def register(workflow, services: Services, parents=None):
             )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)
-            # Continue anyway - this is informational
 
         try:
             process_people(workflow_ctx, services)
@@ -627,6 +637,12 @@ def register(workflow, services: Services, parents=None):
                 f"Successfully completed query_catalogues task for book: {input.book_id}"
             )
         except Exception as e:
+            await services.db_service.update_book_state(
+                input.book_id,
+                TaskState.FAILED,
+                f"Failed to complete query_catalogues task: {str(e)}",
+            )
+
             logger.error(
                 f"Failed to complete query_catalogues task for book {input.book_id}: {e}",
                 exc_info=True,

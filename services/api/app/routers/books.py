@@ -2,7 +2,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Path, Query, Depends, status, UploadFile
 from typing import Optional, Annotated
 from shared.models.schemas import TaskState
-from app.db_operations import BookService
+from shared.db.db_operations import DBBookService
 from app.deps import get_db, get_minio_client
 import io
 from botocore.exceptions import ClientError
@@ -36,7 +36,7 @@ async def list_books(
 
     Supports filtering by state and batch_id, and returns paginated results.
     """
-    service = BookService(db)
+    service = DBBookService(db)
     books, total = await service.get_books_paginated(
         page=page, page_size=page_size, state=state, batch_id=batch_id
     )
@@ -66,7 +66,7 @@ async def get_book_status(
 
     Returns information about the processing state, timestamps, and any errors.
     """
-    service = BookService(db)
+    service = DBBookService(db)
     book = await service.get_book_by_id(book_id)
 
     logger.info(f"Fetching status for book {book_id}")
@@ -144,9 +144,9 @@ async def receive_images(
         logger.info(f"Starting digitization workflow for book {book.book_id}")
         workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
-        book.state = TaskState.scheduled
+        book.state = TaskState.SCHEDULED
     except Exception as e:
-        book.state = TaskState.failed
+        book.state = TaskState.FAILED
         logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
         book.error_message = f"Failed to start workflow: {str(e)}"
 
@@ -186,7 +186,7 @@ async def rerun_book_workflow(
         BookUploadResponse with updated book information
     """
 
-    service = BookService(db)
+    service = DBBookService(db)
     book = await service.get_book_by_id(book_id)
 
     if not book:
@@ -198,10 +198,10 @@ async def rerun_book_workflow(
     try:
         digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
-        book.state = TaskState.scheduled
+        book.state = TaskState.SCHEDULED
         book.error_message = None
     except Exception as e:
-        book.state = TaskState.failed
+        book.state = TaskState.FAILED
         logger.error(f"Failed to restart workflow for book {book.book_id}: {str(e)}")
         book.error_message = f"Failed to restart workflow: {str(e)}"
 
@@ -226,7 +226,7 @@ async def get_book_result(
     Returns the MARC record if available. Returns 404 if book doesn't exist,
     or 409 if the book processing is not yet completed.
     """
-    service = BookService(db)
+    service = DBBookService(db)
     book = await service.get_book_by_id(book_id)
 
     if not book:
@@ -235,7 +235,7 @@ async def get_book_result(
             detail=f"Book with id {book_id} not found",
         )
 
-    if book.state not in [TaskState.completed, TaskState.ready]:
+    if book.state not in [TaskState.COMPLETED, TaskState.READY]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Book is in state '{book.state}', result not yet available",

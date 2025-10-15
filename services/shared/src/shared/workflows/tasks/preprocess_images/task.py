@@ -9,6 +9,7 @@ from shared.models.pipelineModels import WorkflowContext
 from shared.models.assign_bib_info import BibliographyRecord
 from shared.models.schemas import BookRecord
 from shared.workflows.services import Services
+from shared.models.schemas import TaskState
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ def preprocess_image(image: Image.Image) -> Image.Image:
 
 def register(workflow, services: Services):
     @workflow.task(execution_timeout=timedelta(minutes=2))
-    def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
+    async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
         Task for preprocessing images of a book.
 
@@ -90,6 +91,10 @@ def register(workflow, services: Services):
             raw_ocr_text="",
             raw_extracted_bibliography=BibliographyRecord(),
             fields=dict(),
+        )
+
+        await services.db_service.update_book_state(
+            input.book_id, TaskState.IN_PROGRESS
         )
 
         logger.info(f"Book {input.book_id} processed {len(processed)} images")

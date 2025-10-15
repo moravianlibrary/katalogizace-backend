@@ -3,7 +3,7 @@ from typing import Annotated
 
 from shared.models.api import BatchBooksResponse, BookStatusResponse
 
-from app.db_operations import BookService
+from shared.db.db_operations import DBBookService
 from app.deps import get_db
 
 import logging
@@ -20,7 +20,7 @@ async def get_batch_books(
     """
     Get all books in a specific batch with their current states.
     """
-    service = BookService(db)
+    service = DBBookService(db)
     books = await service.get_books_by_batch(batch_id)
     logger.info(f"Fetched {len(books)} books for batch {batch_id}")
 

@@ -1,5 +1,6 @@
 from hatchet_sdk import Context
 from shared.models.pipelineModels import WorkflowContext
+from shared.models.schemas import TaskState
 from typing import Dict, List
 from shared.workflows.services import Services
 import json
@@ -286,7 +287,7 @@ def render_MARC_text_from_workflow(workflow_ctx: "WorkflowContext") -> str:
 
 def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents)
-    def postprocessing(input, ctx: Context) -> WorkflowContext:
+    async def postprocessing(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting postprocessing task for book: {input.book_id}")
 
         if parents and len(parents) > 0:
@@ -320,33 +321,12 @@ def register(workflow, services: Services, parents=None):
         # Save MARC record to database and mark as completed
         logger.info(f"Updating database record for book: {workflow_ctx.book_id}")
         try:
-            from shared.models.schemas import TaskState
-            from datetime import datetime
-
-            result = services.db.book_records.update_one(
-                {"book_id": workflow_ctx.book_id},
-                {
-                    "$set": {
-                        "marc_record": marc_record,
-                        "state": TaskState.completed.value,
-                        "modified_at": datetime.now(),
-                    }
-                },
+            await services.db_service.update_book_result(
+                workflow_ctx.book_id, marc_record, TaskState.COMPLETED
             )
-
-            if result.matched_count == 0:
-                logger.warning(
-                    f"No database record found for book_id: {workflow_ctx.book_id}"
-                )
-            elif result.modified_count == 0:
-                logger.warning(
-                    f"Database record found but not modified for book_id: {workflow_ctx.book_id}"
-                )
-            else:
-                logger.info(
-                    f"Database updated successfully: book_id={workflow_ctx.book_id}, "
-                    f"state={TaskState.completed.value}"
-                )
+            logger.info(
+                f"Database updated successfully for book: {workflow_ctx.book_id}"
+            )
         except Exception as e:
             logger.error(
                 f"Failed to update database with MARC record for book {workflow_ctx.book_id}: {e}",
