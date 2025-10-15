@@ -1,17 +1,17 @@
 """Database service layer for book operations."""
 
 from typing import Optional, Any
-from pymongo.database import Database
+from pymongo.asynchronous.database import AsyncDatabase
 from shared.models.schemas import BookRecord, BookRecordInfo, TaskState
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-class BookService:
+class DBBookService:
     """Service class for book-related database operations."""
 
-    def __init__(self, db: Database):
+    def __init__(self, db: AsyncDatabase):
         self.db = db
         self.collection = db.book_records
 
@@ -29,7 +29,7 @@ class BookService:
         if not include_marc_record:
             projection = {"marc_record": 0}
 
-        result = await self.collection.find_one({"book_id": book_id}, projection)  # type: ignore
+        result = await self.collection.find_one({"book_id": book_id}, projection)
         if not result:
             return None
 
@@ -53,7 +53,7 @@ class BookService:
 
         cursor = self.collection.find({"batch_id": batch_id}, projection)
         books = []
-        async for doc in cursor:  # type: ignore
+        async for doc in cursor:
             books.append(BookRecordInfo.model_validate(doc))
         return books
 
@@ -97,7 +97,7 @@ class BookService:
             .limit(page_size)
         )
         books = []
-        async for doc in cursor:  # type: ignore
+        async for doc in cursor:
             books.append(BookRecordInfo.model_validate(doc))
 
         return books, total
@@ -110,16 +110,16 @@ class BookService:
         if error_message:
             update_doc["error_message"] = error_message
 
-        result = await self.collection.update_one(  # type: ignore
+        result = await self.collection.update_one(
             {"book_id": book_id}, {"$set": update_doc}
         )
         return result.modified_count > 0
 
     async def update_book_result(
-        self, book_id: str, marc_record: dict, state: TaskState = TaskState.completed
+        self, book_id: str, marc_record: dict, state: TaskState = TaskState.COMPLETED
     ) -> bool:
         """Update the book record with the final MARC result."""
-        result = await self.collection.update_one(  # type: ignore
+        result = await self.collection.update_one(
             {"book_id": book_id}, {"$set": {"marc_record": marc_record, "state": state}}
         )
         return result.modified_count > 0
@@ -132,8 +132,8 @@ class BookService:
         ]
 
         counts: dict[str, int] = {}
-        results = await self.collection.aggregate(pipeline)
-        async for doc in results:
+        cursor = await self.collection.aggregate(pipeline)
+        async for doc in cursor:
             counts[doc["_id"]] = doc["count"]
 
         return counts
