@@ -59,7 +59,7 @@ def process_people(
     people: list[Person] = workflow_ctx.responsible_persons
     logger.info(f"Processing {len(people)} people for authority lookup")
 
-    direct_creators = [person for person in people if Role.author in person.roles]
+    direct_creators = [person for person in people if Role.AUTHOR in person.roles]
     logger.info(f"Found {len(direct_creators)} direct creators (authors)")
 
     f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
