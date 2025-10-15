@@ -5,19 +5,19 @@ from typing import Any
 
 
 class TaskState(str, Enum):
-    new = "new"
-    scheduled = "scheduled"
-    in_progress = "in_progress"
-    ready = "ready"
-    failed = "failed"
-    completed = "completed"
+    NEW = "new"
+    SCHEDULED = "scheduled"
+    IN_PROGRESS = "in_progress"
+    READY = "ready"
+    FAILED = "failed"
+    COMPLETED = "completed"
 
 
 class BookRecordInfo(BaseModel):
     book_id: str
     created_at: datetime = Field(default_factory=datetime.now)
     modified_at: datetime = Field(default_factory=datetime.now)
-    state: TaskState = Field(default=TaskState.new)
+    state: TaskState = Field(default=TaskState.NEW)
     image_ids: list[str] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None
