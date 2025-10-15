@@ -2,6 +2,7 @@ import io
 import json
 from PIL import Image
 import base64
+import re
 
 
 def try_and_parse_response(response):
@@ -23,3 +24,9 @@ def encode_image(image: Image.Image):
 
     base64_img = base64.b64encode(image_bytes).decode("utf-8")
     return base64_img
+
+
+def _default_normalizer(s: str) -> str:
+    s = s.strip()
+    s = re.sub(r"\s+", " ", s)
+    return s
