@@ -3,6 +3,14 @@ import certifi
 from openai import OpenAI
 from shared import MinIOClient
 from pymongo import MongoClient
+from typing import Iterable
+from openai.types.chat import ChatCompletionMessageParam
+import logging
+from dotenv import load_dotenv
+
+load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
+
+logger = logging.getLogger(__name__)
 
 
 class Services:
@@ -40,3 +48,38 @@ class Services:
         )
         mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
         self.db = self.db_client.get_database(mongodb_db)
+
+
+class LLMAdapter:
+    def __init__(self, openai_client: OpenAI):
+        """
+
+        Args:
+            openai_client: The OpenAI client instance
+        """
+        self.client = openai_client
+
+    def chat_completion(
+        self,
+        model: str,
+        messages: Iterable[ChatCompletionMessageParam],
+        temperature: float = 0.1,
+    ) -> str:
+        logger.info(f"Calling LLM API with model: {model}")
+
+        try:
+            completion = self.client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+            )
+            logger.info(
+                f"LLM API call successful. Tokens used: "
+                f"{getattr(completion.usage, 'total_tokens', 'unknown')}"
+            )
+            if not completion.choices or not completion.choices[0].message.content:
+                raise ValueError("LLM response is empty or malformed")
+            return completion.choices[0].message.content
+        except Exception as e:
+            logger.error(f"LLM API call failed: {e}", exc_info=True)
+            raise
