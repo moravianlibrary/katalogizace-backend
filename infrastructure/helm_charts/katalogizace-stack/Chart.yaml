@@ -5,44 +5,40 @@ type: application
 version: 0.1.0
 appVersion: "1.0.0"
 
-
 dependencies:
-
-  - name: api
-    version: "0.1.0"
-    repository: "oci://ghcr.io/vojtechmacala/katalogizace-fastapi-helm"
-    condition: api.enabled
+  - name: katalogizace-fastapi
+    version: "0.1.6"
+    repository: "oci://ghcr.io/vojtam"
+    condition: katalogizace-fastapi.enabled
     tags:
       - katalogizace-app
 
-  - name: workers
-    version: "0.1.0"
-    repository: "oci://ghcr.io/vojtechmacala/katalogizace-workers-helm"
-    condition: workers.enabled
+  - name: katalogizace-workers
+    version: "0.1.7"
+    repository: "oci://ghcr.io/vojtam"
+    condition: katalogizace-workers.enabled
     tags:
       - katalogizace-app
-  
+
   - name: hatchet-stack
     version: "0.10.0"
     repository: "https://hatchet-dev.github.io/hatchet-charts"
     condition: hatchet.enabled
+    alias: hatchet
     tags:
       - infra
 
   - name: tenant
     version: "7.1.1"
     repository: "https://operator.min.io"
-    condition: minio.enabled
+    condition: minio-tenant.enabled
     alias: minio-tenant
     tags:
       - storage
 
-  
   # - name: mongodb
   #   version: "15.0.0"
   #   repository: "https://charts.bitnami.com/bitnami"
   #   condition: mongodb.enabled
   #   tags:
-  #     - database 
-
-
+  #     - database

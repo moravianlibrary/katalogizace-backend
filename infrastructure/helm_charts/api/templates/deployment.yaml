@@ -23,7 +23,7 @@ spec:
       - name: {{ .Values.imagePullSecret }}
       initContainers:
       - name: wait-for-hatchet-token
-        image: bitnami/kubectl:latest
+        image: registry.suse.com/suse/kubectl:latest
         command:
         - sh
         - -c
