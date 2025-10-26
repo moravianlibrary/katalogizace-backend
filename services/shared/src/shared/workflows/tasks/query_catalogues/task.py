@@ -220,6 +220,16 @@ def add_person_candidates(
             f"Added AUT candidate: {person_record.record_id} - {person_record.authorized_name.a}"
         )
 
+    viaf_step = Step(
+        kind=StepKind.AUTHORITY_SEARCH,
+        agent="vyhledávání ve VIAF - viapy",
+        inputs={
+            "query": query,
+            "fetched_count": len(viaf_person_records),
+        },
+        outputs={"viaf_ids": [r.viaf_record_id for r in viaf_person_records]},
+    )
+
     # Direct AUT search
     logger.info(f"Searching AUT directly for: {authorized_person_name}")
     aut_candidates_raw, aut_query = search_for_person(
@@ -287,6 +297,7 @@ def add_person_candidates(
         candidate_records,
         person_disambiguation_result.record_assessments,
         authorized_person_name,
+        viaf_step,
         step_search,
         roles,
     )
@@ -489,6 +500,7 @@ def create_marc_person_candidates(
     person_candidates: list[PersonRecord],
     record_assessments: list[PersonDisambiguationRecordOutput],
     extracted_person_name: str,
+    step_viaf: Step,
     step_search: Step,
     roles: list[Role],
 ) -> list[MARCFieldCandidate]:
@@ -538,7 +550,7 @@ def create_marc_person_candidates(
 
         step_match = Step(
             kind=StepKind.AUTHORITY_MATCH,
-            agent=os.getenv("API_MODEL", "gpt-oss-120b"),
+            agent=os.getenv("API_MODEL", "LLM"),
             inputs={
                 "disambiguation": [
                     {
@@ -563,7 +575,9 @@ def create_marc_person_candidates(
             evidence=[make_evidence_for_person(person_record)],
         )
 
-        steps = [step for step in [step_search, step_match] if step is not None]
+        steps = [
+            step for step in [step_viaf, step_search, step_match] if step is not None
+        ]
         marc_candidate = _candidate_from_person(
             person_record,
             assessment.match_probability,
@@ -619,14 +633,18 @@ def register(workflow, services: Services, parents=None):
         )
 
         try:
-            existing_records_assessment, raw_book_records = search_for_existing_records(
+            existing_records = search_for_existing_records(
                 extracted_bib_data.title,
                 extracted_bib_data.authors,
                 extracted_bib_data.year_of_publishing,
                 extracted_bib_data.isbn,
             )
+            if existing_records:
+                await services.db_service.upload_existing_records(
+                    input.book_id, existing_records
+                )
             logger.info(
-                f"Found {len(raw_book_records) if raw_book_records else 0} existing book records"
+                f"Found {len(existing_records) if existing_records else 0} existing book records"
             )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)

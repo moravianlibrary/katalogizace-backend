@@ -1,6 +1,5 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import Any
 from shared.models.schemas import TaskState, BookRecord, BookRecordInfo
 
 
@@ -13,7 +12,7 @@ class BookStatusResponse(BookRecordInfo):
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 
-    marc_record: dict[str, Any] | None = None
+    ...
 
 
 class BookUploadResponse(BaseModel):

@@ -2,6 +2,8 @@ from enum import Enum
 from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import Any
+from shared.models.query_catalogues import QualityScore
+from shared.models.pipelineModels import MarcFieldValue
 
 
 class TaskState(str, Enum):
@@ -11,6 +13,26 @@ class TaskState(str, Enum):
     READY = "ready"
     FAILED = "failed"
     COMPLETED = "completed"
+
+
+class ExistingMarcRecordNormalField(BaseModel):
+    tag: str
+    ind1: str
+    ind2: str
+    subfields: list[MarcFieldValue] = Field(default_factory=list)
+
+
+class ExistingMarcRecordSpecialField(BaseModel):
+    tag: str
+    value: str
+
+
+class ExistingMarcRecord(BaseModel):
+    record_id: str
+    leader: str
+    quality_assessment: QualityScore
+    special_fields: list[ExistingMarcRecordSpecialField] = Field(default_factory=list)
+    normal_fields: list[ExistingMarcRecordNormalField] = Field(default_factory=list)
 
 
 class BookRecordInfo(BaseModel):
@@ -25,4 +47,5 @@ class BookRecordInfo(BaseModel):
 
 
 class BookRecord(BookRecordInfo):
-    marc_record: dict[str, Any] | None = None
+    extracted_marc_record: dict[str, Any] | None = None
+    existing_marc_records: list[ExistingMarcRecord] = Field(default_factory=list)

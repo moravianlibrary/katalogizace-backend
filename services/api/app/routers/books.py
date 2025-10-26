@@ -244,7 +244,8 @@ async def get_book_result(
     return BookResultResponse(
         book_id=book.book_id,
         state=book.state,
-        marc_record=book.marc_record,
+        extracted_marc_record=book.extracted_marc_record,
+        existing_marc_records=book.existing_marc_records,
         created_at=book.created_at,
         modified_at=book.modified_at,
         error_message=book.error_message,

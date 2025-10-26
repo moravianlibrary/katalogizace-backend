@@ -2,7 +2,12 @@
 
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
-from shared.models.schemas import BookRecord, BookRecordInfo, TaskState
+from shared.models.schemas import (
+    BookRecord,
+    BookRecordInfo,
+    TaskState,
+    ExistingMarcRecord,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -27,7 +32,7 @@ class DBBookService:
         """
         projection = None
         if not include_marc_record:
-            projection = {"marc_record": 0}
+            projection = {"extracted_marc_record": 0}
 
         result = await self.collection.find_one({"book_id": book_id}, projection)
         if not result:
@@ -48,7 +53,7 @@ class DBBookService:
             "hatchet_workflow_id": 1,
             "batch_id": 1,
             "error_message": 1,
-            # marc_record
+            # extracted_marc_record
         }
 
         cursor = self.collection.find({"batch_id": batch_id}, projection)
@@ -116,13 +121,40 @@ class DBBookService:
         return result.modified_count > 0
 
     async def update_book_result(
-        self, book_id: str, marc_record: dict, state: TaskState = TaskState.COMPLETED
+        self,
+        book_id: str,
+        extracted_marc_record: dict,
+        state: TaskState = TaskState.COMPLETED,
     ) -> bool:
         """Update the book record with the final MARC result."""
         result = await self.collection.update_one(
-            {"book_id": book_id}, {"$set": {"marc_record": marc_record, "state": state}}
+            {"book_id": book_id},
+            {"$set": {"extracted_marc_record": extracted_marc_record, "state": state}},
         )
         return result.modified_count > 0
+
+    async def upload_existing_records(
+        self, book_id: str, existing_records: list[ExistingMarcRecord]
+    ) -> None:
+        """Upload existing MARC records associated with a book."""
+        result = await self.collection.update_one(
+            {"book_id": book_id},
+            {
+                "$set": {
+                    "existing_marc_records": [
+                        record.model_dump() for record in existing_records
+                    ]
+                }
+            },
+        )
+        if result.modified_count > 0:
+            logger.info(
+                f"Uploaded {len(existing_records)} existing MARC records for book {book_id}."
+            )
+        else:
+            logger.warning(
+                f"Failed to upload existing MARC records for book {book_id}."
+            )
 
     async def get_batch_state_counts(self, batch_id: str) -> dict[str, int]:
         """Get count of books in each state for a batch."""

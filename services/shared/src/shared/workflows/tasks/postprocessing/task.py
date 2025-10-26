@@ -57,6 +57,46 @@ def select_best_candidates(workflow_ctx: WorkflowContext):
     )
 
 
+def render_MARC_json_candidates(
+    workflow_ctx: "WorkflowContext",
+) -> Dict[str, List[Dict]]:
+    fields = dict()
+
+    for marc_code, marc_fields in workflow_ctx.fields.items():
+        code_fields = []
+        for field in marc_fields:
+            candidate_reprs = []
+            for candidate in field.candidates:
+                marc_representation = candidate.marc_representation
+                subfields = []
+                for subfield in marc_representation.subfields:
+                    subfields.append({"code": subfield.code, "value": subfield.value})
+
+                candidate_reprs.append(
+                    {
+                        "id": candidate.id,
+                        "score": candidate.score,
+                        "marc_representation": {
+                            "ind1": marc_representation.ind1,
+                            "ind2": marc_representation.ind2,
+                            "subfields": subfields,
+                        },
+                    }
+                )
+
+            code_fields.append(
+                {
+                    "id": field.id,
+                    "candidates": candidate_reprs,
+                    "selected_candidate_id": field.selected_candidate_id,
+                }
+            )
+
+        fields[marc_code] = code_fields
+
+    return fields
+
+
 def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
     """
     Returns:
@@ -220,6 +260,7 @@ def upload_to_object_storage(
     workflow_ctx: WorkflowContext,
     marc_text: str,
     marc_json: Dict[str, List[Dict]],
+    marc_candidate_json: Dict[str, List[Dict]],
 ):
     """
     Uploads MARC text, MARC JSON, and workflow context dump to object storage.
@@ -268,6 +309,24 @@ def upload_to_object_storage(
         logger.error(f"Failed to upload workflow context dump: {e}", exc_info=True)
         raise
 
+    try:
+        marc_candidate_json_str = json.dumps(
+            marc_candidate_json, indent=2, ensure_ascii=False
+        )
+        services.storage.upload_text_file(
+            "images",
+            workflow_ctx.book_id,
+            "record_marc_candidates.json",
+            data=marc_candidate_json_str,
+        )
+        logger.debug(
+            f"Uploaded record_marc_candidates.json ({len(marc_candidate_json_str)} bytes)"
+        )
+    except Exception as e:
+        logger.error(
+            f"Failed to upload record_marc_candidates.json: {e}", exc_info=True
+        )
+        raise
     logger.info("All files uploaded successfully to storage")
 
 
@@ -308,10 +367,13 @@ def register(workflow, services: Services, parents=None):
 
         select_best_candidates(workflow_ctx)
 
+        marc_candidate_json = render_MARC_json_candidates(workflow_ctx)
         marc_record = render_MARC_json(workflow_ctx)
         marc_text = render_MARC_text(marc_record)
         try:
-            upload_to_object_storage(services, workflow_ctx, marc_text, marc_record)
+            upload_to_object_storage(
+                services, workflow_ctx, marc_text, marc_record, marc_candidate_json
+            )
         except Exception as e:
             logger.error(f"Failed to upload files to storage: {e}", exc_info=True)
             raise
@@ -322,7 +384,7 @@ def register(workflow, services: Services, parents=None):
         logger.info(f"Updating database record for book: {workflow_ctx.book_id}")
         try:
             await services.db_service.update_book_result(
-                workflow_ctx.book_id, marc_record, TaskState.COMPLETED
+                workflow_ctx.book_id, marc_candidate_json, TaskState.COMPLETED
             )
             logger.info(
                 f"Database updated successfully for book: {workflow_ctx.book_id}"

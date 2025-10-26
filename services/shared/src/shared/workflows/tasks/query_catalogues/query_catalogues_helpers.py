@@ -6,7 +6,13 @@ import re
 from typing import Iterable, Tuple
 import logging
 import codecs
-from shared.models.query_catalogues import BookRecordAssessment, PersonRecord
+from shared.models.query_catalogues import (
+    BookRecordAssessment,
+    PersonRecord,
+    QualityScore,
+)
+
+from shared.models.schemas import ExistingMarcRecord
 
 logger = logging.getLogger(__name__)
 
@@ -14,15 +20,15 @@ logger = logging.getLogger(__name__)
 def configure_utf8_connection(conn: zoom.Connection):
     """
     Configure a Z39.50 connection to use UTF-8 encoding for queries.
-    
+
     This is necessary to support Czech diacritics and other non-ASCII characters.
     PyZ3950 defaults to ASCII encoding, which will fail on characters like 'ě', 'š', etc.
     """
-    if hasattr(conn, '_cli') and conn._cli:
+    if hasattr(conn, "_cli") and conn._cli:
         encode_ctx = conn._cli.encode_ctx
-        # Set UTF-8 codec 
-        utf8_codec = codecs.lookup('utf-8')
-        
+        # Set UTF-8 codec
+        utf8_codec = codecs.lookup("utf-8")
+
         # Set codec for common string types used in Z39.50 queries
         # IA5String (tag 0x16) - often used for query strings
         encode_ctx.set_codec(asn1.IA5String, utf8_codec)
@@ -121,7 +127,7 @@ def _get_264_pub(rec: RecordDict) -> Optional[Dict[str, Any]]:
     return _first_field(rec, "260")
 
 
-def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
+def rda_monograph_quality_dict(record: RecordDict) -> BookRecordAssessment:
     """
     Quality checklist for an RDA monograph (MARC21) working on a PyZ3950 'dict' record:
     {
@@ -368,7 +374,6 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
     req_if = [
         c for c in checks if c["rule"] == RuleMandatoriness.REQUIRED_IF_APPLICABLE
     ]
-    recommended = [c for c in checks if c["rule"] == RuleMandatoriness.RECOMMENDED]
 
     required_present = sum(c["ok"] for c in required)
     status = "pass" if required_present == len(required) else "needs_review"
@@ -386,8 +391,6 @@ def rda_monograph_quality_dict(record: RecordDict) -> Dict[str, Any]:
             "required_total": len(required),
             "required_if_applicable_present": sum(c["ok"] for c in req_if),
             "required_if_applicable_total": len(req_if),
-            "recommended_present": sum(c["ok"] for c in recommended),
-            "recommended_total": len(recommended),
         },
         "checks": checks,
     }
@@ -640,7 +643,7 @@ def search_by_isbn(isbn: str):
                 record = res[i]
                 raw_data = record.data
                 raw_data = raw_data.encode("latin-1")
-                record = pymarc.Record(data=raw_data)
+                record = pymarc.Record(data=raw_data)  # type: ignore
                 record_dict = record.as_dict()
                 record_dicts.append(record_dict)
                 quality_assessment = rda_monograph_quality_dict(record_dict)
@@ -655,12 +658,49 @@ def search_by_isbn(isbn: str):
         conn.close()
 
 
+def convert_marc_dict_to_existing_record_model(
+    record_dict: dict[str, Any], record_id: str, record_assessment_score: QualityScore
+):
+    rec = {}
+    rec["leader"] = record_dict.get("leader", "")
+    rec["record_id"] = record_id
+    special_fields, normal_fields = [], []
+    for field_dict in record_dict.get("fields", []):
+        for tag, val in field_dict.items():
+            if isinstance(val, str):
+                special_fields.append({"tag": tag, "value": val})
+            elif isinstance(val, dict):
+                marc_subfields = [
+                    {"code": k, "value": v}
+                    for sf in val.get("subfields", [])
+                    for k, v in sf.items()
+                ]
+                marc_field_value = {
+                    "ind1": val.get("ind1", ""),
+                    "ind2": val.get("ind2", ""),
+                    "subfields": marc_subfields,
+                }
+                normal_fields.append(
+                    {
+                        "tag": tag,
+                        "ind1": val.get("ind1", ""),
+                        "ind2": val.get("ind2", ""),
+                        "subfields": [marc_field_value],
+                    }
+                )
+    rec["special_fields"] = special_fields
+    rec["normal_fields"] = normal_fields
+    rec["quality_assessment"] = record_assessment_score
+    existing_record = ExistingMarcRecord.model_validate(rec)
+    return existing_record
+
+
 def search_for_existing_records(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
     isbn: Optional[str] = None,
-):
+) -> list[ExistingMarcRecord]:
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "SKC"
     configure_utf8_connection(conn)
@@ -703,20 +743,23 @@ def search_for_existing_records(
     res = conn.search(query)
 
     logger.info(f"Found {len(res)} entries in the SKC catalogue")
-    record_quality_list = []
-    record_dicts = []
+
+    existing_records = []
     if len(res) > 0:
         for i in range(len(res)):
             record = res[i]
             raw_data = record.data
             raw_data = raw_data.encode("latin-1")
-            record = pymarc.Record(data=raw_data)
+            record = pymarc.Record(data=raw_data)  # type: ignore
             record_dict = record.as_dict()
-            record_dicts.append(record_dict)
             quality_assessment = rda_monograph_quality_dict(record_dict)
-            record_quality_list.append(quality_assessment)
+            if record_dict is not None and quality_assessment is not None:
+                existing_marc_record = convert_marc_dict_to_existing_record_model(
+                    record_dict, quality_assessment.record_id, quality_assessment.score
+                )
+                existing_records.append(existing_marc_record)
 
-    return record_quality_list, record_dicts
+    return existing_records
 
 
 _HONORIFICS = {

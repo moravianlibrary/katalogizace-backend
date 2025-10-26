@@ -22,8 +22,6 @@ class QualityScore(BaseModel):
     required_total: int
     required_if_applicable_present: int
     required_if_applicable_total: int
-    recommended_present: int
-    recommended_total: int
 
 
 class BookRecordAssessment(BaseModel):
@@ -75,8 +73,6 @@ class ViafPersonRecord(BaseModel):
     dates: LifeDates
 
 
-
-
 class PersonRecord(BaseModel):
     record_id: str
     record_source: str
@@ -95,6 +91,7 @@ class PersonRecord(BaseModel):
     sources: list[str] = Field(default_factory=list)
     external_links: list[str] = Field(default_factory=list)
     levenshtein_sim: Optional[float] = None
+
 
 class QueryCataloguesOutput(TaskOutput):
     existing_records_assessments: list[BookRecordAssessment]

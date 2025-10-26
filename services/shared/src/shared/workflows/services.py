@@ -16,7 +16,6 @@ logger = logging.getLogger(__name__)
 
 class Services:
     def __init__(self):
-        print(os.getenv("MINIO_ENDPOINT"))
         self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
         self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
         self.storage = MinIOClient(
