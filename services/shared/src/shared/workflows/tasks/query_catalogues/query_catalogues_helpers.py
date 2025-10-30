@@ -11,8 +11,9 @@ from shared.models.query_catalogues import (
     PersonRecord,
     QualityScore,
 )
-
+import Levenshtein
 from shared.models.schemas import ExistingMarcRecord
+from shared.workflows.helpers.name_converter import NameConverter
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ def _get_264_pub(rec: RecordDict) -> Optional[Dict[str, Any]]:
     return _first_field(rec, "260")
 
 
-def rda_monograph_quality_dict(record: RecordDict) -> BookRecordAssessment:
+def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessment]:
     """
     Quality checklist for an RDA monograph (MARC21) working on a PyZ3950 'dict' record:
     {
@@ -144,6 +145,10 @@ def rda_monograph_quality_dict(record: RecordDict) -> BookRecordAssessment:
     f003 = _first_field(record, "003")  # identifikator kontrolniho cisla
     f005 = _first_field(record, "005")  # Datum posledniho zpracovani
     f008 = _first_field(record, "008")  # Udaje pevne delky
+
+    if f001 is None or f001.get("data") is None:
+        logger.warning("Record missing 001 field - no identifier available")
+        return None
 
     f020 = _first_field(
         record, "020"
@@ -384,7 +389,7 @@ def rda_monograph_quality_dict(record: RecordDict) -> BookRecordAssessment:
         status = "needs_review"
 
     quality_dict = {
-        "record_id": f001.get("data") if f001 else None,
+        "record_id": f001["data"],
         "status": status,
         "score": {
             "required_present": required_present,
@@ -675,17 +680,12 @@ def convert_marc_dict_to_existing_record_model(
                     for sf in val.get("subfields", [])
                     for k, v in sf.items()
                 ]
-                marc_field_value = {
-                    "ind1": val.get("ind1", ""),
-                    "ind2": val.get("ind2", ""),
-                    "subfields": marc_subfields,
-                }
                 normal_fields.append(
                     {
                         "tag": tag,
                         "ind1": val.get("ind1", ""),
                         "ind2": val.get("ind2", ""),
-                        "subfields": [marc_field_value],
+                        "subfields": marc_subfields,
                     }
                 )
     rec["special_fields"] = special_fields
@@ -753,6 +753,8 @@ def search_for_existing_records(
             record = pymarc.Record(data=raw_data)  # type: ignore
             record_dict = record.as_dict()
             quality_assessment = rda_monograph_quality_dict(record_dict)
+            if not quality_assessment:
+                continue
             if record_dict is not None and quality_assessment is not None:
                 existing_marc_record = convert_marc_dict_to_existing_record_model(
                     record_dict, quality_assessment.record_id, quality_assessment.score
@@ -784,7 +786,40 @@ def _strip_honorifics(name: str) -> str:
     return " ".join(parts).strip()
 
 
-def search_for_person(person_name: str, or_surname: bool = True):
+def filter_people_records_100_a(
+    records: list[dict[str, Any]],
+    query: str,
+    min_levenshtein_sim: float = 0.75,
+    use_authorial_name: bool = True,
+) -> list[dict[str, Any]]:
+    passing_records = []
+    for record in records:
+        fields = record.get("fields", [])
+        if min_levenshtein_sim <= 0.0:
+            passing_records.append(record)
+            continue
+        for field in fields:
+            if "100" in field:
+                field_100 = field["100"]
+                subfields = field_100.get("subfields", [])
+                for subfield in subfields:
+                    if "a" in subfield:
+                        name_a = subfield["a"]
+                        lev_sim = Levenshtein.ratio(name_a.lower(), query.lower())
+                        sims = [lev_sim]
+                        if use_authorial_name:
+                            authorial_name = NameConverter.to_authorized_form(name_a)
+                            lev_sim_authorial = Levenshtein.ratio(
+                                authorial_name.lower(), query.lower()
+                            )
+                            sims.append(lev_sim_authorial)
+                        if max(sims) >= min_levenshtein_sim:
+                            passing_records.append(record)
+
+    return passing_records
+
+
+def search_for_person_AUT(person_name: str, or_surname: bool = False):
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
     configure_utf8_connection(conn)
