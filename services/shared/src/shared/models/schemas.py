@@ -3,7 +3,8 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import Any
 from shared.models.query_catalogues import QualityScore
-from shared.models.pipelineModels import MarcFieldValue
+from shared.models.pipelineModels import MarcSubfield
+from shared.models.pipelineModels import Step
 
 
 class TaskState(str, Enum):
@@ -19,7 +20,7 @@ class ExistingMarcRecordNormalField(BaseModel):
     tag: str
     ind1: str
     ind2: str
-    subfields: list[MarcFieldValue] = Field(default_factory=list)
+    subfields: list[MarcSubfield] = Field(default_factory=list)
 
 
 class ExistingMarcRecordSpecialField(BaseModel):
@@ -49,3 +50,4 @@ class BookRecordInfo(BaseModel):
 class BookRecord(BookRecordInfo):
     extracted_marc_record: dict[str, Any] | None = None
     existing_marc_records: list[ExistingMarcRecord] = Field(default_factory=list)
+    provenance: dict[str, list[Step]] = Field(default_factory=dict)
