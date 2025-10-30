@@ -25,7 +25,7 @@ class QualityScore(BaseModel):
 
 
 class BookRecordAssessment(BaseModel):
-    record_id: Optional[str] = None
+    record_id: str
     status: str
     score: QualityScore
     checks: list[QualityCheck]
