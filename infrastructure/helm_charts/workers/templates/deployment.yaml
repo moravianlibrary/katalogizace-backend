@@ -13,6 +13,7 @@ spec:
       labels:
         {{- toYaml .Values.selectorLabels | nindent 8 }}
     spec:
+      serviceAccountName: {{ .Release.Name }}-{{ .Chart.Name }}-sa
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
@@ -20,6 +21,30 @@ spec:
           type: RuntimeDefault
       imagePullSecrets:
       - name: {{ .Values.imagePullSecret }}
+      initContainers:
+      - name: wait-for-hatchet-token
+        image: registry.suse.com/suse/kubectl:latest 
+        command:
+        - sh
+        - -c
+        - |
+          echo "Waiting for Hatchet token secret to be created..."
+          max_retries=60
+          count=0
+          
+          while [ $count -lt $max_retries ]; do
+            if kubectl get secret {{ .Values.hatchet.tokenSecretName }} -n {{ .Release.Namespace }} >/dev/null 2>&1; then
+              echo "✓ Hatchet token secret exists"
+              exit 0
+            fi
+            
+            echo "Waiting for secret {{ .Values.hatchet.tokenSecretName }}... ($count/$max_retries)"
+            sleep 5
+            count=$((count+1))
+          done
+          
+          echo "ERROR: Timeout waiting for Hatchet token secret"
+          exit 1
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -37,11 +62,11 @@ spec:
             - ALL
         env:
         - name: MINIO_ENDPOINT
-          value: {{ .Values.minio.endpoint | quote }}
+          value: {{ if .Values.minio.endpoint }}{{ .Values.minio.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: HATCHET_CLIENT_TLS_STRATEGY
           value: {{ .Values.hatchet.tlsStrategy | quote }}
         - name: HATCHET_CLIENT_HOST
-          value: "hatchet-stack-engine.default.svc.cluster.local:7070" 
+          value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:
             secretKeyRef:
@@ -51,13 +76,24 @@ spec:
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
-              key: accesskey
+              key: MINIO_ROOT_USER
         - name: MINIO_SECRET_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
-              key: secretkey
+              key: MINIO_ROOT_PASSWORD
 
+        - name: MONGODB_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: uri
+        - name: MONGODB_DB
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: database
+              optional: true
         - name: API_KEY
           valueFrom:
             secretKeyRef:
