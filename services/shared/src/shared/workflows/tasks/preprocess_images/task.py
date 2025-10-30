@@ -33,6 +33,65 @@ def preprocess_image(image: Image.Image) -> Image.Image:
     return Image.fromarray(gray)
 
 
+def create_thumbnail(image: Image.Image, size=(200, 200)) -> Image.Image:
+    """
+    Creates a thumbnail of the given image.
+
+    Args:
+        image (PIL.Image): Input image to create a thumbnail from.
+        size (tuple): Desired size of the thumbnail.
+    Returns:
+        PIL.Image: Thumbnail image.
+    """
+    thumbnail = image.copy()
+    thumbnail.thumbnail(size)
+    return thumbnail
+
+
+def get_image_bytes_io(image: Image.Image) -> io.BytesIO:
+    arr = np.ascontiguousarray(np.array(image))
+    ok, buf = cv2.imencode(".jpg", arr)
+    if not ok:
+        raise RuntimeError("Failed to encode image")
+    byte_io = io.BytesIO(buf.tobytes())
+    return byte_io
+
+
+async def upload_image_to_storage(
+    services: Services,
+    book_id: str,
+    image: Image.Image,
+    image_name: str,
+    folder: str,
+):
+    """
+    Uploads an image to the storage service.
+
+    Args:
+        services (Services): The services object containing storage service.
+        book_id (str): The ID of the book.
+        image (PIL.Image): The image to upload.
+        image_name (str): The name of the image file.
+        folder (str): The folder in storage to upload the image to.
+    """
+    byte_io = get_image_bytes_io(image)
+    try:
+        services.storage.upload_image(
+            "images",
+            book_id,
+            image_name,
+            folder,
+            byte_io,
+            len(byte_io.getvalue()),
+        )
+    except Exception as e:
+        logger.error(f"Error uploading image {image_name} for book {book_id}: {e}")
+        await services.db_service.update_book_state(
+            book_id, TaskState.FAILED, error_message=str(e)
+        )
+        raise e
+
+
 def register(workflow, services: Services):
     @workflow.task(execution_timeout=timedelta(minutes=2))
     async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
@@ -61,26 +120,15 @@ def register(workflow, services: Services):
                 continue
             image = image.convert("RGB")
             processed_img = preprocess_image(image)
+            thumb = create_thumbnail(image)
+            img_id = raw_image_names[i].split("/")[-1].replace(".jpg", "")
+            await upload_image_to_storage(
+                services, input.book_id, processed_img, img_id, "processed"
+            )
+            await upload_image_to_storage(
+                services, input.book_id, thumb, img_id, "thumbnails"
+            )
             processed.append(processed_img)
-
-            arr = np.ascontiguousarray(np.array(processed_img))
-            ok, buf = cv2.imencode(".jpg", arr)
-            if not ok:
-                raise RuntimeError("Failed to encode image")
-            byte_io = io.BytesIO(buf.tobytes())
-            try:
-                services.storage.upload_image(
-                    "images",
-                    input.book_id,
-                    raw_image_names[i].split("/")[-1].replace(".jpg", ""),
-                    "processed",
-                    byte_io,
-                    len(byte_io.getvalue()),
-                )
-            except Exception as e:
-                logger.error(
-                    f"Error uploading processed image for book {input.book_id}: {e}"
-                )
 
         workflow_ctx = WorkflowContext(
             book_id=input.book_id,
