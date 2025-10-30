@@ -8,6 +8,7 @@ from shared.models.schemas import (
     TaskState,
     ExistingMarcRecord,
 )
+from shared.models.pipelineModels import Step
 import logging
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,18 @@ class DBBookService:
         result = await self.collection.update_one(
             {"book_id": book_id},
             {"$set": {"extracted_marc_record": extracted_marc_record, "state": state}},
+        )
+        return result.modified_count > 0
+
+    async def update_book_provenance(
+        self,
+        book_id: str,
+        provenance: dict[str, list[Step]],
+    ) -> bool:
+        """Update the book record with the provenance information."""
+        result = await self.collection.update_one(
+            {"book_id": book_id},
+            {"$set": {"provenance": provenance}},
         )
         return result.modified_count > 0
 

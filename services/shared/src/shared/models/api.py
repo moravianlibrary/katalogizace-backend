@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
 from shared.models.schemas import TaskState, BookRecord, BookRecordInfo
+from shared.models.pipelineModels import Step
 
 
 class BookStatusResponse(BookRecordInfo):
@@ -12,7 +13,10 @@ class BookStatusResponse(BookRecordInfo):
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 
-    ...
+    # # Exclude this field from response
+    # provenance: Annotated[dict[str, list[Step]], Field(exclude=True)] = Field(
+    #     default_factory=dict
+    # )
 
 
 class BookUploadResponse(BaseModel):
@@ -52,3 +56,11 @@ class ErrorResponse(BaseModel):
     error: str
     detail: str | None = None
     book_id: str | None = None
+
+
+class CandidateProvenanceResponse(BaseModel):
+    """Response model for candidate provenance."""
+
+    book_id: str
+    candidate_id: str
+    provenance: list[Step] = Field(default_factory=list)
