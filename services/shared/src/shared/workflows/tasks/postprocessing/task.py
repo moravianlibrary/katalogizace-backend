@@ -5,6 +5,7 @@ from typing import Dict, List
 from shared.workflows.services import Services
 import json
 import logging
+from shared.models.pipelineModels import MarcField, Step
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,17 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
         f"{fields_skipped} fields skipped, {len(marc_record)} unique MARC codes"
     )
     return marc_record
+
+
+def get_candidates_provenance_dict(fields: list[MarcField]) -> dict[str, list[Step]]:
+    provenance_dict = {}
+
+    ## how to make it JSON serializable so that I can save it in mongoDB?
+    for field in fields:
+        for candidate in field.candidates:
+            key = candidate.id
+            provenance_dict[key] = [step.model_dump() for step in candidate.provenance]
+    return provenance_dict
 
 
 def render_MARC_text(marc_json: Dict[str, List[Dict]]) -> str:
@@ -392,6 +404,23 @@ def register(workflow, services: Services, parents=None):
         except Exception as e:
             logger.error(
                 f"Failed to update database with MARC record for book {workflow_ctx.book_id}: {e}",
+                exc_info=True,
+            )
+
+        try:
+            provenance_dict = get_candidates_provenance_dict(
+                [field for fields in workflow_ctx.fields.values() for field in fields]
+            )
+
+            logger.info(
+                f"Provenance information updated successfully for book: {workflow_ctx.book_id}"
+            )
+            await services.db_service.update_book_provenance(
+                workflow_ctx.book_id, provenance_dict
+            )
+        except Exception as e:
+            logger.error(
+                f"Failed to update database with provenance for book {workflow_ctx.book_id}: {e}",
                 exc_info=True,
             )
 
