@@ -1,11 +1,21 @@
 import logging
-from fastapi import APIRouter, HTTPException, Path, Query, Depends, status, UploadFile
+from fastapi import (
+    APIRouter,
+    HTTPException,
+    Path,
+    Query,
+    Depends,
+    Request,
+    status,
+    UploadFile,
+)
 from typing import Optional, Annotated
 from shared.models.schemas import TaskState
 from shared.db.db_operations import DBBookService
-from app.deps import get_db, get_minio_client
+from app.deps import get_db, get_minio_client, get_api_key
 import io
 from botocore.exceptions import ClientError
+from starlette.responses import StreamingResponse
 from shared.storage import MinIOClient
 from shared.models.schemas import BookRecord
 from shared.models.api import (
@@ -13,16 +23,24 @@ from shared.models.api import (
     PaginatedBooksResponse,
     BookStatusResponse,
     BookUploadResponse,
+    CandidateProvenanceResponse,
 )
-
+from shared.models.pipelineModels import Step
 from shared.workflows import digitization_workflow
+from .limiter import limiter
+import os
+
+MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT")
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
 
 
 @router.get("/", response_model=PaginatedBooksResponse)
+@limiter.limit("50/minute")
 async def list_books(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     state: Annotated[
@@ -57,7 +75,10 @@ async def list_books(
 
 
 @router.get("/{book_id}/status", response_model=BookStatusResponse)
+@limiter.limit("50/minute")
 async def get_book_status(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -100,7 +121,10 @@ async def upload_image(
 
 
 @router.post("/upload-images", response_model=BookUploadResponse)
-async def receive_images(
+@limiter.limit("10/minute")
+async def upload_book_images(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
     image_files: list[UploadFile],
     batch_id: Optional[str] = None,
     db=Depends(get_db),
@@ -173,7 +197,10 @@ async def receive_images(
 
 
 @router.get("/{book_id}/rerun", response_model=BookUploadResponse)
+@limiter.limit("10/minute")
 async def rerun_book_workflow(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -215,8 +242,49 @@ async def rerun_book_workflow(
     )
 
 
+@router.get(
+    "/{book_id}/{candidate_id}/provenance", response_model=CandidateProvenanceResponse
+)
+@limiter.limit("50/minute")
+async def get_candidate_provenance(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
+    db=Depends(get_db),
+):
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    if book.state not in [TaskState.COMPLETED, TaskState.READY]:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Book is in state '{book.state}', provenance not yet available",
+        )
+    provenance = book.provenance.get(candidate_id)
+    if not provenance:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Candidate with id {candidate_id} not found in book {book_id}",
+        )
+    return CandidateProvenanceResponse(
+        book_id=book.book_id,
+        candidate_id=candidate_id,
+        provenance=[Step.model_validate(step) for step in provenance],
+    )
+
+
 @router.get("/{book_id}/result", response_model=BookResultResponse)
+@limiter.limit("50/minute")
 async def get_book_result(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -244,9 +312,72 @@ async def get_book_result(
     return BookResultResponse(
         book_id=book.book_id,
         state=book.state,
+        provenance=book.provenance,
+        image_ids=book.image_ids,
         extracted_marc_record=book.extracted_marc_record,
         existing_marc_records=book.existing_marc_records,
         created_at=book.created_at,
         modified_at=book.modified_at,
         error_message=book.error_message,
+    )
+
+
+@router.get("/{book_id}/images/{image_id}")
+@limiter.limit("90/minute")
+async def get_book_image(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    image_id: Annotated[str, Path(description="The UUID of the image file")],
+    thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
+    db=Depends(get_db),
+    minio_client=Depends(get_minio_client),
+):
+    """
+    Stream a specific image directly through the API.
+
+    This endpoint streams the image bytes through FastAPI, useful when you need
+    additional authentication/authorization logic or cannot use presigned URLs.
+
+    Args:
+        book_id: The UUID of the book
+        image_key: The image filename (e.g., "image_uuid.jpg")
+
+    Returns:
+        StreamingResponse with the image
+    """
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+    print(book)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    prefix = "thumbnails" if thumbnail else "raw"
+
+    key = f"{book_id}/{prefix}/{image_id}.jpg"
+
+    try:
+        image_bytes = minio_client.download_file("images", key)
+        if not image_bytes:
+            logger.warning(f"Image not found: {key} for book {book_id}")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Image {key} not found for book {book_id}",
+            )
+        logger.info(f"Streaming image {key} for book {book_id}")
+
+    except ClientError as e:
+        logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve image: {str(e)}",
+        )
+
+    return StreamingResponse(
+        io.BytesIO(image_bytes),
+        media_type="image/jpeg",
     )

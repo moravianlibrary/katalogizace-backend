@@ -3,6 +3,8 @@ from pydantic_settings import BaseSettings
 from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
 import os
+from fastapi import Depends, HTTPException, status
+from fastapi.security import APIKeyHeader
 
 from dotenv import load_dotenv
 
@@ -19,11 +21,25 @@ class Settings(BaseSettings):
 settings = Settings()
 client: AsyncMongoClient | None = None
 
+API_KEY = os.getenv("API_AUTH_KEY")
+API_KEY_NAME = "KATALOGIZACE-API-KEY"
+
+api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
+
+
+async def get_api_key(api_key: str = Depends(api_key_header)):
+    if api_key == API_KEY:
+        return api_key
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid API Key",
+        )
+
 
 @asynccontextmanager
 async def lifespan(app):
     print("Starting up and connecting to MongoDB...")
-    print(settings.mongodb_uri)
     global client
     client = AsyncMongoClient(
         settings.mongodb_uri,
@@ -34,6 +50,13 @@ async def lifespan(app):
         tlsCAFile=certifi.where(),
     )
     await client.admin.command("ping")
+
+    # # Create indexes
+    # db = client.get_database(settings.mongodb_db)
+    # await db.book_records.create_index("book_id", unique=True)
+    # await db.book_records.create_index("batch_id")
+    # await db.book_records.create_index("state")
+
     yield
     await client.close()
 

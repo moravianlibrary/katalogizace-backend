@@ -4,7 +4,7 @@ from typing import Annotated
 from shared.models.api import BatchBooksResponse, BookStatusResponse
 
 from shared.db.db_operations import DBBookService
-from app.deps import get_db
+from app.deps import get_db, get_api_key
 
 import logging
 
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 
 @router.get("/{batch_id}/books", response_model=BatchBooksResponse)
 async def get_batch_books(
+    api_key: Annotated[str, Depends(get_api_key)],
     batch_id: Annotated[str, Path(description="The UUID of the batch")],
     db=Depends(get_db),
 ):
