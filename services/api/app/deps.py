@@ -5,7 +5,11 @@ from contextlib import asynccontextmanager
 import os
 from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyHeader
+from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+    configure_utf8_connection,
+)
 
+from PyZ3950.zoom import Connection
 from dotenv import load_dotenv
 
 load_dotenv("../../.env_local")
@@ -65,6 +69,14 @@ def get_db():
     assert client is not None, "DB client not initialized"
     db = client.get_database(settings.mongodb_db)
     return db
+
+
+def get_AUT_zoom_connection():
+    connection = Connection("aleph.nkp.cz", 9991)
+    connection.databaseName = "AUT"
+    # Configure UTF-8
+    configure_utf8_connection(connection)
+    return connection
 
 
 def get_minio_client():
