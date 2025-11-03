@@ -82,6 +82,11 @@ spec:
             secretKeyRef:
               name: {{ .Values.hatchet.tokenSecretName }}
               key: HATCHET_CLIENT_TOKEN
+        - name: API_AUTH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: API_AUTH_KEY
         - name: MONGODB_URI
           valueFrom:
             secretKeyRef:
