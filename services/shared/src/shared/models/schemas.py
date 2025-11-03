@@ -1,7 +1,7 @@
 from enum import Enum
 from datetime import datetime
 from pydantic import BaseModel, Field
-from typing import Any
+from typing import Any, Optional
 from shared.models.query_catalogues import QualityScore
 from shared.models.pipelineModels import MarcSubfield
 from shared.models.pipelineModels import Step
@@ -31,7 +31,7 @@ class ExistingMarcRecordSpecialField(BaseModel):
 class ExistingMarcRecord(BaseModel):
     record_id: str
     leader: str
-    quality_assessment: QualityScore
+    quality_assessment: Optional[QualityScore] = None
     special_fields: list[ExistingMarcRecordSpecialField] = Field(default_factory=list)
     normal_fields: list[ExistingMarcRecordNormalField] = Field(default_factory=list)
 

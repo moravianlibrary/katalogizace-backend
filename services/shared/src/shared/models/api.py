@@ -1,6 +1,11 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
-from shared.models.schemas import TaskState, BookRecord, BookRecordInfo
+from shared.models.schemas import (
+    ExistingMarcRecord,
+    TaskState,
+    BookRecord,
+    BookRecordInfo,
+)
 from shared.models.pipelineModels import Step
 
 
@@ -64,3 +69,16 @@ class CandidateProvenanceResponse(BaseModel):
     book_id: str
     candidate_id: str
     provenance: list[Step] = Field(default_factory=list)
+
+
+class SearchAuthorByNameResponse(BaseModel):
+    """Response model for author search by name."""
+
+    records: list[ExistingMarcRecord] = Field(default_factory=list)
+    query: str
+
+
+class GetAuthorByIdResponse(BaseModel):
+    """Response model for getting author by ID."""
+
+    record: ExistingMarcRecord
