@@ -1,6 +1,5 @@
 from PyZ3950 import zoom, asn1
 import pymarc
-from enum import Enum
 from typing import Dict, Any, List, Optional, Union
 import re
 from typing import Iterable, Tuple
@@ -10,6 +9,8 @@ from shared.models.query_catalogues import (
     BookRecordAssessment,
     PersonRecord,
     QualityScore,
+    RuleMandatoriness,
+    AUTAttribute,
 )
 import Levenshtein
 from shared.models.schemas import ExistingMarcRecord
@@ -48,12 +49,6 @@ RecordDict = Dict[str, Any]
 
 
 year_pattern = r"\d{4}"
-
-
-class RuleMandatoriness(Enum):
-    REQUIRED = "required"
-    REQUIRED_IF_APPLICABLE = "required_if_applicable"
-    RECOMMENDED = "recommended"
 
 
 def _iter_fields(rec: RecordDict, tag: str) -> List[Dict[str, Any]]:
@@ -623,12 +618,8 @@ def _pqf_term(use, term, *, relation=None, structure=None):
     return " ".join(parts)
 
 
-def search_by_isbn(isbn: str):
+def search_by_isbn(connection: zoom.Connection, isbn: str):
     """Search NKC catalog by ISBN."""
-    conn = zoom.Connection("aleph.nkp.cz", 9991)
-    conn.databaseName = "SKC"
-    configure_utf8_connection(conn)
-
     clean_isbn = isbn.replace("-", "").replace(" ", "")
 
     q_isbn = _pqf_term(7, clean_isbn)  # @attr 1=7 is for ISBN
@@ -637,7 +628,7 @@ def search_by_isbn(isbn: str):
     logger.info("PQF query (SKC by ISBN): %s", q_isbn)
 
     try:
-        res = conn.search(query)
+        res = connection.search(query)
         logger.info(f"Found {len(res)} entries in SKC catalogue for ISBN {isbn}")
 
         record_quality_list = []
@@ -659,13 +650,15 @@ def search_by_isbn(isbn: str):
     except Exception as e:
         logger.error(f"Error searching by ISBN {isbn}: {e}")
         return [], []
-    finally:
-        conn.close()
+    # finally:
+    #     connection.close()
 
 
 def convert_marc_dict_to_existing_record_model(
-    record_dict: dict[str, Any], record_id: str, record_assessment_score: QualityScore
-):
+    record_dict: dict[str, Any],
+    record_id: str,
+    record_assessment_score: Optional[QualityScore] = None,
+) -> ExistingMarcRecord:
     rec = {}
     rec["leader"] = record_dict.get("leader", "")
     rec["record_id"] = record_id
@@ -690,27 +683,25 @@ def convert_marc_dict_to_existing_record_model(
                 )
     rec["special_fields"] = special_fields
     rec["normal_fields"] = normal_fields
-    rec["quality_assessment"] = record_assessment_score
+    if record_assessment_score:
+        rec["quality_assessment"] = record_assessment_score
     existing_record = ExistingMarcRecord.model_validate(rec)
     return existing_record
 
 
 def search_for_existing_records(
+    connection: zoom.Connection,
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
     isbn: Optional[str] = None,
 ) -> list[ExistingMarcRecord]:
-    conn = zoom.Connection("aleph.nkp.cz", 9991)
-    conn.databaseName = "SKC"
-    configure_utf8_connection(conn)
-
     # Try ISBN search first if available
     if isbn:
         logger.info(f"Searching by ISBN: {isbn}")
         isbn_results = search_by_isbn(isbn)
         if isbn_results[0]:
-            conn.close()
+            # connection.close()
             return isbn_results
 
     query_parts = []
@@ -734,13 +725,13 @@ def search_for_existing_records(
         query_str = query_parts[0]
     else:
         logger.warning("No search criteria available")
-        conn.close()
-        return [], []
+        # connection.close()
+        return []
 
     query = zoom.Query("PQF", query_str)
     logger.info("PQF query (SKC): %s", query_str)
 
-    res = conn.search(query)
+    res = connection.search(query)
 
     logger.info(f"Found {len(res)} entries in the SKC catalogue")
 
@@ -819,11 +810,9 @@ def filter_people_records_100_a(
     return passing_records
 
 
-def search_for_person_AUT(person_name: str, or_surname: bool = False):
-    conn = zoom.Connection("aleph.nkp.cz", 9991)
-    conn.databaseName = "AUT"
-    configure_utf8_connection(conn)
-
+def search_for_person_AUT(
+    connection: zoom.Connection, person_name: str, or_surname: bool = False
+):
     results = []
     query_str = None
 
@@ -839,7 +828,7 @@ def search_for_person_AUT(person_name: str, or_surname: bool = False):
     )
 
     logger.info(query_str)
-    res = conn.search(query)
+    res = connection.search(query)
 
     logger.info(f"Found: {len(res)} entries in the AUT catalogue")
     if len(res) > 0:
@@ -849,11 +838,14 @@ def search_for_person_AUT(person_name: str, or_surname: bool = False):
             raw_data = raw_data.encode("latin-1")
             record = pymarc.Record(data=raw_data)
             record_dict = record.as_dict()
+
             results.append(record_dict)
     return results, query_str
 
 
-def search_aut_by_id(record_id: str):
+def search_aut_by_id(
+    connection: zoom.Connection, record_id: str
+) -> Optional[Dict[str, Any]]:
     conn = zoom.Connection("aleph.nkp.cz", 9991)
     conn.databaseName = "AUT"
     configure_utf8_connection(conn)
@@ -881,7 +873,89 @@ def search_aut_by_id(record_id: str):
             return None
 
     except Exception as e:
+        print(e)
         logger.error(f"Error searching AUT by ID {record_id}: {e}")
         return None
     finally:
         conn.close()
+
+
+def search_aut_generic(
+    connection: zoom.Connection,
+    queries: Optional[List[Tuple[Union[AUTAttribute, int], str]]] = None,
+) -> Tuple[List[Dict[str, Any]], str]:
+    """
+    Generic search in the AUT catalogue using Z39.50 attributes.
+
+    Supports both single and multiple attribute-value searches with AND logic.
+
+    Args:
+        queries: List of (attribute, term) tuples for multiple searches combined with AND
+                 Example: [(AUTAttribute.PERSONAL_NAME, "Čapek"), (AUTAttribute.CHRONOLOGICAL_DATA, "1890")]
+
+    Returns:
+        Tuple of (list of matching records as dicts, query string used)
+
+    Examples:
+        # Multiple attributes with AND logic
+        search_aut_generic(queries=[
+            (AUTAttribute.PERSONAL_NAME, "Čapek"),
+            (AUTAttribute.CHRONOLOGICAL_DATA, "1890")
+        ])
+    """
+
+    results = []
+    query_str = ""
+
+    if queries:
+        if len(queries) == 1:
+            attr, term = queries[0]
+            attr_val = attr.value if isinstance(attr, AUTAttribute) else attr
+            query_str = _pqf_term(attr_val, term)
+        else:
+            # Build nested @and structure for multiple queries
+            # For 2 queries: @and query1 query2
+            # For 3+ queries: @and (@and query1 query2) query3, etc.
+            query_parts = []
+            for attr, term in queries:
+                attr_val = attr.value if isinstance(attr, AUTAttribute) else attr
+                query_parts.append(_pqf_term(attr_val, term))
+
+            if len(query_parts) == 2:
+                query_str = f"@and {query_parts[0]} {query_parts[1]}"
+            else:
+                query_str = f"@and {query_parts[0]} {query_parts[1]}"
+                for part in query_parts[2:]:
+                    query_str = f"@and {query_str} {part}"
+    else:
+        raise ValueError(
+            "Must provide either (query_term and attribute) or queries parameter"
+        )
+
+    query = zoom.Query("PQF", query_str)
+    logger.info(f"PQF query (AUT generic): {query_str}")
+
+    try:
+        res = connection.search(query)
+        logger.info(f"Found {len(res)} entries in the AUT catalogue")
+        print(res)
+        if len(res) > 0:
+            for i in range(len(res)):
+                record = res[i]
+                raw_data = record.data
+                raw_data = raw_data.encode("latin-1")
+                marc_record = pymarc.Record(data=raw_data)
+                record_dict = marc_record.as_dict()
+                results.append(record_dict)
+
+        return results, query_str
+
+    except Exception as e:
+        logger.error(f"Error searching AUT: {e}")
+        return [], query_str
+    # finally:
+    #     conn.close()
+
+    # conn = zoom.Connection("aleph.nkp.cz", 9991)
+    # conn.databaseName = "AUT"
+    # configure_utf8_connection(conn)

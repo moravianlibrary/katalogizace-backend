@@ -423,7 +423,7 @@ def register(workflow, services: Services, parents=None):
                 f"Failed to update database with provenance for book {workflow_ctx.book_id}: {e}",
                 exc_info=True,
             )
-
+        services.AUT_connection.close()
         logger.info(
             f"Successfully completed postprocessing task for book: {input.book_id}"
         )

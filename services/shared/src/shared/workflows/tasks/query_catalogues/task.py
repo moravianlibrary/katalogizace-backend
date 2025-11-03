@@ -251,7 +251,7 @@ def add_person_candidates(
 
         nkc_id = viaf_record.authority_ids["NKC"]
         logger.debug(f"Searching AUT by NKC ID: {nkc_id}")
-        person_record_raw = search_aut_by_id(nkc_id)
+        person_record_raw = search_aut_by_id(services.AUT_connection, nkc_id)
 
         if person_record_raw is None:
             logger.warning(f"No AUT record found for NKC ID: {nkc_id}")
@@ -273,10 +273,10 @@ def add_person_candidates(
     # 4. Prohledame AUT primo podle jmena (raw a autorizovaneho)
     logger.info(f"Searching AUT directly for: {authorized_person_name}")
     aut_candidates_raw, aut_query = search_for_person_AUT(
-        person_name_raw, or_surname=False
+        services.AUT_connection, person_name_raw, or_surname=False
     )
     aut_candidates_auth, _ = search_for_person_AUT(
-        authorized_person_name, or_surname=False
+        services.AUT_connection, authorized_person_name, or_surname=False
     )
     logger.info(f"Direct AUT search returned {len(aut_candidates_raw)} records")
 
@@ -641,6 +641,7 @@ def register(workflow, services: Services, parents=None):
 
         try:
             existing_records = search_for_existing_records(
+                services.AUT_connection,
                 extracted_bib_data.title,
                 extracted_bib_data.authors,
                 extracted_bib_data.year_of_publishing,

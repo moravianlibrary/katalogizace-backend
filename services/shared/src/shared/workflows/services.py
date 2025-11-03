@@ -8,6 +8,10 @@ from openai.types.chat import ChatCompletionMessageParam
 import logging
 from shared.db.db_operations import DBBookService
 from dotenv import load_dotenv
+from PyZ3950 import zoom
+from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+    configure_utf8_connection,
+)
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
@@ -46,6 +50,9 @@ class Services:
             tlsAllowInvalidCertificates=False,
             tlsCAFile=certifi.where(),
         )
+        self.AUT_connection = zoom.Connection("aleph.nkp.cz", 9991)
+        self.AUT_connection.databaseName = "AUT"
+        configure_utf8_connection(self.AUT_connection)
         mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
         db = db_client.get_database(mongodb_db)
         self.db_service = DBBookService(db)
