@@ -14,9 +14,12 @@ dependencies = [
     "pillow>=11.3.0",
     "pymongo>=4.15.3",
     "python-dotenv>=1.1.1",
+    "pyz3950",
     "shared",
+    "slowapi>=0.1.9",
     "viapy>=0.4.0",
 ]
 
 [tool.uv.sources]
 shared = { workspace = true }
+pyz3950 = { git = "https://github.com/rararani/PyZ3950.git" }
