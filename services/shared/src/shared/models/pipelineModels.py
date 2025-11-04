@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, model_validator
 from enum import Enum
 from typing import Optional, List, Dict
 import uuid
-from .assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 
 
 class PolicyFlag(str, Enum):

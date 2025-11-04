@@ -1,7 +1,7 @@
 from shared.models.disambiguate import (
     PersonDisambiguationOutput,
 )
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.query_catalogues import PersonRecord
 from shared.models.pipelineModels import Role
 

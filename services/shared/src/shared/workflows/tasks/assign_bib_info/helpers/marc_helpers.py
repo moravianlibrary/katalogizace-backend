@@ -1,6 +1,6 @@
 import logging
 from typing import Callable, Optional
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.pipelineModels import (
     WorkflowContext,
     MarcField,

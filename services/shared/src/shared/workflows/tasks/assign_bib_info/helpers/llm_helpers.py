@@ -4,7 +4,7 @@ from openai.types.chat import (
     ChatCompletionContentPartParam,
 )
 from shared.models.llm import LLMClient
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.utils import try_and_parse_response
 
 logger = logging.getLogger(__name__)

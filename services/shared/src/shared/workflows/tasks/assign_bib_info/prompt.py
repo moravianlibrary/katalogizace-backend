@@ -1,4 +1,4 @@
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 
 
 def get_extraction_prompt(OCR_text: str) -> str:
