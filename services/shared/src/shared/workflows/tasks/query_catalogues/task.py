@@ -6,7 +6,7 @@ from shared.models.disambiguate import (
     PersonDisambiguationOutput,
     PersonDisambiguationRecordOutput,
 )
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
 from shared.models.query_catalogues import ViafPersonRecord
 from shared.models.schemas import TaskState
@@ -60,86 +60,94 @@ def process_people(
     direct_creators = [person for person in people if Role.AUTHOR in person.roles]
     logger.info(f"Found {len(direct_creators)} direct creators (authors)")
 
-    f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
-    if direct_creators:
-        first_author = direct_creators[0]
-        logger.info(f"Processing main author (100 field): {first_author.name}")
+    with services.get_aut_connection() as aut_conn:
+        f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
+        if direct_creators:
+            first_author = direct_creators[0]
+            logger.info(f"Processing main author (100 field): {first_author.name}")
 
-        f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
-        if not f100_field:
-            logger.warning(f"No 100 field found for first author {first_author.name}")
-            return
-        extracted_candidate_steps = []
-        extracted_candidate = list(
-            filter(lambda candidate: candidate.is_extracted, f100_field.candidates)
-        )
-        if extracted_candidate:
-            extracted_candidate_steps = extracted_candidate[0].provenance
-        add_person_candidates(
-            services,
-            extracted_bib_data,
-            first_author.name,
-            f100_field,
-            first_author.roles,
-            extracted_candidate_steps,
-        )
-
-        if len(direct_creators) > 1:
-            logger.info(
-                f"Processing {len(direct_creators) - 1} additional authors (700 fields)"
-            )
-        for person in direct_creators[1:]:
-            person_field_list = list(
-                filter(
-                    lambda field: find_field_by_person_id(field, person.id), f700_fields
+            f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
+            if not f100_field:
+                logger.warning(
+                    f"No 100 field found for first author {first_author.name}"
                 )
+                return
+            extracted_candidate_steps = []
+            extracted_candidate = list(
+                filter(lambda candidate: candidate.is_extracted, f100_field.candidates)
             )
-            if person_field_list:
-                person_field = person_field_list[0]
-                extracted_candidate_steps = []
-                extracted_candidate = list(
+            if extracted_candidate:
+                extracted_candidate_steps = extracted_candidate[0].provenance
+            add_person_candidates(
+                aut_conn,
+                services,
+                extracted_bib_data,
+                first_author.name,
+                f100_field,
+                first_author.roles,
+                extracted_candidate_steps,
+            )
+
+            if len(direct_creators) > 1:
+                logger.info(
+                    f"Processing {len(direct_creators) - 1} additional authors (700 fields)"
+                )
+            for person in direct_creators[1:]:
+                person_field_list = list(
                     filter(
-                        lambda candidate: candidate.is_extracted,
-                        person_field.candidates,
+                        lambda field: find_field_by_person_id(field, person.id),
+                        f700_fields,
                     )
                 )
-                if extracted_candidate:
-                    extracted_candidate_steps = extracted_candidate[0].provenance
-                logger.debug(f"Processing additional author: {person.name}")
-                add_person_candidates(
-                    services,
-                    extracted_bib_data,
-                    person.name,
-                    person_field,
-                    person.roles,
-                    extracted_candidate_steps,
-                )
-            else:
-                logger.warning(f"No 700 field found for author: {person.name}")
+                if person_field_list:
+                    person_field = person_field_list[0]
+                    extracted_candidate_steps = []
+                    extracted_candidate = list(
+                        filter(
+                            lambda candidate: candidate.is_extracted,
+                            person_field.candidates,
+                        )
+                    )
+                    if extracted_candidate:
+                        extracted_candidate_steps = extracted_candidate[0].provenance
+                    logger.debug(f"Processing additional author: {person.name}")
+                    add_person_candidates(
+                        aut_conn,
+                        services,
+                        extracted_bib_data,
+                        person.name,
+                        person_field,
+                        person.roles,
+                        extracted_candidate_steps,
+                    )
+                else:
+                    logger.warning(f"No 700 field found for author: {person.name}")
 
-    other_contributors = [p for p in people if p not in direct_creators]
-    if other_contributors:
-        logger.info(f"Processing {len(other_contributors)} non-author contributors")
-        for person in other_contributors:
-            person_field_list = list(
-                filter(
-                    lambda field: find_field_by_person_id(field, person.id), f700_fields
+        other_contributors = [p for p in people if p not in direct_creators]
+        if other_contributors:
+            logger.info(f"Processing {len(other_contributors)} non-author contributors")
+            for person in other_contributors:
+                person_field_list = list(
+                    filter(
+                        lambda field: find_field_by_person_id(field, person.id),
+                        f700_fields,
+                    )
                 )
-            )
-            if person_field_list:
-                person_field = person_field_list[0]
-                logger.debug(
-                    f"Processing contributor: {person.name} (roles: {person.roles})"
-                )
-                add_person_candidates(
-                    services,
-                    extracted_bib_data,
-                    person.name,
-                    person_field,
-                    person.roles,
-                )
-            else:
-                logger.warning(f"No 700 field found for contributor: {person.name}")
+                if person_field_list:
+                    person_field = person_field_list[0]
+                    logger.debug(
+                        f"Processing contributor: {person.name} (roles: {person.roles})"
+                    )
+                    add_person_candidates(
+                        aut_conn,
+                        services,
+                        extracted_bib_data,
+                        person.name,
+                        person_field,
+                        person.roles,
+                    )
+                else:
+                    logger.warning(f"No 700 field found for contributor: {person.name}")
 
     logger.info("Completed person authority lookup and disambiguation")
 
@@ -204,6 +212,7 @@ def search_viaf(name_raw: str, authorized_name: str) -> list[ViafPersonRecord]:
 
 
 def add_person_candidates(
+    aut_connection,
     services,
     extracted_bib_data: BibliographyRecord,
     person_name_raw: str,
@@ -251,7 +260,7 @@ def add_person_candidates(
 
         nkc_id = viaf_record.authority_ids["NKC"]
         logger.debug(f"Searching AUT by NKC ID: {nkc_id}")
-        person_record_raw = search_aut_by_id(services.AUT_connection, nkc_id)
+        person_record_raw = search_aut_by_id(aut_connection, nkc_id)
 
         if person_record_raw is None:
             logger.warning(f"No AUT record found for NKC ID: {nkc_id}")
@@ -273,10 +282,10 @@ def add_person_candidates(
     # 4. Prohledame AUT primo podle jmena (raw a autorizovaneho)
     logger.info(f"Searching AUT directly for: {authorized_person_name}")
     aut_candidates_raw, aut_query = search_for_person_AUT(
-        services.AUT_connection, person_name_raw, or_surname=False
+        aut_connection, person_name_raw, or_surname=False
     )
     aut_candidates_auth, _ = search_for_person_AUT(
-        services.AUT_connection, authorized_person_name, or_surname=False
+        aut_connection, authorized_person_name, or_surname=False
     )
     logger.info(f"Direct AUT search returned {len(aut_candidates_raw)} records")
 
@@ -640,20 +649,21 @@ def register(workflow, services: Services, parents=None):
         )
 
         try:
-            existing_records = search_for_existing_records(
-                services.AUT_connection,
-                extracted_bib_data.title,
-                extracted_bib_data.authors,
-                extracted_bib_data.year_of_publishing,
-                extracted_bib_data.isbn,
-            )
-            if existing_records:
-                await services.db_service.upload_existing_records(
-                    input.book_id, existing_records
+            with services.get_skc_connection() as skc_conn:
+                existing_records = search_for_existing_records(
+                    skc_conn,
+                    extracted_bib_data.title,
+                    extracted_bib_data.authors,
+                    extracted_bib_data.year_of_publishing,
+                    extracted_bib_data.isbn,
                 )
-            logger.info(
-                f"Found {len(existing_records) if existing_records else 0} existing book records"
-            )
+                if existing_records:
+                    await services.db_service.upload_existing_records(
+                        input.book_id, existing_records
+                    )
+                logger.info(
+                    f"Found {len(existing_records) if existing_records else 0} existing book records"
+                )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)
 

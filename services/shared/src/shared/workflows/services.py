@@ -8,10 +8,7 @@ from openai.types.chat import ChatCompletionMessageParam
 import logging
 from shared.db.db_operations import DBBookService
 from dotenv import load_dotenv
-from PyZ3950 import zoom
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
-    configure_utf8_connection,
-)
+from shared.workflows.connection_pool import Z3950ConnectionPool
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
@@ -37,7 +34,6 @@ class Services:
             api_key=os.getenv("API_KEY", "lm-studio"),
         )
 
-        # Initialize MongoDB client for workflows
         mongodb_uri = os.getenv(
             "MONGODB_URI",
             "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
@@ -50,12 +46,24 @@ class Services:
             tlsAllowInvalidCertificates=False,
             tlsCAFile=certifi.where(),
         )
-        self.AUT_connection = zoom.Connection("aleph.nkp.cz", 9991)
-        self.AUT_connection.databaseName = "AUT"
-        configure_utf8_connection(self.AUT_connection)
+
         mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
         db = db_client.get_database(mongodb_db)
         self.db_service = DBBookService(db)
+
+        self.connection_pool = Z3950ConnectionPool()
+
+    def get_aut_connection(self):
+        """Get AUT connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "AUT")
+
+    def get_skc_connection(self):
+        """Get SKC connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
+
+    def close_connections(self):
+        """Close all Z39.50 connections"""
+        self.connection_pool.close_all()
 
 
 class LLMAdapter:

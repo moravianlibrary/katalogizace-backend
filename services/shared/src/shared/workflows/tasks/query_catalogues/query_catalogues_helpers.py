@@ -699,7 +699,7 @@ def search_for_existing_records(
     # Try ISBN search first if available
     if isbn:
         logger.info(f"Searching by ISBN: {isbn}")
-        isbn_results = search_by_isbn(isbn)
+        isbn_results = search_by_isbn(connection, isbn)
         if isbn_results[0]:
             # connection.close()
             return isbn_results
@@ -729,6 +729,7 @@ def search_for_existing_records(
         return []
 
     query = zoom.Query("PQF", query_str)
+    print(query_str)
     logger.info("PQF query (SKC): %s", query_str)
 
     res = connection.search(query)
@@ -846,17 +847,13 @@ def search_for_person_AUT(
 def search_aut_by_id(
     connection: zoom.Connection, record_id: str
 ) -> Optional[Dict[str, Any]]:
-    conn = zoom.Connection("aleph.nkp.cz", 9991)
-    conn.databaseName = "AUT"
-    configure_utf8_connection(conn)
-
     q_id = _pqf_term(12, record_id)
     query = zoom.Query("PQF", q_id)
 
     logger.info("PQF query (AUT by ID): %s", q_id)
 
     try:
-        res = conn.search(query)
+        res = connection.search(query)
         logger.info(
             f"Found {len(res)} authority record(s) with ID {record_id} in the AUT catalogue"
         )
@@ -876,8 +873,8 @@ def search_aut_by_id(
         print(e)
         logger.error(f"Error searching AUT by ID {record_id}: {e}")
         return None
-    finally:
-        conn.close()
+    # finally:
+    #     connection.close()
 
 
 def search_aut_generic(
@@ -956,6 +953,7 @@ def search_aut_generic(
     # finally:
     #     conn.close()
 
-    # conn = zoom.Connection("aleph.nkp.cz", 9991)
-    # conn.databaseName = "AUT"
-    # configure_utf8_connection(conn)
+
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "AUT"
+# configure_utf8_connection(conn)
