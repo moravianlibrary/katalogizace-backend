@@ -2,10 +2,14 @@ from typing import Dict, Any, Union
 import logging
 from viapy.api import ViafAPI
 from typing import Optional
-from shared.models.query_catalogues import (
-    ViafPersonRecord,
-    AuthorizedName,
+
+from shared.models.catalogues.authority import (
+    NameField,
     LifeDates,
+)
+
+from shared.models.catalogues.viaf import (
+    ViafPersonRecord,
 )
 
 viaf = ViafAPI()
@@ -128,11 +132,11 @@ def parse_viaf_record(viaf_cluster: dict) -> Optional[ViafPersonRecord]:
             elif code == "c":
                 authorized_name["c"] = content
 
-        authorized_name = AuthorizedName.model_validate(authorized_name)
+        name_field = NameField.model_validate(authorized_name)
         viaf_person_record = ViafPersonRecord(
             viaf_record_id=str(viaf_id),
             authority_ids=catalogue_ids,
-            authorized_name=authorized_name,
+            name_field=name_field,
             dates=LifeDates(
                 birth=str(birth_date) if birth_date else None,
                 death=str(death_date) if death_date else None,

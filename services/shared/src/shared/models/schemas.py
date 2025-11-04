@@ -3,7 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import Any, Optional
 import pytz
-from shared.models.query_catalogues import QualityScore
+from shared.models.catalogues.quality import QualityScore
 from shared.models.pipelineModels import MarcSubfield
 from shared.models.pipelineModels import Step
 

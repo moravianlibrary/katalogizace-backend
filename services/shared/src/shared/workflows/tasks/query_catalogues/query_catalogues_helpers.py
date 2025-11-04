@@ -5,13 +5,14 @@ import re
 from typing import Iterable, Tuple
 import logging
 import codecs
-from shared.models.query_catalogues import (
+from shared.models.catalogues.authority import PersonRecord
+from shared.models.catalogues.z3950 import AUTAttribute
+from shared.models.catalogues.quality import (
     BookRecordAssessment,
-    PersonRecord,
-    QualityScore,
     RuleMandatoriness,
-    AUTAttribute,
+    QualityScore,
 )
+
 import Levenshtein
 from shared.models.schemas import ExistingMarcRecord
 from shared.workflows.helpers.name_converter import NameConverter

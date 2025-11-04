@@ -1,6 +1,5 @@
 from pydantic import BaseModel
 from typing import List
-from .general import TaskOutput
 from enum import Enum
 
 
@@ -20,7 +19,3 @@ class PersonDisambiguationRecordOutput(BaseModel):
 
 class PersonDisambiguationOutput(BaseModel):
     record_assessments: List[PersonDisambiguationRecordOutput]
-
-
-class DisambiguationTaskOutput(TaskOutput):
-    result: PersonDisambiguationOutput

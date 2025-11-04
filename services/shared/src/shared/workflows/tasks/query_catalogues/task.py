@@ -1,14 +1,14 @@
 from hatchet_sdk import Context
 from datetime import timedelta
 from shared.models.pipelineModels import WorkflowContext, MARCFieldCandidate
-from shared.models.query_catalogues import PersonRecord
+from shared.models.catalogues.authority import PersonRecord
 from shared.models.disambiguate import (
     PersonDisambiguationOutput,
     PersonDisambiguationRecordOutput,
 )
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
-from shared.models.query_catalogues import ViafPersonRecord
+from shared.models.catalogues.viaf import ViafPersonRecord
 from shared.models.schemas import TaskState
 from shared.workflows.helpers import NameConverter
 from .query_catalogues_helpers import extract_person_info
@@ -164,15 +164,15 @@ def filter_viaf_records(
 
     passed = []
     for record in viaf_person_records:
-        if record.authorized_name.a is not None:
+        if record.name_field.a is not None:
             raw_sim = Levenshtein.ratio(
-                person_name_raw.lower(), record.authorized_name.a.lower()
+                person_name_raw.lower(), record.name_field.a.lower()
             )
             authorized_sim = Levenshtein.ratio(
-                authorized_person_name.lower(), record.authorized_name.a.lower()
+                authorized_person_name.lower(), record.name_field.a.lower()
             )
             logger.debug(
-                f"VIAF {record.viaf_record_id} | {record.authorized_name.a} | "
+                f"VIAF {record.viaf_record_id} | {record.name_field.a} | "
                 f"raw_sim: {raw_sim:.3f} | auth_sim: {authorized_sim:.3f}"
             )
             if (raw_sim >= LEV_MIN) or (authorized_sim >= LEV_MIN):
@@ -271,7 +271,7 @@ def add_person_candidates(
         person_record.authority_ids = viaf_record.authority_ids
         candidates.append(person_record)
         logger.debug(
-            f"Added AUT candidate: {person_record.record_id} - {person_record.authorized_name.a}"
+            f"Added AUT candidate: {person_record.record_id} - {person_record.name_field.a}"
         )
 
     step_viaf_aut = Step(
@@ -309,7 +309,7 @@ def add_person_candidates(
         candidates.append(aut_record)
         added_count += 1
         logger.debug(
-            f"Added unique AUT candidate: {aut_record.record_id} - {aut_record.authorized_name.a}"
+            f"Added unique AUT candidate: {aut_record.record_id} - {aut_record.name_field.a}"
         )
 
     if added_count > 0:
@@ -380,15 +380,13 @@ def filter_candidates(
     passed = 0
 
     for person_record in person_info:
-        if person_record.authorized_name.a is None:
-            logger.debug(
-                f"Record {person_record.record_id}: No authorized name, skipping"
-            )
+        if person_record.name_field.a is None:
+            logger.debug(f"Record {person_record.record_id}: No name field, skipping")
             continue
 
         levenshtein_sim = compare_levenshtein(
             extracted_name_aut_form,
-            person_record.authorized_name.a,
+            person_record.name_field.a,
         )
 
         if levenshtein_sim < LEV_MIN:
@@ -506,10 +504,10 @@ def disambiguate_LLM(
 
 def _subfields_for_100(ar: PersonRecord, roles: list[Role]) -> list[MarcSubfield]:
     subfields: list[MarcSubfield] = []
-    if ar.authorized_name.a:
-        subfields.append(MarcSubfield(code="a", value=ar.authorized_name.a))
-    if ar.authorized_name.d:
-        subfields.append(MarcSubfield(code="d", value=ar.authorized_name.d))
+    if ar.name_field.a:
+        subfields.append(MarcSubfield(code="a", value=ar.name_field.a))
+    if ar.name_field.d:
+        subfields.append(MarcSubfield(code="d", value=ar.name_field.d))
     if ar.record_id:
         subfields.append(MarcSubfield(code="7", value=ar.record_id))
 
@@ -583,7 +581,7 @@ def create_marc_person_candidates(
 
         levenshtein_name_sim = Levenshtein.ratio(
             extracted_person_name,
-            person_record.authorized_name.a or "",
+            person_record.name_field.a or "",
         )
 
         logger.debug(
