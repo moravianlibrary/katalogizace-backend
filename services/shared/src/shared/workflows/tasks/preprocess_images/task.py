@@ -6,7 +6,7 @@ from PIL import Image
 import logging
 from datetime import timedelta
 from shared.models.pipelineModels import WorkflowContext
-from shared.models.assign_bib_info import BibliographyRecord
+from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.schemas import BookRecord
 from shared.workflows.services import Services
 from shared.models.schemas import TaskState
@@ -33,7 +33,9 @@ def preprocess_image(image: Image.Image) -> Image.Image:
     return Image.fromarray(gray)
 
 
-def create_thumbnail(image: Image.Image, size=(200, 200)) -> Image.Image:
+def create_thumbnail(
+    image: Image.Image, size: tuple[int, int] = (200, 200)
+) -> Image.Image:
     """
     Creates a thumbnail of the given image.
 
@@ -50,6 +52,9 @@ def create_thumbnail(image: Image.Image, size=(200, 200)) -> Image.Image:
 
 def get_image_bytes_io(image: Image.Image) -> io.BytesIO:
     arr = np.ascontiguousarray(np.array(image))
+    # Convert RGB to BGR for OpenCV ==> without it the colors are wrong
+    if len(arr.shape) == 3 and arr.shape[2] == 3:
+        arr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
     ok, buf = cv2.imencode(".jpg", arr)
     if not ok:
         raise RuntimeError("Failed to encode image")
