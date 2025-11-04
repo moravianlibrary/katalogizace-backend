@@ -2,6 +2,7 @@ from enum import Enum
 from datetime import datetime
 from pydantic import BaseModel, Field
 from typing import Any, Optional
+import pytz
 from shared.models.query_catalogues import QualityScore
 from shared.models.pipelineModels import MarcSubfield
 from shared.models.pipelineModels import Step
@@ -38,8 +39,12 @@ class ExistingMarcRecord(BaseModel):
 
 class BookRecordInfo(BaseModel):
     book_id: str
-    created_at: datetime = Field(default_factory=datetime.now)
-    modified_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(pytz.timezone("CET"))
+    )
+    modified_at: datetime = Field(
+        default_factory=lambda: datetime.now(pytz.timezone("CET"))
+    )
     state: TaskState = Field(default=TaskState.NEW)
     image_ids: list[str] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None

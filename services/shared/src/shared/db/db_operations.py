@@ -1,7 +1,9 @@
 """Database service layer for book operations."""
 
+from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
+import pytz
 from shared.models.schemas import (
     BookRecord,
     BookRecordInfo,
@@ -117,7 +119,8 @@ class DBBookService:
             update_doc["error_message"] = error_message
 
         result = await self.collection.update_one(
-            {"book_id": book_id}, {"$set": update_doc}
+            {"book_id": book_id},
+            {"$set": update_doc, "modified_at": datetime.now(pytz.timezone("CET"))},
         )
         return result.modified_count > 0
 
@@ -130,7 +133,13 @@ class DBBookService:
         """Update the book record with the final MARC result."""
         result = await self.collection.update_one(
             {"book_id": book_id},
-            {"$set": {"extracted_marc_record": extracted_marc_record, "state": state}},
+            {
+                "$set": {
+                    "extracted_marc_record": extracted_marc_record,
+                    "state": state,
+                    "modified_at": datetime.now(pytz.timezone("CET")),
+                }
+            },
         )
         return result.modified_count > 0
 
@@ -142,7 +151,12 @@ class DBBookService:
         """Update the book record with the provenance information."""
         result = await self.collection.update_one(
             {"book_id": book_id},
-            {"$set": {"provenance": provenance}},
+            {
+                "$set": {
+                    "provenance": provenance,
+                    "modified_at": datetime.now(pytz.timezone("CET")),
+                }
+            },
         )
         return result.modified_count > 0
 
