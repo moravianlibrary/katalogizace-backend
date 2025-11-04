@@ -18,7 +18,7 @@ from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from shared.storage import MinIOClient
 from shared.models.schemas import BookRecord
-from shared.models.api import (
+from shared.models.api.responses import (
     BookResultResponse,
     PaginatedBooksResponse,
     BookStatusResponse,
@@ -230,7 +230,10 @@ async def rerun_book_workflow(
     except Exception as e:
         book.state = TaskState.FAILED
         logger.error(f"Failed to restart workflow for book {book.book_id}: {str(e)}")
-        book.error_message = f"Failed to restart workflow: {str(e)}"
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to restart workflow: {str(e)}",
+        )
 
     return BookUploadResponse(
         book_id=book.book_id,
@@ -341,7 +344,7 @@ async def get_book_image(
 
     Args:
         book_id: The UUID of the book
-        image_key: The image filename (e.g., "image_uuid.jpg")
+        image_key: The image filename
 
     Returns:
         StreamingResponse with the image
