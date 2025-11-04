@@ -5,11 +5,11 @@ import numpy as np
 from PIL import Image
 import logging
 from datetime import timedelta
-from shared.models.pipelineModels import WorkflowContext
+from shared.models.workflow.context import WorkflowContext
 from shared.models.domain.bibliography_extraction import BibliographyRecord
-from shared.models.schemas import BookRecord
+from shared.models.domain.book import BookRecord
 from shared.workflows.services import Services
-from shared.models.schemas import TaskState
+from shared.models.workflow.state import TaskState
 
 logger = logging.getLogger(__name__)
 

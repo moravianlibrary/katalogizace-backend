@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from PyZ3950.zoom import Connection
 from app.deps import get_AUT_zoom_connection, get_api_key
-from shared.models.query_catalogues import AUTAttribute
+from shared.models.catalogues.z3950 import AUTAttribute
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
     convert_marc_dict_to_existing_record_model,
     search_for_person_AUT,
@@ -24,7 +24,7 @@ from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
     search_aut_generic,
 )
 
-from shared.models.api import (
+from shared.models.api.responses import (
     SearchAuthorByNameResponse,
     GetAuthorByIdResponse,
 )

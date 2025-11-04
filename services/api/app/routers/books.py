@@ -10,14 +10,14 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-from shared.models.schemas import TaskState
+from shared.models.workflow.state import TaskState
 from shared.db.db_operations import DBBookService
 from app.deps import get_db, get_minio_client, get_api_key
 import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from shared.storage import MinIOClient
-from shared.models.schemas import BookRecord
+from shared.models.domain.book import BookRecord
 from shared.models.api.responses import (
     BookResultResponse,
     PaginatedBooksResponse,
@@ -25,7 +25,7 @@ from shared.models.api.responses import (
     BookUploadResponse,
     CandidateProvenanceResponse,
 )
-from shared.models.pipelineModels import Step
+from shared.models.workflow.provenance import Step
 from shared.workflows import digitization_workflow
 from .limiter import limiter
 import os

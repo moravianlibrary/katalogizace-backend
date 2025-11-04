@@ -1,19 +1,18 @@
 import logging
 from typing import Callable, Optional
 from shared.models.domain.bibliography_extraction import BibliographyRecord
-from shared.models.pipelineModels import (
-    WorkflowContext,
+from shared.models.marc.fields import (
     MarcField,
-    MARCFieldCandidate,
-    Stage,
-    MarcFieldValue,
-    Step,
-    Person,
-    StepKind,
-    Role,
     MarcSubfield,
     Marc008Field,
+    MarcFieldValue,
+    MARCFieldCandidate,
 )
+from shared.models.workflow.context import WorkflowContext
+from shared.models.catalogues.authority import ResponsiblePerson, Role
+from shared.models.workflow.provenance import Step, StepKind, Stage
+
+
 from shared.workflows.helpers import NameConverter
 from shared.utils import _default_normalizer
 from shared.workflows.tasks.query_catalogues.validators import validate_isbn
@@ -84,7 +83,7 @@ def add_person_field(
 
 
 def process_people(workflow_ctx: WorkflowContext) -> WorkflowContext:
-    people: list[Person] = workflow_ctx.responsible_persons
+    people: list[ResponsiblePerson] = workflow_ctx.responsible_persons
     logger.info(f"Processing {len(people)} people for MARC field assignment")
 
     direct_creators = [person for person in people if Role.AUTHOR in person.roles]
@@ -132,7 +131,7 @@ def process_people(workflow_ctx: WorkflowContext) -> WorkflowContext:
 def assign_name_roles(
     extracted_bibliography_data: BibliographyRecord,
     normalizer: Callable[[str], str] = _default_normalizer,
-) -> list[Person]:
+) -> list[ResponsiblePerson]:
     """
     Assigns roles to names based on the extracted bibliography data.
     args:
@@ -167,9 +166,9 @@ def assign_name_roles(
 
     logger.debug(f"Name-role mapping: {by_name}")
 
-    people: list[Person] = []
+    people: list[ResponsiblePerson] = []
     for name, roles in by_name.items():
-        people.append(Person(name=name, roles=list(roles)))
+        people.append(ResponsiblePerson(name=name, roles=list(roles)))
 
     logger.info(f"Assigned roles to {len(people)} people")
     return people

@@ -1,12 +1,11 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
-from shared.models.schemas import (
-    ExistingMarcRecord,
+from shared.models.domain.book import BookRecord, BookRecordInfo
+from shared.models.marc.records import ExistingMarcRecord
+from shared.models.workflow.state import (
     TaskState,
-    BookRecord,
-    BookRecordInfo,
 )
-from shared.models.pipelineModels import Step
+from shared.models.workflow.provenance import Step
 
 
 class BookStatusResponse(BookRecordInfo):

@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from typing import Annotated
 
-from shared.models.api import BatchBooksResponse, BookStatusResponse
 
+from shared.models.api.responses import (
+    BatchBooksResponse,
+    BookStatusResponse,
+)
 from shared.db.db_operations import DBBookService
 from app.deps import get_db, get_api_key
 

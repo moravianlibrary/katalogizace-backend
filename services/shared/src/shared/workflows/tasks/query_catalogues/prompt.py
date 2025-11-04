@@ -1,9 +1,9 @@
-from shared.models.disambiguate import (
+from shared.models.catalogues.disambiguate import (
     PersonDisambiguationOutput,
 )
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.catalogues.authority import PersonRecord
-from shared.models.pipelineModels import Role
+from shared.models.catalogues.authority import Role
 
 
 def get_person_disambiguation_prompt(

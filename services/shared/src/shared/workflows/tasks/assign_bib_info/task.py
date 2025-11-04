@@ -3,8 +3,9 @@ from hatchet_sdk import Context
 from datetime import timedelta
 
 from shared.workflows.services import Services, LLMAdapter
-from shared.models.schemas import BookRecord, TaskState
-from shared.models.pipelineModels import WorkflowContext
+from shared.models.workflow.state import TaskState
+from shared.models.domain.book import BookRecord
+from shared.models.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt, get_cleaning_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
 from .helpers.llm_helpers import extract_bib_info, clean_record

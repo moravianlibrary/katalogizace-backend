@@ -1,5 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional
+from enum import Enum
+import uuid
 
 
 class AuthorityId(BaseModel):
@@ -55,3 +57,19 @@ class PersonRecord(BaseModel):
     sources: list[str] = Field(default_factory=list)
     external_links: list[str] = Field(default_factory=list)
     levenshtein_sim: Optional[float] = None
+
+
+class Role(str, Enum):
+    AUTHOR = "aut"
+    COMPILER = "com"
+    TRANSLATOR = "trl"
+    EDITOR = "edt"
+    ILLUSTRATOR = "ill"
+    PRINTER = "prt"
+
+
+class ResponsiblePerson(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    authority_id: Optional[str] = None
+    name: str
+    roles: list[Role] = Field(default_factory=list)

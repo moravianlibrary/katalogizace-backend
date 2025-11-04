@@ -4,13 +4,10 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
-from shared.models.schemas import (
-    BookRecord,
-    BookRecordInfo,
-    TaskState,
-    ExistingMarcRecord,
-)
-from shared.models.pipelineModels import Step
+from shared.models.workflow.state import TaskState
+from shared.models.domain.book import BookRecord, BookRecordInfo
+from shared.models.marc.records import ExistingMarcRecord
+from shared.models.workflow.provenance import Step
 import logging
 
 logger = logging.getLogger(__name__)
@@ -26,7 +23,7 @@ class DBBookService:
     async def get_book_by_id(
         self, book_id: str, include_marc_record: bool = True
     ) -> Optional[BookRecord]:
-        """
+        """a
         Retrieve a book record by ID.
 
         Args:

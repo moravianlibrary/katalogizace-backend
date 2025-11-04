@@ -1,11 +1,12 @@
 from hatchet_sdk import Context
-from shared.models.pipelineModels import WorkflowContext
-from shared.models.schemas import TaskState
+from shared.models.workflow.state import TaskState
 from typing import Dict, List
 from shared.workflows.services import Services
 import json
 import logging
-from shared.models.pipelineModels import MarcField, Step
+from shared.models.workflow.provenance import Step
+from shared.models.marc.fields import MarcField
+from shared.models.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
 

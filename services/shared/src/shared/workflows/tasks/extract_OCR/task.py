@@ -1,10 +1,11 @@
 from hatchet_sdk import Context
 from shared.utils import encode_image
 from datetime import timedelta
-from shared.models.schemas import BookRecord, TaskState
+from shared.models.workflow.state import TaskState
+from shared.models.domain.book import BookRecord
+from shared.models.workflow.context import WorkflowContext
 import logging
 from shared.workflows.services import Services
-from shared.models.pipelineModels import WorkflowContext
 
 logger = logging.getLogger(__name__)
 

@@ -1,15 +1,24 @@
 from hatchet_sdk import Context
 from datetime import timedelta
-from shared.models.pipelineModels import WorkflowContext, MARCFieldCandidate
-from shared.models.catalogues.authority import PersonRecord
-from shared.models.disambiguate import (
+from shared.models.workflow.context import WorkflowContext
+from shared.models.marc.fields import (
+    MarcField,
+    MARCFieldCandidate,
+    FeatureValue,
+    MarcFieldValue,
+    MarcSubfield,
+)
+from shared.models.workflow.provenance import Step, StepKind
+from shared.models.catalogues.authority import PersonRecord, ResponsiblePerson
+from shared.models.catalogues.authority import Role
+from shared.models.catalogues.disambiguate import (
     PersonDisambiguationOutput,
     PersonDisambiguationRecordOutput,
 )
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
 from shared.models.catalogues.viaf import ViafPersonRecord
-from shared.models.schemas import TaskState
+from shared.models.workflow.state import TaskState
 from shared.workflows.helpers import NameConverter
 from .query_catalogues_helpers import extract_person_info
 from .query_person_viaf import search_viaf_for_person
@@ -23,16 +32,6 @@ from .query_catalogues_helpers import (
 )
 from shared.workflows.services import Services
 from typing import Optional
-from shared.models.pipelineModels import (
-    Person,
-    Role,
-    MarcFieldValue,
-    MarcField,
-    Step,
-    FeatureValue,
-    StepKind,
-    MarcSubfield,
-)
 
 LEV_MIN = 0.65
 BIRTH_BUFFER = 10
@@ -54,7 +53,7 @@ def process_people(
         return field.id == person_id
 
     extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-    people: list[Person] = workflow_ctx.responsible_persons
+    people: list[ResponsiblePerson] = workflow_ctx.responsible_persons
     logger.info(f"Processing {len(people)} people for authority lookup")
 
     direct_creators = [person for person in people if Role.AUTHOR in person.roles]

@@ -14,7 +14,7 @@ from shared.models.catalogues.quality import (
 )
 
 import Levenshtein
-from shared.models.schemas import ExistingMarcRecord
+from shared.models.marc.records import ExistingMarcRecord
 from shared.workflows.helpers.name_converter import NameConverter
 
 logger = logging.getLogger(__name__)

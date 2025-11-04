@@ -1,8 +1,8 @@
-from pydantic import BaseModel, Field, model_validator
-from enum import Enum
+from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 import uuid
-from shared.models.domain.bibliography_extraction import BibliographyRecord
+from enum import Enum
+from shared.models.workflow.provenance import Step, Stage
 
 
 class PolicyFlag(str, Enum):
@@ -14,37 +14,6 @@ class PolicyFlag(str, Enum):
     NON_LATIN_NEEDS_TRANSLITERATION = "NON_LATIN_NEEDS_TRANSLITERATION"
 
 
-class Stage(str, Enum):
-    DRAFT = "draft"
-    MATCHED = "matched"
-    VALIDATED = "validated"
-    READY = "ready"
-
-
-class StepKind(str, Enum):
-    EXTRACTION = "extraction"
-    ASSIGNMENT = "assignment"
-    OCR = "ocr"
-    DISAMBIGUATION = "disambiguation"
-    NORMALIZATION = "normalization"
-    AUTHORITY_SEARCH = "authority_search"
-    AUTHORITY_MATCH = "authority_match"
-    DEDUP_SEARCH = "dedup_search"
-    DEDUP_MATCH = "dedup_match"
-    TRANSLITERATION = "transliteration"
-    HUMAN_EDIT = "human_edit"
-
-
-class Role(str, Enum):
-    AUTHOR = "aut"
-    COMPILER = "com"
-    TRANSLATOR = "trl"
-    EDITOR = "edt"
-    ILLUSTRATOR = "ill"
-    PRINTER = "prt"
-
-
-# _____________ MARC _____________________
 class MarcSubfield(BaseModel):
     code: str
     value: str
@@ -54,18 +23,6 @@ class MarcFieldValue(BaseModel):
     ind1: Optional[str] = None
     ind2: Optional[str] = None
     subfields: List[MarcSubfield] = Field(default_factory=list)
-
-
-class Person(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    authority_id: Optional[str] = None
-    name: str
-    roles: list[Role] = Field(default_factory=list)
-
-
-class Step(BaseModel):
-    kind: StepKind
-    description: str
 
 
 class FeatureValue(BaseModel):
@@ -285,25 +242,3 @@ class MarcField(BaseModel):
 
     selected_candidate_id: Optional[str] = None
     flags: List[PolicyFlag] = Field(default_factory=list)
-
-
-class WorkflowContext(BaseModel):
-    book_id: str
-    image_refs: List[str]
-
-    responsible_persons: List[Person] = Field(default_factory=list)
-    raw_ocr_text: str = ""
-    raw_extracted_bibliography: BibliographyRecord
-
-    fields: Dict[str, list[MarcField]] = Field(default_factory=dict)
-    field_008: Optional[Marc008Field] = None
-
-    @model_validator(mode="after")
-    def check_non_repeatable_fields(self) -> "WorkflowContext":
-        for tag, field_list in self.fields.items():
-            for field in field_list:
-                if not field.repeatable and len(field_list) > 1:
-                    raise ValueError(
-                        f"MARC field {tag} is non-repeatable but has {len(field_list)} entries."
-                    )
-        return self
