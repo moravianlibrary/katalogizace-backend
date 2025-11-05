@@ -1,10 +1,11 @@
 import logging
 from .query_catalogues_helpers import search_by_isbn
+from PyZ3950 import zoom
 
 logger = logging.getLogger(__name__)
 
 
-def validate_isbn(isbn: str) -> bool:
+def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
     """
     Validate ISBN by searching the NKC catalog.
 
@@ -19,7 +20,7 @@ def validate_isbn(isbn: str) -> bool:
     logger.info(f"Validating ISBN via NKC catalog: {isbn}")
 
     try:
-        result = search_by_isbn(isbn)
+        result = search_by_isbn(SKC_connection, isbn)
         is_valid = bool(result)
 
         if is_valid:

@@ -579,7 +579,7 @@ def extract_person_info(marc: Dict[str, Any], record_source: str) -> PersonRecor
     person_record_dict: Dict[str, Any] = {
         "record_id": rec_001,
         "record_source": record_source,
-        "authorized_name": {
+        "name_field": {
             "a": authorized_name["a"],
             "q": authorized_name["q"],
             "d": authorized_name["d"],
