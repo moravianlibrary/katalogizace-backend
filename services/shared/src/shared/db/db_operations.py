@@ -111,13 +111,16 @@ class DBBookService:
         self, book_id: str, state: TaskState, error_message: Optional[str] = None
     ) -> bool:
         """Update the state of a book record."""
-        update_doc: dict[str, Any] = {"state": state}
+        update_doc: dict[str, Any] = {
+            "state": state,
+            "modified_at": datetime.now(pytz.timezone("CET")),
+        }
         if error_message:
             update_doc["error_message"] = error_message
 
         result = await self.collection.update_one(
             {"book_id": book_id},
-            {"$set": update_doc, "modified_at": datetime.now(pytz.timezone("CET"))},
+            {"$set": update_doc},
         )
         return result.modified_count > 0
 
