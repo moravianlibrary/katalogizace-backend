@@ -1,16 +1,14 @@
 from PyZ3950 import zoom, asn1
 import pymarc
-from typing import Dict, Any, List, Optional, Union
-import re
-from typing import Iterable, Tuple
+from typing import Dict, Any, List, Optional, Union, Tuple
 import logging
 import codecs
-from shared.models.catalogues.authority import PersonRecord
 from shared.models.catalogues.z3950 import AUTAttribute
 from shared.models.catalogues.quality import (
     BookRecordAssessment,
     RuleMandatoriness,
     QualityScore,
+    QualityCheck,
 )
 
 import Levenshtein
@@ -18,6 +16,20 @@ from shared.models.marc.records import ExistingMarcRecord
 from shared.workflows.helpers.name_converter import NameConverter
 
 logger = logging.getLogger(__name__)
+FieldValue = Union[str, Dict[str, Any]]
+RecordDict = Dict[str, Any]
+
+_HONORIFICS = {
+    "dr.",
+    "doc.",
+    "mgr.",
+    "ing.",
+    "prof.",
+    "phdr.",
+    "ph.d.",
+    "thdr.",
+    "rndr.",
+}
 
 
 def configure_utf8_connection(conn: zoom.Connection):
@@ -43,10 +55,6 @@ def configure_utf8_connection(conn: zoom.Connection):
         encode_ctx.set_codec(asn1.VisibleString, utf8_codec)
         # OCTSTRING (tag 0x04) - octet strings
         encode_ctx.set_codec(asn1.OCTSTRING, utf8_codec)
-
-
-FieldValue = Union[str, Dict[str, Any]]
-RecordDict = Dict[str, Any]
 
 
 year_pattern = r"\d{4}"
@@ -124,15 +132,10 @@ def _get_264_pub(rec: RecordDict) -> Optional[Dict[str, Any]]:
     return _first_field(rec, "260")
 
 
-def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessment]:
+def validate_control_fields(record: RecordDict) -> list[QualityCheck]:
     """
-    Quality checklist for an RDA monograph (MARC21) working on a PyZ3950 'dict' record:
-    {
-      'leader': '...',
-      'fields': [{'001': '...'}, {'245': {'ind1':'1','ind2':'0','subfields':[{'a':'...'},...] }}, ...]
-    }
+    Validate control fields of a MARC record and return a list of checks.
     """
-    checks: List[Dict[str, Any]] = []
 
     # CONTROL
     leader: str = record.get("leader", "")
@@ -144,13 +147,53 @@ def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessm
 
     if f001 is None or f001.get("data") is None:
         logger.warning("Record missing 001 field - no identifier available")
-        return None
+        return []
 
-    f020 = _first_field(
+    checks = [
+        QualityCheck(
+            name="Návěští přítomné & délka 24",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=ldr_ok,
+            evidence=leader,
+        ),
+        QualityCheck(
+            name="001 Kontrolní číslo",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f001),
+            evidence=f001.get("data") if f001 else None,
+        ),
+        QualityCheck(
+            name="003 Identifikátor kontrolního čísla",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f003),
+            evidence=f003.get("data") if f003 else None,
+        ),
+        QualityCheck(
+            name="005 Datum posledního zpracování",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f005),
+            evidence=f005.get("data") if f005 else None,
+        ),
+        QualityCheck(
+            name="008 Údaje pevné délky",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f008 and len(f008.get("data", "")) >= 40),
+            evidence=f008.get("data") if f008 else None,
+        ),
+    ]
+
+    return checks
+
+
+def validate_isbn_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate ISBN fields of a MARC record and return a list of checks.
+    ==> 020 Mezinarodni standardni cislo knihy (ISBN)
+    """
+
+    f020 = _iter_fields(
         record, "020"
     )  # Mezinarodni standardni cislo knihy ISBN + dostupnost (cena)
-    f020 = _iter_fields(record, "020")
-
     f020_has_a = (
         any(_has_subfield(field, "a") for field in f020) if f020 else False
     )  # ISBN
@@ -161,62 +204,41 @@ def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessm
         any(_has_subfield(field, "q") for field in f020) if f020 else False
     )  # Zpřesnění
 
-    checks += [
-        {
-            "name": "Návěští přítomné & délka 24",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": ldr_ok,
-            "evidence": leader,
-        },
-        {
-            "name": "001 Kontrolní číslo",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f001),
-            "evidence": f001.get("data") if f001 else None,
-        },
-        {
-            "name": "003 Identifikátor kontrolního čísla",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f003),
-            "evidence": f003.get("data") if f003 else None,
-        },
-        {
-            "name": "005 Datum posledního zpracování",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f005),
-            "evidence": f005.get("data") if f005 else None,
-        },
-        {
-            "name": "008 Údaje pevné délky",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f008 and len(f008.get("data", "")) >= 40),
-            "evidence": f008.get("data") if f008 else None,
-        },
-        {
-            "name": "020 mezinarodni standardni cislo knihy",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": bool(f020),
-            "evidence": [_format_field(f) for f in f020] if f020 else None,
-        },
-        {
-            "name": "020 $a ISBN",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": f020_has_a,
-            "evidence": [_format_field(f) for f in f020] if f020 else None,
-        },
-        {
-            "name": "020 $c dostupnost",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": f020_has_c,
-            "evidence": [_format_field(f) for f in f020] if f020 else None,
-        },
-        {
-            "name": "020 $q zpřesnění",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": f020_has_q,
-            "evidence": [_format_field(f) for f in f020] if f020 else None,
-        },
+    checks = [
+        QualityCheck(
+            name="020 mezinarodni standardni cislo knihy",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=bool(f020),
+            evidence=[_format_field(f) for f in f020] if f020 else None,
+        ),
+        QualityCheck(
+            name="020 $a ISBN",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f020_has_a,
+            evidence=[_format_field(f) for f in f020] if f020 else None,
+        ),
+        QualityCheck(
+            name="020 $c dostupnost",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f020_has_c,
+            evidence=[_format_field(f) for f in f020] if f020 else None,
+        ),
+        QualityCheck(
+            name="020 $q zpřesnění",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f020_has_q,
+            evidence=[_format_field(f) for f in f020] if f020 else None,
+        ),
     ]
+
+    return checks
+
+
+def validate_cataloging_source(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate cataloging source fields of a MARC record and return a list of checks.
+    ==> 040 Zdroj katalogizace (NO)
+    """
 
     f040 = _iter_fields(
         record, "040"
@@ -227,379 +249,370 @@ def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessm
     f040_has_d = any(_has_subfield(field, "d") for field in f040) if f040 else False
     f040_has_e = any(_has_subfield(field, "e") for field in f040) if f040 else False
 
-    checks += [
-        {
-            "name": "040 Zdroj katalogizace (NO)",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f040),
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
-        {
-            "name": "040 $a Agentura zajišťující původní katalogizaci (NO)",  # typicky sigla knihovny
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": f040_has_a,
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
-        {
-            "name": "040 $b jazyk katalogizace (NO)",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": f040_has_b,
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
-        {
-            "name": "040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u retrokonverze zaznamu z listku
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": f040_has_c,
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
-        {
-            "name": "040 $d Agentura, která záznam modifikovala (O)",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": f040_has_d,
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
-        {
-            "name": "040 $e Použitá pravidla popisu (NO)",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": f040_has_e,
-            "evidence": [_format_field(f) for f in f040] if f040 else None,
-        },
+    checks = [
+        QualityCheck(
+            name="040 Zdroj katalogizace (NO)",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f040),
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
+        QualityCheck(
+            name="040 $a Agentura zajišťující původní katalogizaci (NO)",  # typicky sigla knihovny
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f040_has_a,
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
+        QualityCheck(
+            name="040 $b jazyk katalogizace (NO)",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f040_has_b,
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
+        QualityCheck(
+            name="040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u retrokonverze zaznamu z listku
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f040_has_c,
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
+        QualityCheck(
+            name="040 $d Agentura zajišťující převod do jiného formátu (NO)",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f040_has_d,
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
+        QualityCheck(
+            name="040 $e Agentura zajišťující zpracování (NO)",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f040_has_e,
+            evidence=[_format_field(f) for f in f040] if f040 else None,
+        ),
     ]
 
-    # Jazyk (008 / 041)
+    return checks
+
+
+def validate_language_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate language fields of a MARC record and return a list of checks.
+    ==> 041 kod jazyka
+    """
+
+    f008 = _first_field(record, "008")
     lang_008 = _lang_from_008(f008)
+
     f041 = _iter_fields(record, "041")
-    has_lang = bool(lang_008 or f041)
-    checks += [
-        {
-            "name": "Jazyk vydani (008/35-37 or 041)",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": has_lang,
-            "evidence": {
-                "008_lang": lang_008,
-                "041": [_format_field(f) for f in f041] if f041 else None,
-            },
-        },
+    f041_has_a = any(_has_subfield(field, "a") for field in f041) if f041 else False
+
+    checks = [
+        QualityCheck(
+            name="Jazyk záznamu v 008",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(lang_008),
+            evidence=lang_008,
+        ),
+        QualityCheck(
+            name="041 $a Kód jazyka",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f041_has_a,
+            evidence=[_format_field(f) for f in f041] if f041 else None,
+        ),
     ]
 
-    # RESPONSIBILITY (1XX)
+    return checks
+
+
+def validate_responsibility_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate responsibility fields of a MARC record and return a list of checks.
+    ==> 100, 700
+    """
+
     f100 = _first_field(record, "100")
+    # f100_has_a = _has_subfield(f100, "a") is not None
+
+    f700 = _iter_fields(record, "700")
+    f700_has_a = any(_has_subfield(field, "a") for field in f700) if f700 else False
     f110 = _first_field(record, "110")
     f111 = _first_field(record, "111")
-    has_creator_1xx = bool(f100 or f110 or f111)
-    checks += [
-        {
-            "name": "100 Hlavni zahlavi: osobni jmeno",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": bool(f100),
-            "evidence": _format_field(f100) if bool(f100) else None,
-        },
-        {
-            "name": "110 Hlavni zahlavi: jmeno korporace",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": bool(f110),
-            "evidence": _format_field(f110) if bool(f110) else None,
-        },
-        {
-            "name": "111 Hlavni zahlavi: jmeno akce",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": bool(f111),
-            "evidence": _format_field(f111) if bool(f111) else None,
-        },
+    checks = [
+        QualityCheck(
+            name="100 Hlavni zahlavi: osobni jmeno",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=bool(f100),
+            evidence=_format_field(f100) if bool(f100) else None,
+        ),
+        QualityCheck(
+            name="110 Hlavni zahlavi: jmeno korporace",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=bool(f110),
+            evidence=_format_field(f110) if bool(f110) else None,
+        ),
+        QualityCheck(
+            name="111 Hlavni zahlavi: jmeno akce",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=bool(f111),
+            evidence=_format_field(f111) if bool(f111) else None,
+        ),
+        QualityCheck(
+            name="700 $a Další odpovědné osoby",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f700_has_a,
+            evidence=[_format_field(f) for f in f700] if f700 else None,
+        ),
     ]
 
-    # TITLE
+    return checks
+
+
+def validate_title_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate title fields of a MARC record and return a list of checks.
+    ==> 245
+    """
+
     f245 = _first_field(record, "245")
-    checks += [
-        {
-            "name": "245 $a Nazev",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(_has_subfield(f245, "a")),
-            "evidence": _format_field(f245) if f245 else None,
-        },
+    f245_has_a = _has_subfield(f245, "a") is not None
+    f245_has_b = _has_subfield(f245, "b") is not None
+
+    f245_has_c = _has_subfield(f245, "c") is not None
+
+    checks = [
+        QualityCheck(
+            name="245 $a Název",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f245_has_a,
+            evidence=_format_field(f245) if f245 else None,
+        ),
+        QualityCheck(
+            name="245 $b Remainder of title",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f245_has_b,
+            evidence=_format_field(f245) if f245 else None,
+        ),
+        QualityCheck(
+            name="245 $c Udaj o odpovědnosti",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f245_has_c,
+            evidence=_format_field(f245) if f245 else None,
+        ),
     ]
 
-    # RESPONSIBILITY STATEMENT (245 $c)
-    f245c = _has_subfield(f245, "c")
-    checks += [
-        {
-            "name": "245 $c Udaj o odpovědnosti",
-            "rule": RuleMandatoriness.REQUIRED_IF_APPLICABLE,
-            "ok": bool(f245c),
-            "evidence": f245c,
-        },
+    return checks
+
+
+def validate_publication_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate publication fields of a MARC record and return a list of checks.
+    ==> 260 / 264
+    """
+
+    pub_field = _get_264_pub(record)
+    pub_field_tag = pub_field["tag"] if pub_field else None
+
+    f_pub = pub_field
+    f_pub_has_a = _has_subfield(f_pub, "a") is not None
+    f_pub_has_b = _has_subfield(f_pub, "b") is not None
+    f_pub_has_c = _has_subfield(f_pub, "c") is not None
+
+    checks = [
+        QualityCheck(
+            name=f"{pub_field_tag} $a Místo vydání",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f_pub_has_a,
+            evidence=_format_field(f_pub) if f_pub else None,
+        ),
+        QualityCheck(
+            name=f"{pub_field_tag} $b Vydavatel",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f_pub_has_b,
+            evidence=_format_field(f_pub) if f_pub else None,
+        ),
+        QualityCheck(
+            name=f"{pub_field_tag} $c Rok vydání",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=f_pub_has_c,
+            evidence=_format_field(f_pub) if f_pub else None,
+        ),
     ]
 
-    # PUBLICATION (264/260)
-    f264_pub = _get_264_pub(record)
-    pub_ok = _has_subfields(f264_pub, ["a", "b", "c"])
-    checks += [
-        {
-            "name": "Nakladatel (prefer 264 ind2=1) with $a $b $c",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": pub_ok,
-            "evidence": _format_field(f264_pub),
-        },
-    ]
+    return checks
 
-    # RDA 336/337/338
+
+def validate_content_type_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate 336 (typ obsahu), 338 (typ nosiče) and 300 (fyzický popis) fields of a MARC record and return a list of checks.
+    ==> 336, 338, 300
+    """
     f336 = _iter_fields(record, "336")
     f338 = _iter_fields(record, "338")
-    checks += [
-        {
-            "name": "336 Typ obsahu",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f336),
-            "evidence": _format_field(f336[0]) if f336 else None,
-        },
-        {
-            "name": "338 Typ nosiče",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f338),
-            "evidence": _format_field(f338[0]) if f338 else None,
-        },
-    ]
-
-    # EXTENT (300)
     f300 = _iter_fields(record, "300")
-    checks += [
-        {
-            "name": "300 Fyzicky popis",
-            "rule": RuleMandatoriness.REQUIRED,
-            "ok": bool(f300),
-            "evidence": _format_field(f300[0]) if f300 else None,
-        },
+    checks = [
+        QualityCheck(
+            name="336 Typ obsahu",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f336),
+            evidence=_format_field(f336[0]) if f336 else None,
+        ),
+        QualityCheck(
+            name="338 Typ nosiče",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f338),
+            evidence=_format_field(f338[0]) if f338 else None,
+        ),
+        QualityCheck(
+            name="300 Fyzicky popis",
+            rule=RuleMandatoriness.REQUIRED,
+            ok=bool(f300),
+            evidence=_format_field(f300[0]) if f300 else None,
+        ),
     ]
-    # --- scoring & status ---
-    required = [c for c in checks if c["rule"] == RuleMandatoriness.REQUIRED]
+    return checks
+
+
+def validate_edition_field(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate 250 (vydání) field of a MARC record and return a list of checks.
+    ==> 250
+    """
+    f250 = _first_field(record, "250")
+    f250_has_a = _has_subfield(f250, "a") is not None
+
+    checks = [
+        QualityCheck(
+            name="250 Vydání",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f250_has_a,
+            evidence=_format_field(f250) if f250 else None,
+        )
+    ]
+    return checks
+
+
+def validate_series_field(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate 490 (udaje o edici) field of a MARC record and return a list of checks.
+    ==> 490
+    """
+    f490 = _first_field(record, "490")
+    f490_has_a = _has_subfield(f490, "a") is not None
+
+    checks = [
+        QualityCheck(
+            name="490 Název řady",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f490_has_a,
+            evidence=_format_field(f490) if f490 else None,
+        )
+    ]
+    return checks
+
+
+def validate_topic_fields(record: RecordDict) -> list[QualityCheck]:
+    """
+    Validate topic fields of a MARC record and return a list of checks.
+    ==> 650 (vecne tema), 655 (zanr / forma)
+    """
+    f650 = _iter_fields(record, "650")
+    f650_has_a = any(_has_subfield(field, "a") for field in f650) if f650 else False
+
+    f655 = _iter_fields(record, "655")
+    f655_has_a = any(_has_subfield(field, "a") for field in f655) if f655 else False
+
+    checks = [
+        QualityCheck(
+            name="650 $a Předmětové heslo",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f650_has_a,
+            evidence=[_format_field(f) for f in f650] if f650 else None,
+        ),
+        QualityCheck(
+            name="655 $a Žánr / forma",
+            rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
+            ok=f655_has_a,
+            evidence=[_format_field(f) for f in f655] if f655 else None,
+        ),
+    ]
+    return checks
+
+
+def calculate_quality_score(checks: List[QualityCheck]) -> QualityScore:
+    """
+    Calculate overall quality score from individual checks.
+    """
+    total_checks = len(checks)
+    if total_checks == 0:
+        return QualityScore(
+            required_present=0,
+            required_total=0,
+            required_if_applicable_present=0,
+            required_if_applicable_total=0,
+        )
+
+    required = [check for check in checks if check.rule == RuleMandatoriness.REQUIRED]
     req_if = [
-        c for c in checks if c["rule"] == RuleMandatoriness.REQUIRED_IF_APPLICABLE
+        check
+        for check in checks
+        if check.rule == RuleMandatoriness.REQUIRED_IF_APPLICABLE
     ]
 
-    required_present = sum(c["ok"] for c in required)
-    status = "pass" if required_present == len(required) else "needs_review"
+    required_present = sum(check.ok for check in required)
 
-    # Nudge to review if 336/337/338 are missing even when other requireds pass
-    rda_block_ok = checks[-6]["ok"] and checks[-5]["ok"] and checks[-4]["ok"]
-    if status == "pass" and not rda_block_ok:
-        status = "needs_review"
-
-    quality_dict = {
-        "record_id": f001["data"],
-        "status": status,
-        "score": {
-            "required_present": required_present,
-            "required_total": len(required),
-            "required_if_applicable_present": sum(c["ok"] for c in req_if),
-            "required_if_applicable_total": len(req_if),
-        },
-        "checks": checks,
-    }
-    return BookRecordAssessment.model_validate(quality_dict)
+    return QualityScore(
+        required_present=required_present,
+        required_total=len(required),
+        required_if_applicable_present=sum(check.ok for check in req_if),
+        required_if_applicable_total=len(req_if),
+    )
 
 
-def extract_person_info(marc: Dict[str, Any], record_source: str) -> PersonRecord:
+def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessment]:
     """
-    Expected input shape (example):
+    Quality checklist for an RDA monograph (MARC21) working on a PyZ3950 'dict' record:
     {
-      "leader": "01420cz  a2200373n  4500",
-      "fields": [
-         {"001": "jn19990001747"},
-         {"003": "CZ PrNK"},
-         {"046": {"ind1":" ", "ind2":" ", "subfields":[{"f":"1812"},{"g":"1870"}]}},
-         {"100": {"ind1":"1","ind2":" ", "subfields":[{"a":"Dickens, Charles,"},{"d":"1812-1870"},{"7":"jn19990001747"}]}},
-         ...
-      ]
+      'leader': '...',
+      'fields': [{'001': '...'}, {'245': {'ind1':'1','ind2':'0','subfields':[{'a':'...'},...] }}, ...]
     }
     """
+    checks: List[QualityCheck] = []
 
-    def iter_fields(tag: str) -> Iterable[Dict[str, Any]]:
-        for f in marc.get("fields", []):
-            if tag in f:
-                yield f[tag]
+    checks += validate_control_fields(record)
+    checks += validate_isbn_fields(record)
+    checks += validate_cataloging_source(record)
+    checks += validate_language_fields(record)
+    checks += validate_responsibility_fields(record)
+    checks += validate_title_fields(record)
+    checks += validate_publication_fields(record)
+    checks += validate_content_type_fields(record)
+    checks += validate_edition_field(record)
+    checks += validate_series_field(record)
+    checks += validate_topic_fields(record)
 
-    def first_control(tag: str) -> Optional[str]:
-        for f in marc.get("fields", []):
-            if tag in f and isinstance(f[tag], str):
-                return f[tag]
-        return None
+    f001 = _first_field(record, "001")
+    record_id = f001["data"] if f001 else "unknown"
+    quality_score = calculate_quality_score(checks)
 
-    def all_control(tag: str) -> List[str]:
-        out = []
-        for f in marc.get("fields", []):
-            if tag in f and isinstance(f[tag], str):
-                out.append(f[tag])
-        return out
+    return BookRecordAssessment(
+        record_id=record_id, checks=checks, score=quality_score, status="needs review"
+    )
 
-    def subfields_map(field_obj: Dict[str, Any]) -> List[Tuple[str, str]]:
-        """Return list of (code, value) pairs from datafield.subfields."""
-        sfs = field_obj.get("subfields", [])
-        pairs = []
-        for item in sfs:
-            if isinstance(item, dict):
-                for k, v in item.items():
-                    pairs.append((k, v))
-        return pairs
 
-    def get_subs(field_obj: Dict[str, Any], code: str) -> List[str]:
-        return [v for (c, v) in subfields_map(field_obj) if c == code]
-
-    rec_001 = first_control("001")
-    rec_003 = first_control("003")
-
-    other_ids: List[Dict[str, str]] = []
-    for f in iter_fields("024"):
-        vals_a = get_subs(f, "a")
-        src = get_subs(f, "2")
-        src_val = src[0] if src else None
-        for v in vals_a:
-            other_ids.append({"type": src_val or "unknown", "value": v})
-
-    for f in iter_fields("035"):
-        vals_a = get_subs(f, "a")
-        for v in vals_a:
-            other_ids.append({"type": "035", "value": v})
-
-    authorized_name = {"a": None, "q": None, "d": None, "c": None, "0": None, "7": None}
-    auth_100 = next(iter(iter_fields("100")), None)
-    if auth_100:
-        for code in ("a", "q", "d", "c", "0", "7"):
-            vals = get_subs(auth_100, code)
-            if vals:
-                authorized_name[code] = vals[0]
-
-    # ---- Dates (prefer 046) ----
-    birth = death = None
-    f046 = next(iter(iter_fields("046")), None)
-    if f046:
-        birth_subfield = get_subs(f046, "f")
-        if birth_subfield:
-            birth_match = re.search(year_pattern, get_subs(f046, "f")[0])
-            birth = birth_match.group() if birth_match else None
-        death_subfield = get_subs(f046, "g")
-        if death_subfield:
-            death_match = re.search(year_pattern, get_subs(f046, "g")[0])
-            death = death_match.group() if death_match else None
-
-    if not birth or not death:
-        d_100 = authorized_name.get("d")
-        if isinstance(d_100, str) and "-" in d_100:
-            parts = d_100.split("-", 1)
-            birth = birth or (parts[0].strip() or None)
-            death = death or (parts[1].strip() or None)
-            if birth is not None:
-                birth_match = re.search(year_pattern, birth)
-                birth = birth_match.group() if birth_match else None
-
-            if death is not None:
-                death_match = re.search(year_pattern, death)
-                death = death_match.group() if death_match else None
-
-    # ---- Places (370) ----
-    places = {
-        "birth": None,  # 370$a
-        "death": None,  # 370$b
-        "country": [],  # 370$c
-        "residence": [],  # 370$e
-        "other": [],  # 370$f
-    }
-
-    for f in iter_fields("370"):
-        a = get_subs(f, "a")
-        b = get_subs(f, "b")
-        c = get_subs(f, "c")
-        e = get_subs(f, "e")
-        ff = get_subs(f, "f")
-
-        if a and not places["birth"]:
-            match = re.search(year_pattern, a[0])
-            places["birth"] = match.group() if match else None
-        if b and not places["death"]:
-            match = re.search(year_pattern, b[0])
-            places["death"] = match.group() if match else None
-        places["country"].extend(c)
-        places["residence"].extend(e)
-        places["other"].extend(ff)
-
-    # ---- Occupation / Field / Language / Gender ----
-    occupation: List[str] = []
-    for f in iter_fields("374"):
-        occupation.extend(get_subs(f, "a"))
-
-    field_of_activity: List[str] = []
-    for f in iter_fields("372"):
-        field_of_activity.extend(get_subs(f, "a"))
-
-    languages: List[str] = []
-    for f in iter_fields("377"):
-        languages.extend(get_subs(f, "a"))
-
-    gender: Optional[str] = None
-    for f in iter_fields("375"):
-        vals = get_subs(f, "a")
-        if vals and not gender:
-            gender = vals[0]
-
-    def name_bundle(field_obj: Dict[str, Any]) -> Dict[str, Optional[str]]:
-        return {
-            "a": (get_subs(field_obj, "a") or [None])[0],
-            "q": (get_subs(field_obj, "q") or [None])[0],
-            "d": (get_subs(field_obj, "d") or [None])[0],
-            "0": (get_subs(field_obj, "0") or [None])[0],
-            "1": (get_subs(field_obj, "1") or [None])[0],
-        }
-
-    variants: List[Dict[str, Optional[str]]] = []
-    for f in iter_fields("400"):
-        variants.append(name_bundle(f))
-
-    related_identities: List[Dict[str, Optional[str]]] = []
-    for f in iter_fields("500"):
-        related_identities.append(name_bundle(f))
-
-    notes_bio: List[str] = []
-    for f in iter_fields("678"):
-        notes_bio.extend(get_subs(f, "a"))
-
-    sources: List[str] = []
-    for f in iter_fields("670"):
-        a_vals = get_subs(f, "a")
-        b_vals = get_subs(f, "b")
-        if a_vals and b_vals:
-            sources.append(f"{a_vals[0]} — {b_vals[0]}")
-        elif a_vals:
-            sources.extend(a_vals)
-        elif b_vals:
-            sources.extend(b_vals)
-
-    external_links: List[str] = []
-    for f in iter_fields("856"):
-        external_links.extend(get_subs(f, "u"))
-
-    person_record_dict: Dict[str, Any] = {
-        "record_id": rec_001,
-        "record_source": record_source,
-        "name_field": {
-            "a": authorized_name["a"],
-            "q": authorized_name["q"],
-            "d": authorized_name["d"],
-            "c": authorized_name["c"],
-            "0": authorized_name["0"],
-            "7": authorized_name["7"],
-        },
-        "dates": {"birth": birth, "death": death},
-        "places": places,
-        "occupation": occupation,
-        "field_of_activity": field_of_activity,
-        "languages": languages,
-        "gender": gender,
-        "variants": variants,
-        "related_identities": related_identities,
-        "notes_bio": notes_bio,
-        "sources": sources,
-        "external_links": external_links,
-    }
-    return PersonRecord.model_validate(person_record_dict)
+# DEPRECATED: extract_person_info has been moved to person_extractor.py
+# This function has been refactored into smaller, more maintainable functions.
+# Import from: from .person_extractor import extract_person_info
+#
+# The old monolithic 200+ line function has been broken down into:
+# - extract_identity_fields() - 001, 003, 024, 035
+# - extract_authorized_name() - 100
+# - extract_dates() - 046, 100$d
+# - extract_places() - 370
+# - extract_demographics() - 372, 374, 375, 377
+# - extract_name_variants() - 400
+# - extract_related_identities() - 500
+# - extract_biographical_notes() - 678
+# - extract_sources() - 670
+# - extract_external_links() - 856
+#
+# See person_extractor.py for the new implementation.
 
 
 def _pqf_term(use, term, *, relation=None, structure=None):
@@ -700,10 +713,19 @@ def search_for_existing_records(
     # Try ISBN search first if available
     if isbn:
         logger.info(f"Searching by ISBN: {isbn}")
-        isbn_results = search_by_isbn(connection, isbn)
-        if isbn_results[0]:
-            # connection.close()
-            return isbn_results
+        records = []
+        isbn_record_quality_assessment, isbn_record_dict = search_by_isbn(
+            connection, isbn
+        )
+        for quality_assessment, record_dict in zip(
+            isbn_record_quality_assessment, isbn_record_dict
+        ):
+            if quality_assessment and record_dict:
+                existing_marc_record = convert_marc_dict_to_existing_record_model(
+                    record_dict, quality_assessment.record_id, quality_assessment.score
+                )
+                records.append(existing_marc_record)
+        return records
 
     query_parts = []
     if title:
@@ -757,19 +779,6 @@ def search_for_existing_records(
     return existing_records
 
 
-_HONORIFICS = {
-    "dr.",
-    "doc.",
-    "mgr.",
-    "ing.",
-    "prof.",
-    "phdr.",
-    "ph.d.",
-    "thdr.",
-    "rndr.",
-}
-
-
 def _strip_honorifics(name: str) -> str:
     parts = [
         p
@@ -780,24 +789,21 @@ def _strip_honorifics(name: str) -> str:
 
 
 def filter_people_records_100_a(
-    records: list[dict[str, Any]],
+    records: list[ExistingMarcRecord],
     query: str,
     min_levenshtein_sim: float = 0.75,
     use_authorial_name: bool = True,
-) -> list[dict[str, Any]]:
+) -> list[ExistingMarcRecord]:
     passing_records = []
     for record in records:
-        fields = record.get("fields", [])
         if min_levenshtein_sim <= 0.0:
             passing_records.append(record)
             continue
-        for field in fields:
-            if "100" in field:
-                field_100 = field["100"]
-                subfields = field_100.get("subfields", [])
-                for subfield in subfields:
-                    if "a" in subfield:
-                        name_a = subfield["a"]
+        for field in record.normal_fields:
+            if field.tag == "100":
+                for subfield in field.subfields:
+                    if subfield.code == "a":
+                        name_a = subfield.value
                         lev_sim = Levenshtein.ratio(name_a.lower(), query.lower())
                         sims = [lev_sim]
                         if use_authorial_name:
@@ -814,7 +820,7 @@ def filter_people_records_100_a(
 
 def search_for_person_AUT(
     connection: zoom.Connection, person_name: str, or_surname: bool = False
-):
+) -> Tuple[list[ExistingMarcRecord], str]:
     results = []
     query_str = None
 
@@ -838,16 +844,20 @@ def search_for_person_AUT(
             record = res[i]
             raw_data = record.data
             raw_data = raw_data.encode("latin-1")
-            record = pymarc.Record(data=raw_data)
+            record = pymarc.Record(data=raw_data)  # type: ignore
             record_dict = record.as_dict()
+            record_id = record_dict.get("001", {}).get("data", "")
+            record_model = convert_marc_dict_to_existing_record_model(
+                record_dict, record_id
+            )
 
-            results.append(record_dict)
+            results.append(record_model)
     return results, query_str
 
 
 def search_aut_by_id(
     connection: zoom.Connection, record_id: str
-) -> Optional[Dict[str, Any]]:
+) -> Optional[ExistingMarcRecord]:
     q_id = _pqf_term(12, record_id)
     query = zoom.Query("PQF", q_id)
 
@@ -863,9 +873,13 @@ def search_aut_by_id(
             record = res[0]
             raw_data = record.data
             raw_data = raw_data.encode("latin-1")
-            marc_record = pymarc.Record(data=raw_data)
+            marc_record = pymarc.Record(data=raw_data)  # type: ignore
             record_dict = marc_record.as_dict()
-            return record_dict
+            record_id = record_dict.get("001", {}).get("data", "")
+            record_model = convert_marc_dict_to_existing_record_model(
+                record_dict, record_id
+            )
+            return record_model
 
         else:
             return None
@@ -881,7 +895,7 @@ def search_aut_by_id(
 def search_aut_generic(
     connection: zoom.Connection,
     queries: Optional[List[Tuple[Union[AUTAttribute, int], str]]] = None,
-) -> Tuple[List[Dict[str, Any]], str]:
+) -> Tuple[List[ExistingMarcRecord], str]:
     """
     Generic search in the AUT catalogue using Z39.50 attributes.
 
@@ -942,9 +956,14 @@ def search_aut_generic(
                 record = res[i]
                 raw_data = record.data
                 raw_data = raw_data.encode("latin-1")
-                marc_record = pymarc.Record(data=raw_data)
+                marc_record = pymarc.Record(data=raw_data)  # type: ignore
                 record_dict = marc_record.as_dict()
-                results.append(record_dict)
+                record_id = record_dict.get("001", {}).get("data", "")
+                record_model = convert_marc_dict_to_existing_record_model(
+                    record_dict, record_id
+                )
+
+                results.append(record_model)
 
         return results, query_str
 
@@ -956,5 +975,5 @@ def search_aut_generic(
 
 
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "AUT"
+# conn.databaseName = "SKC"
 # configure_utf8_connection(conn)

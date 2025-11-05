@@ -17,7 +17,6 @@ from PyZ3950.zoom import Connection
 from app.deps import get_AUT_zoom_connection, get_api_key
 from shared.models.catalogues.z3950 import AUTAttribute
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
-    convert_marc_dict_to_existing_record_model,
     search_for_person_AUT,
     filter_people_records_100_a,
     search_aut_by_id,
@@ -77,27 +76,20 @@ async def search_AUT_person(
     Search for people (AUT) by name.
     """
 
-    people, query_str = search_for_person_AUT(AUT_connection, person_name)
+    people_records, query_str = search_for_person_AUT(AUT_connection, person_name)
     if field_100_a_minimal_similarity is not None:
-        people = filter_people_records_100_a(
-            people, person_name, field_100_a_minimal_similarity
+        people_records = filter_people_records_100_a(
+            people_records, person_name, field_100_a_minimal_similarity
         )
-    logger.info(f"Found {len(people)} people matching '{person_name}'")
+    logger.info(f"Found {len(people_records)} people matching '{person_name}'")
 
-    if not people:
+    if not people_records:
         logger.error(f"No people found matching '{person_name}'")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"No people found matching '{person_name}'",
         )
 
-    people_records = []
-    for record_dict in people:
-        record_id = record_dict.get("fields", [{}])[0].get("001", "")
-        existing_marc_record = convert_marc_dict_to_existing_record_model(
-            record_dict, record_id
-        )
-        people_records.append(existing_marc_record)
     return {"records": people_records, "query": query_str}
 
 
@@ -112,19 +104,15 @@ async def get_AUT_record_by_id(
     """
     Retrieve a specific AUT record by its ID.
     """
-    record_dict = search_aut_by_id(AUT_connection, record_id)
-    if not record_dict:
+    record = search_aut_by_id(AUT_connection, record_id)
+    if not record:
         logger.error(f"AUT record with ID '{record_id}' not found")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"AUT record with ID '{record_id}' not found",
         )
 
-    record_id = record_dict.get("fields", [{}])[0].get("001", "")
-    existing_marc_record = convert_marc_dict_to_existing_record_model(
-        record_dict, record_id
-    )
-    return {"record": existing_marc_record}
+    return {"record": record}
 
 
 # TODO: pagination - when there are too many results, the whole call takes too long
@@ -207,18 +195,9 @@ async def search_AUT_multi(
             detail="No records found for the given search criteria",
         )
 
-    marc_records = []
-    for record_dict in records:
-        record_id = record_dict.get("fields", [{}])[0].get("001", "")
-        print(record_id)
-        existing_marc_record = convert_marc_dict_to_existing_record_model(
-            record_dict, record_id
-        )
-        marc_records.append(existing_marc_record)
+    logger.info(f"Found {len(records)} records for multi-attribute search")
 
-    logger.info(f"Found {len(marc_records)} records for multi-attribute search")
-
-    return {"records": marc_records, "query": query_str}
+    return {"records": records, "query": query_str}
 
 
 @router.get("/AUT/all_fields")
@@ -248,14 +227,6 @@ async def search_AUT_all_fields(
             detail="No records found for the given search criteria",
         )
 
-    marc_records = []
-    for record_dict in records:
-        record_id = record_dict.get("fields", [{}])[0].get("001", "")
-        existing_marc_record = convert_marc_dict_to_existing_record_model(
-            record_dict, record_id
-        )
-        marc_records.append(existing_marc_record)
+    logger.info(f"Found {len(records)} records for anywhere search '{query}'")
 
-    logger.info(f"Found {len(marc_records)} records for anywhere search '{query}'")
-
-    return {"records": marc_records, "query": query_str}
+    return {"records": records, "query": query_str}

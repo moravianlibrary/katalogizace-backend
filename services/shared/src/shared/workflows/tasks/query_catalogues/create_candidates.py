@@ -17,7 +17,7 @@ from shared.models.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
 from shared.models.catalogues.viaf import ViafPersonRecord
 from shared.workflows.helpers import NameConverter
-from .query_catalogues_helpers import extract_person_info
+from .person_extractor import extract_person_info
 from .query_person_viaf import search_viaf_for_person
 import logging
 from .query_catalogues_helpers import (
@@ -251,13 +251,13 @@ def add_person_candidates(
 
         nkc_id = viaf_record.authority_ids["NKC"]
         logger.debug(f"Searching AUT by NKC ID: {nkc_id}")
-        person_record_raw = search_aut_by_id(aut_connection, nkc_id)
+        person_record = search_aut_by_id(aut_connection, nkc_id)
 
-        if person_record_raw is None:
+        if person_record is None:
             logger.warning(f"No AUT record found for NKC ID: {nkc_id}")
             continue
 
-        person_record = extract_person_info(person_record_raw, "AUT")
+        person_record = extract_person_info(person_record, "AUT")
         person_record.viaf_record_id = viaf_record.viaf_record_id
         person_record.authority_ids = viaf_record.authority_ids
         candidates.append(person_record)
@@ -280,9 +280,9 @@ def add_person_candidates(
     )
     logger.info(f"Direct AUT search returned {len(aut_candidates_raw)} records")
 
-    aut_candidates = [extract_person_info(raw, "AUT") for raw in aut_candidates_raw] + [
-        extract_person_info(raw, "AUT") for raw in aut_candidates_auth
-    ]
+    aut_candidates = [
+        extract_person_info(record, "AUT") for record in aut_candidates_raw
+    ] + [extract_person_info(record, "AUT") for record in aut_candidates_auth]
     viaf_candidate_ids = [c.record_id for c in candidates if c.record_id is not None]
 
     step_aut = Step(
