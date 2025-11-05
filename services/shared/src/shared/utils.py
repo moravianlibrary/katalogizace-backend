@@ -3,6 +3,7 @@ import json
 from PIL import Image
 import base64
 import re
+import Levenshtein
 
 
 def try_and_parse_response(response):
@@ -30,3 +31,7 @@ def _default_normalizer(s: str) -> str:
     s = s.strip()
     s = re.sub(r"\s+", " ", s)
     return s
+
+
+def compare_levenshtein(extracted_name: str, authority_name: str):
+    return Levenshtein.ratio(extracted_name, authority_name)
