@@ -4,7 +4,7 @@ Z39.50 Connection Pool for managing persistent connections across tasks.
 
 import logging
 from contextlib import contextmanager
-from typing import Dict
+from typing import Dict, Iterator
 from PyZ3950 import zoom
 from threading import Lock
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
@@ -20,7 +20,9 @@ class Z3950ConnectionPool:
         self._lock = Lock()
 
     @contextmanager
-    def get_connection(self, host: str, port: int, database: str):
+    def get_connection(
+        self, host: str, port: int, database: str
+    ) -> Iterator[zoom.Connection]:
         """
         Get a connection from the pool or create a new one.
 
@@ -33,36 +35,43 @@ class Z3950ConnectionPool:
             zoom.Connection
         """
         conn_key = f"{host}:{port}:{database}"
+        conn = None
 
-        with self._lock:
-            if conn_key not in self._connections:
-                logger.info(f"Creating new Z39.50 connection: {conn_key}")
-                try:
+        try:
+            with self._lock:
+                if conn_key not in self._connections:
+                    logger.info(f"Creating new Z39.50 connection: {conn_key}")
+                    try:
+                        conn = zoom.Connection(host, port)
+                        conn.databaseName = database
+                        configure_utf8_connection(conn)
+                        self._connections[conn_key] = conn
+                    except Exception as e:
+                        logger.error(f"Failed to create connection {conn_key}: {e}")
+                        raise
+                else:
+                    logger.debug(f"Reusing existing Z39.50 connection: {conn_key}")
+
+                conn = self._connections[conn_key]
+
+            # Test connection and recreate if stale
+            try:
+                _ = conn.databaseName
+            except Exception as e:
+                logger.warning(f"Connection {conn_key} appears stale, recreating: {e}")
+                with self._lock:
+                    self._close_connection(conn_key)
+                    # Recreate
                     conn = zoom.Connection(host, port)
                     conn.databaseName = database
                     configure_utf8_connection(conn)
                     self._connections[conn_key] = conn
-                except Exception as e:
-                    logger.error(f"Failed to create connection {conn_key}: {e}")
-                    raise
-            else:
-                logger.debug(f"Reusing existing Z39.50 connection: {conn_key}")
 
-            conn = self._connections[conn_key]
+            yield conn
 
-        try:
-            _ = conn.databaseName
-            yield conn
-        except Exception as e:
-            logger.warning(f"Connection {conn_key} appears stale, recreating: {e}")
-            with self._lock:
-                self._close_connection(conn_key)
-                # Recreate
-                conn = zoom.Connection(host, port)
-                conn.databaseName = database
-                configure_utf8_connection(conn)
-                self._connections[conn_key] = conn
-            yield conn
+        except Exception:
+            logger.error(f"Error while using connection {conn_key}", exc_info=True)
+            raise
 
     def _close_connection(self, conn_key: str):
         if conn_key in self._connections:
