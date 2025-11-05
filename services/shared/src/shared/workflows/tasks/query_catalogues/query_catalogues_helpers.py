@@ -792,7 +792,7 @@ def filter_people_records_100_a(
     records: list[ExistingMarcRecord],
     query: str,
     min_levenshtein_sim: float = 0.75,
-    use_authorial_name: bool = True,
+    use_inverted_name: bool = True,
 ) -> list[ExistingMarcRecord]:
     passing_records = []
     for record in records:
@@ -806,12 +806,12 @@ def filter_people_records_100_a(
                         name_a = subfield.value
                         lev_sim = Levenshtein.ratio(name_a.lower(), query.lower())
                         sims = [lev_sim]
-                        if use_authorial_name:
-                            authorial_name = NameConverter.to_authorized_form(name_a)
-                            lev_sim_authorial = Levenshtein.ratio(
-                                authorial_name.lower(), query.lower()
+                        if use_inverted_name:
+                            inverted_name = NameConverter.to_inverted_form(name_a)
+                            lev_sim_inverted = Levenshtein.ratio(
+                                inverted_name.lower(), query.lower()
                             )
-                            sims.append(lev_sim_authorial)
+                            sims.append(lev_sim_inverted)
                         if max(sims) >= min_levenshtein_sim:
                             passing_records.append(record)
 

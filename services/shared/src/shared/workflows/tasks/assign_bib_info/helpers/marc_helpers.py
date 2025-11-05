@@ -42,20 +42,18 @@ def add_person_field(
     )
     steps.append(step_assignment)
 
-    authorized_name = (
-        NameConverter.to_authorized_form(person_name) if person_name else None
-    )
-    if authorized_name:
+    inverted_name = NameConverter.to_inverted_form(person_name) if person_name else None
+    if inverted_name:
         step_name_conversion = Step(
             kind=StepKind.NORMALIZATION,
-            description=f"Převedení jména {person_name} na autorskou formu {authorized_name}.",
+            description=f"Převedení jména {person_name} na autorskou formu {inverted_name}.",
         )
         steps.append(step_name_conversion)
 
     subfields = [
         MarcSubfield(
             code="a",
-            value=authorized_name or person_name or "",
+            value=inverted_name or person_name or "",
         ),
     ]
     if authority_id:

@@ -48,7 +48,7 @@ def sample_ocr_text():
 @pytest.fixture
 def sample_bibliography_record():
     """Sample bibliography record for testing."""
-    from shared.models.assign_bib_info import BibliographyRecord
+    from shared.models.domain.bibliography_extraction import BibliographyRecord
 
     return BibliographyRecord(
         title="Test Book",

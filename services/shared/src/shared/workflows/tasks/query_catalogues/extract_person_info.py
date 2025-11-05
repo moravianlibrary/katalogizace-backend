@@ -91,9 +91,9 @@ def extract_identity_fields(
     return record_id, record_source, other_ids
 
 
-def extract_authorized_name(record: ExistingMarcRecord) -> Dict[str, Optional[str]]:
+def extract_name_field(record: ExistingMarcRecord) -> Dict[str, Optional[str]]:
     """
-    Extract authorized name from field 100.
+    Extract name from field 100.
 
     Returns dict with keys: a (name), q (fuller form), d (dates),
     c (titles/qualifiers), 0 (authority ID), 7 (control number)
@@ -112,19 +112,19 @@ def extract_authorized_name(record: ExistingMarcRecord) -> Dict[str, Optional[st
         "7": get_first_subfield(field_100, "7"),  # Control subfield
     }
 
-    logger.debug(f"Extracted authorized name: {name_data['a']}")
+    logger.debug(f"Extracted inverted name: {name_data['a']}")
     return name_data
 
 
 def extract_dates(
-    record: ExistingMarcRecord, authorized_name_d: Optional[str]
+    record: ExistingMarcRecord, inverted_name_d: Optional[str]
 ) -> Dict[str, Optional[str]]:
     """
     Extract birth and death dates from field 046, with fallback to 100$d.
 
     Args:
         record: The MARC record
-        authorized_name_d: The $d subfield from 100 (e.g., "1812-1870")
+        inverted_name_d: The $d subfield from 100 (e.g., "1812-1870")
 
     Returns:
         Dict with 'birth' and 'death' keys
@@ -142,8 +142,8 @@ def extract_dates(
         if death_subfield:
             death = extract_year_from_string(death_subfield)
 
-    if (not birth or not death) and authorized_name_d and "-" in authorized_name_d:
-        parts = authorized_name_d.split("-", 1)
+    if (not birth or not death) and inverted_name_d and "-" in inverted_name_d:
+        parts = inverted_name_d.split("-", 1)
         if not birth and parts[0].strip():
             birth = extract_year_from_string(parts[0].strip())
         if not death and len(parts) > 1 and parts[1].strip():
@@ -334,8 +334,8 @@ def extract_person_info(
     )
 
     record_id, _, other_ids = extract_identity_fields(marc_record)
-    authorized_name = extract_authorized_name(marc_record)
-    dates = extract_dates(marc_record, authorized_name.get("d"))
+    name_field = extract_name_field(marc_record)
+    dates = extract_dates(marc_record, name_field.get("d"))
     places = extract_places(marc_record)
     demographics = extract_demographics(marc_record)
     variants = extract_name_variants(marc_record)
@@ -347,7 +347,7 @@ def extract_person_info(
     person_dict = {
         "record_id": record_id,
         "record_source": record_source,
-        "name_field": authorized_name,
+        "name_field": name_field,
         "dates": dates,
         "places": places,
         "occupation": demographics["occupation"],

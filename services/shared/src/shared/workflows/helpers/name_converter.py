@@ -1,10 +1,9 @@
-from typing import Optional
 import re
 
 
 class NameConverter:
     @staticmethod
-    def to_authorized_form(original_name: str) -> str:
+    def to_inverted_form(original_name: str) -> str:
         name = original_name.strip()
         name = re.sub(r"\s+", " ", name)
         parts = name.title().split()
