@@ -72,6 +72,7 @@ def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
     
     rules: 
     - All names (of both people and corporations) should be in nominative. e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
+    - Fix spelling mistakes in names.
     - Keep the casing.
     - There should not be any prefixes or roles in front of the names (such as "translated by"). 
     - The places of publishing should be kept as they are.

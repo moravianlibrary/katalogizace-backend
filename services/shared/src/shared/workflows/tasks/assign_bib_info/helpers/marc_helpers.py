@@ -12,7 +12,7 @@ from shared.models.workflow.context import WorkflowContext
 from shared.models.catalogues.authority import ResponsiblePerson, Role
 from shared.models.workflow.provenance import Step, StepKind, Stage
 
-
+from PyZ3950 import zoom
 from shared.workflows.helpers import NameConverter
 from shared.utils import _default_normalizer
 from shared.workflows.tasks.query_catalogues.validators import validate_isbn
@@ -576,6 +576,7 @@ def create_isbn_field(
 
 
 def assign_f020_isbn(
+    connection: zoom.Connection,
     isbn: Optional[str],
 ) -> Optional[MarcField]:
     if isbn is None:
@@ -584,7 +585,7 @@ def assign_f020_isbn(
 
     logger.info(f"Validating ISBN: {isbn}")
 
-    if not validate_isbn(isbn):
+    if not validate_isbn(connection, isbn):
         logger.warning(f"ISBN validation failed for: {isbn}")
         return None
 
@@ -637,7 +638,9 @@ def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008
     return field_008
 
 
-def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str]):
+def assign_fields(
+    workflow_ctx: WorkflowContext, SKC_connection, processed_image_names: list[str]
+):
     """
     Assigns candidates to various MARC fields in the workflow context based on extracted bibliography data.
     Args:
@@ -655,7 +658,7 @@ def assign_fields(workflow_ctx: WorkflowContext, processed_image_names: list[str
     f008 = assign_f008_control_field(extracted_bibliography_data)
     workflow_ctx.field_008 = f008
 
-    f020 = assign_f020_isbn(extracted_bibliography_data.isbn)
+    f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
     if f020 is not None:
         workflow_ctx.fields.setdefault("020", []).append(f020)
 

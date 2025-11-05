@@ -76,8 +76,8 @@ def register(workflow, services: Services, parents=None):
             workflow_ctx.responsible_persons = assign_name_roles(
                 extracted_bibliography_data
             )
-
-            assign_fields(workflow_ctx, processed_image_names)
+            with services.get_skc_connection() as SKC_connection:
+                assign_fields(workflow_ctx, SKC_connection, processed_image_names)
 
             logger.info(
                 f"Successfully completed assign_bib_info task for book: {input.book_id}"
