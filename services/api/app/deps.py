@@ -11,6 +11,7 @@ from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
 
 from PyZ3950.zoom import Connection
 from dotenv import load_dotenv
+import secrets
 
 load_dotenv("../../.env_local")
 
@@ -25,14 +26,22 @@ class Settings(BaseSettings):
 settings = Settings()
 client: AsyncMongoClient | None = None
 
-API_KEY = os.getenv("API_AUTH_KEY")
+API_KEY = os.getenv("API_AUTH_KEY", "")
 API_KEY_NAME = "KATALOGIZACE-API-KEY"
+
+if not API_KEY:
+    raise ValueError("API_AUTH_KEY environment variable must be set.")
 
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 
 
 async def get_api_key(api_key: str = Depends(api_key_header)):
-    if api_key == API_KEY:
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing API Key",
+        )
+    if secrets.compare_digest(api_key, API_KEY):
         return api_key
     else:
         raise HTTPException(

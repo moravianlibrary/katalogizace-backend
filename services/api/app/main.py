@@ -17,7 +17,6 @@ load_dotenv("../../.env_local")
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 allow_origin_regex = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
-# origins = ["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4200"]
 
 app = FastAPI(lifespan=lifespan)
 
@@ -53,10 +52,8 @@ async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_cli
     Returns 200 only if all dependencies (DB, MinIO) are accessible.
     """
     try:
-        # Check MongoDB connection
         await db.command("ping")
 
-        # Check MinIO connection
         minio_client.client.list_buckets()
 
         return {"status": "ready", "mongodb": "connected", "minio": "connected"}

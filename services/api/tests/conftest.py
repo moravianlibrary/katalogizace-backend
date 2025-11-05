@@ -82,7 +82,8 @@ def test_client(mock_mongo_client, mock_minio_client):
 @pytest.fixture
 def sample_book_record():
     """Sample book record for testing."""
-    from shared.models.schemas import BookRecord, TaskState
+    from shared.models.domain.book import BookRecord
+    from shared.models.workflow.state import TaskState
     from datetime import datetime
 
     return BookRecord(
