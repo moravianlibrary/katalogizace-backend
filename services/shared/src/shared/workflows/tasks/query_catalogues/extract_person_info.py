@@ -1,11 +1,3 @@
-"""
-Extract person information from MARC authority records.
-
-This module provides functions to parse MARC authority records (AUT)
-and extract structured person information including names, dates, places,
-occupation, and biographical data.
-"""
-
 import re
 import logging
 from typing import Optional, List, Dict, Any, Tuple

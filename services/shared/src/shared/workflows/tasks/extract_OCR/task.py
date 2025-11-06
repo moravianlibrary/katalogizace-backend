@@ -1,7 +1,6 @@
 from hatchet_sdk import Context
 from shared.utils import encode_image
 from datetime import timedelta
-from shared.models.workflow.state import TaskState
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.context import WorkflowContext
 import logging
@@ -12,17 +11,12 @@ logger = logging.getLogger(__name__)
 
 
 def register(workflow, services: Services, parents=None):
-    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
+    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def extract_OCR(input: BookRecord, ctx: Context) -> WorkflowContext:
-        if parents:
-            preprocessing_task_output = ctx.task_output(parents[0])
-        else:
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                "Failed: OCR extraction had no parent task",
-            )
+        if not parents:
             raise ValueError("extract_OCR task requires a parent task")
+        preprocessing_task_output = ctx.task_output(parents[0])
+
         workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
             preprocessing_task_output
         )

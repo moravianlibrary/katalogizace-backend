@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(workflow, services: Services):
-    @workflow.task(execution_timeout=timedelta(minutes=2))
+    @workflow.task(execution_timeout=timedelta(minutes=4))
     async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
         Task for preprocessing images of a book.

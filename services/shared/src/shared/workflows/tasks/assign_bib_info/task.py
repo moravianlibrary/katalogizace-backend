@@ -3,7 +3,6 @@ from hatchet_sdk import Context
 from datetime import timedelta
 
 from shared.workflows.services import Services, LLMAdapter
-from shared.models.workflow.state import TaskState
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt, get_cleaning_prompt
@@ -15,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(workflow, services: Services, parents=None):
-    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
+    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def assign_bib_info(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
         Task for extracting and assigning bibliographic information from OCR text and book images
@@ -32,12 +31,6 @@ def register(workflow, services: Services, parents=None):
             ocr_task_output = ctx.task_output(parents[0])
             logger.debug(f"Retrieved output from parent task: {parents[0]}")
         else:
-            logger.error("No parent task provided for assign_bib_info")
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                "Assign bibliographic info task requires a parent task",
-            )
             raise ValueError("Parent task is required for assign_bib_info")
 
         try:
@@ -46,14 +39,8 @@ def register(workflow, services: Services, parents=None):
             )
             logger.debug("Successfully validated workflow context from parent task")
         except Exception as e:
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                "Failed to validate workflow context from parent task",
-            )
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
-            raise
-
+            raise e
         processed_image_names = services.storage.list_book_images(
             "images", input.book_id, "processed"
         )
@@ -84,15 +71,10 @@ def register(workflow, services: Services, parents=None):
             )
             return workflow_ctx
         except Exception as e:
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                f"Failed to complete assign_bib_info task: {str(e)}",
-            )
             logger.error(
                 f"Failed to complete assign_bib_info task for book {input.book_id}: {e}",
                 exc_info=True,
             )
-            raise
+            raise e
 
     return assign_bib_info

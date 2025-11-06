@@ -1,7 +1,6 @@
 from hatchet_sdk import Context
 from datetime import timedelta
 from shared.models.workflow.context import WorkflowContext
-from shared.models.workflow.state import TaskState
 import logging
 from .query_catalogues_helpers import (
     search_for_existing_records,
@@ -16,17 +15,12 @@ logger = logging.getLogger(__name__)
 
 
 def register(workflow, services: Services, parents=None):
-    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=2))
+    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def query_catalogues(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting query_catalogues task for book: {input.book_id}")
 
         if not parents or len(parents) == 0:
             logger.error("No parent task provided for query_catalogues")
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                "Query catalogues task requires a parent task",
-            )
             raise ValueError("Parent task is required for query_catalogues")
 
         try:
@@ -37,13 +31,7 @@ def register(workflow, services: Services, parents=None):
             )
             logger.debug("Successfully validated workflow context from parent task")
         except Exception as e:
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                "Failed to validate workflow context from parent task",
-            )
-            logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
-            raise
+            raise e
 
         extracted_bib_data = workflow_ctx.raw_extracted_bibliography
         logger.info(
@@ -77,17 +65,11 @@ def register(workflow, services: Services, parents=None):
                 f"Successfully completed query_catalogues task for book: {input.book_id}"
             )
         except Exception as e:
-            await services.db_service.update_book_state(
-                input.book_id,
-                TaskState.FAILED,
-                f"Failed to complete query_catalogues task: {str(e)}",
-            )
-
             logger.error(
                 f"Failed to complete query_catalogues task for book {input.book_id}: {e}",
                 exc_info=True,
             )
-            raise
+            raise e
 
         return workflow_ctx
 
