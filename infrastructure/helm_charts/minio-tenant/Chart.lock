@@ -1,0 +1,6 @@
+dependencies:
+- name: tenant
+  repository: https://operator.min.io
+  version: 7.1.1
+digest: sha256:5916574639b6c448c22488dd892357303eb69738e8aebbf411baee0cbafcc8ce
+generated: "2025-11-07T14:58:39.399676+01:00"

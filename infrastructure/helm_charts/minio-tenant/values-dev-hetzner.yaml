@@ -1,57 +1,59 @@
-tenant:
-  name: myminio-tenant
-  mountPath: /export
-  subPath: "/data"
+minio-tenant:
+  enabled: true
+  tenant:
+    name: myminio-tenant
+    mountPath: /export
+    subPath: "/data"
 
-  certificate:
+    certificate:
+      requestAutoCert: true
+
+    metrics:
+      enabled: false
+      port: 9000
+      protocol: http
+
+    image:
+      repository: quay.io/minio/minio
+      tag: RELEASE.2025-04-08T15-41-24Z
+      pullPolicy: IfNotPresent
+
+    configSecret:
+      name: myminio-env-configuration
+      existingSecret: true
+
+    securityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      fsGroupChangePolicy: "OnRootMismatch"
+      runAsNonRoot: true
+
+    pools:
+      - servers: 1
+        name: pool-0
+        volumesPerServer: 1
+        size: 2Gi
+        storageClassName: hcloud-volumes
+
+        securityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          fsGroupChangePolicy: "OnRootMismatch"
+          runAsNonRoot: true
+
+        containerSecurityContext:
+          runAsUser: 1000
+          runAsGroup: 1000
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          seccompProfile:
+            type: RuntimeDefault
+    features:
+      bucketDNS: false
+
     requestAutoCert: true
-
-  metrics:
-    enabled: false
-    port: 9000
-    protocol: http
-
-  image:
-    repository: quay.io/minio/minio
-    tag: RELEASE.2025-04-08T15-41-24Z
-    pullPolicy: IfNotPresent
-
-  configSecret:
-    name: myminio-env-configuration
-    existingSecret: true
-
-  securityContext:
-    runAsUser: 1000
-    runAsGroup: 1000
-    fsGroup: 1000
-    fsGroupChangePolicy: "OnRootMismatch"
-    runAsNonRoot: true
-
-  pools:
-    - servers: 1
-      name: pool-0
-      volumesPerServer: 1
-      size: 2Gi
-      storageClassName: hcloud-volumes
-
-      securityContext:
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
-        fsGroupChangePolicy: "OnRootMismatch"
-        runAsNonRoot: true
-
-      containerSecurityContext:
-        runAsUser: 1000
-        runAsGroup: 1000
-        runAsNonRoot: true
-        allowPrivilegeEscalation: false
-        capabilities:
-          drop:
-            - ALL
-        seccompProfile:
-          type: RuntimeDefault
-  features:
-    bucketDNS: false
-
-  requestAutoCert: true
