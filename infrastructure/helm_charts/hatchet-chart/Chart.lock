@@ -1,0 +1,6 @@
+dependencies:
+- name: hatchet-stack
+  repository: https://hatchet-dev.github.io/hatchet-charts
+  version: 0.10.1
+digest: sha256:6725b2557a49d0b5b8e877bbdc64e191ecee2ba96555bd57078098224523212b
+generated: "2025-11-07T12:48:04.78864+01:00"
