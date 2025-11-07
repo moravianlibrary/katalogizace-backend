@@ -20,7 +20,7 @@ minio-tenant:
 
     configSecret:
       name: myminio-env-configuration
-      existingSecret: true
+      existingSecret: false
 
     securityContext:
       runAsUser: 1000
