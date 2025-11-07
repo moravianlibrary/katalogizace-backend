@@ -1,5 +1,5 @@
 minio-tenant:
-  enabled: false
+  enabled: true
   tenant:
     name: myminio-tenant
     mountPath: /export
