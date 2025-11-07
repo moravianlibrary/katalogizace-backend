@@ -1,14 +1,16 @@
+{{- if .Values.ingress.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ .Release.Name }}-{{ .Chart.Name }}
   namespace: default
   annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
     cert-manager.io/cluster-issuer: "letsencrypt-prod"
 spec:
   ingressClassName: nginx
   rules:
-    - host: ai-katalogizace-api.trinera.cloud
+    - host: {{ .Values.ingress.host }}
       http:
         paths:
           - path: /
@@ -20,5 +22,6 @@ spec:
                   number: {{ .Values.service.port }}
   tls:
     - hosts:
-        - ai-katalogizace-api.trinera.cloud
-      secretName: ai-katalogizace-api.trinera.cloud-tls
+        - {{ .Values.ingress.host }}
+      secretName: {{ .Values.ingress.tlsSecretName }}
+{{- end }}

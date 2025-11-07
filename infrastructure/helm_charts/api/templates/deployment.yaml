@@ -21,39 +21,15 @@ spec:
           type: RuntimeDefault
       imagePullSecrets:
       - name: {{ .Values.imagePullSecret }}
-      initContainers:
-      - name: wait-for-hatchet-token
-        image: registry.suse.com/suse/kubectl:latest
-        command:
-        - sh
-        - -c
-        - |
-          echo "Waiting for Hatchet token secret to be created..."
-          max_retries=60
-          count=0
-          
-          while [ $count -lt $max_retries ]; do
-            if kubectl get secret {{ .Values.hatchet.tokenSecretName }} -n {{ .Release.Namespace }} >/dev/null 2>&1; then
-              echo "✓ Hatchet token secret exists"
-              exit 0
-            fi
-            
-            echo "Waiting for secret {{ .Values.hatchet.tokenSecretName }}... ($count/$max_retries)"
-            sleep 5
-            count=$((count+1))
-          done
-          
-          echo "ERROR: Timeout waiting for Hatchet token secret"
-          exit 1
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         resources:
           limits:
-            memory: "4Gi"  
-            cpu: "2"       
+            memory: "512Mi"
+            cpu: "1"       
           requests:
-            memory: "1Gi"  
+            memory: "512Mi"  
             cpu: "500m"    
         securityContext:
           allowPrivilegeEscalation: false
