@@ -18,9 +18,12 @@ minio-tenant:
       tag: RELEASE.2025-04-08T15-41-24Z
       pullPolicy: IfNotPresent
 
+    configuration:
+      name: myminio-env-configuration
+
     configSecret:
       name: myminio-env-configuration
-      existingSecret: false
+      existingSecret: true
 
     securityContext:
       runAsUser: 1000
