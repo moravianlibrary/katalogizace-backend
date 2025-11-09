@@ -62,7 +62,3 @@ hatchet:
 
   caddy:
     enabled: true
-    image:
-      repository: caddy
-      tag: "2.10-alpine"
-      pullPolicy: IfNotPresent
