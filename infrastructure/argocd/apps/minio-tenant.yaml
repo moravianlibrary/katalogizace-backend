@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minio-tenant
+spec:
+  destination:
+    namespace: minio-tenant
+    server: https://kubernetes.default.svc
+  source:
+    path: infrastructure/helm_charts/minio-tenant
+    repoURL: git@github.com:trineracz/katalogizace-backend.git
+    targetRevision: dev
+    helm:
+      valueFiles:
+        - values-dev.yaml
+  sources: []
+  project: default
+  syncPolicy:
+    automated: null
+    syncOptions:
+      - CreateNamespace=true
