@@ -1,0 +1,22 @@
+{{- if .Values.hatchet.caddy.enabled -}}
+# Override the Caddy service to use ClusterIP instead of LoadBalancer
+# because the cluster doesn't have a LoadBalancer controller
+# ONLY FOR DEV 
+apiVersion: v1
+kind: Service
+metadata:
+  name: caddy
+  namespace: {{ .Values.hatchet.namespace }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: hatchet
+spec:
+  type: ClusterIP  # Override from upstream LoadBalancer
+  selector:
+    app: caddy
+  ports:
+    - protocol: TCP
+      port: 8080
+      targetPort: 8080
+{{- end -}}
