@@ -1,5 +1,5 @@
 hatchet:
-  namespace: hatchet-prod
+  namespace: katalogizace
   enabled: true
   sharedConfig:
     # you can disable shared config by setting this to false
