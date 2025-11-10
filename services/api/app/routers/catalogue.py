@@ -17,15 +17,15 @@ from PyZ3950.zoom import Connection
 from app.deps import get_AUT_zoom_connection, get_api_key
 from shared.models.catalogues.z3950 import AUTAttribute
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
-    search_for_person_AUT,
+    search_for_person_AUT_paginated,
     filter_people_records_100_a,
     search_aut_by_id,
     search_aut_generic,
 )
 
 from shared.models.api.responses import (
-    SearchAuthorByNameResponse,
     GetAuthorByIdResponse,
+    PaginatedAuthorSearchResponse,
 )
 import os
 from .limiter import limiter
@@ -54,7 +54,7 @@ class AUTMultiSearchRequest(BaseModel):
     )
 
 
-@router.get("/AUT/person/{person_name}", response_model=SearchAuthorByNameResponse)
+@router.get("/AUT/person/{person_name}", response_model=PaginatedAuthorSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_person(
     request: Request,
@@ -71,17 +71,32 @@ async def search_AUT_person(
             description="An optional filter for the minimal Levenshtein similarity between the searched name and the 100$a field in the AUT records.",
         ),
     ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
 ):
     """
     Search for people (AUT) by name.
+        Pagination parameters:
+        - `page`: Page number (1-indexed, default: 1)
+        - `limit`: Records per page (1-100, default: 10)
     """
 
-    people_records, query_str = search_for_person_AUT(AUT_connection, person_name)
+    people_records, query_str, total = search_for_person_AUT_paginated(
+        AUT_connection, person_name, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error(f"No people found matching '{person_name}'")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No people found matching '{person_name}'",
+        )
+
     if field_100_a_minimal_similarity is not None:
         people_records = filter_people_records_100_a(
             people_records, person_name, field_100_a_minimal_similarity
         )
-    logger.info(f"Found {len(people_records)} people matching '{person_name}'")
 
     if not people_records:
         logger.error(f"No people found matching '{person_name}'")
@@ -90,7 +105,22 @@ async def search_AUT_person(
             detail=f"No people found matching '{person_name}'",
         )
 
-    return {"records": people_records, "query": query_str}
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+
+    logger.info(
+        f"Found {len(people_records)} people matching '{person_name}' on page {page}/{total_pages} (total: {total})"
+    )
+    return {
+        "records": people_records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
 
 
 @router.get("/AUT/record/{record_id}", response_model=GetAuthorByIdResponse)
@@ -116,7 +146,7 @@ async def get_AUT_record_by_id(
 
 
 # TODO: pagination - when there are too many results, the whole call takes too long
-@router.post("/AUT/search", response_model=SearchAuthorByNameResponse)
+@router.post("/AUT/search", response_model=PaginatedAuthorSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_multi(
     request: Request,
@@ -131,9 +161,15 @@ async def search_AUT_multi(
             ]
         },
     ),
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
 ):
     """
         Advanced search in the AUT catalogue with multiple attributes combined with AND logic.
+
+        This endpoint supports pagination for handling large result sets efficiently.
 
         This endpoint is for searching with multiple attribute-value pairs,
         where all conditions must be satisfied (AND).
@@ -147,6 +183,10 @@ async def search_AUT_multi(
             ]
         }
         ```
+
+        Pagination parameters:
+        - `page`: Page number (1-indexed, default: 1)
+        - `limit`: Records per page (1-100, default: 10)
 
         Supported attributes:
          Hodnota  Popis
@@ -183,9 +223,11 @@ async def search_AUT_multi(
         (q.attribute, q.value) for q in search_request.queries
     ]
 
-    records, query_str = search_aut_generic(AUT_connection, queries=queries)
+    records, query_str, total = search_aut_generic(
+        AUT_connection, queries=queries, page=page, limit=limit
+    )
 
-    if not records:
+    if total == 0:
         query_desc = ", ".join(
             [f"attr={q.attribute}:'{q.value}'" for q in search_request.queries]
         )
@@ -195,12 +237,26 @@ async def search_AUT_multi(
             detail="No records found for the given search criteria",
         )
 
-    logger.info(f"Found {len(records)} records for multi-attribute search")
+    total_pages = (total + limit - 1) // limit  # Ceiling division
+    has_next = page < total_pages
+    has_prev = page > 1
 
-    return {"records": records, "query": query_str}
+    logger.info(
+        f"Found {len(records)} records on page {page}/{total_pages} (total: {total}) for multi-attribute search"
+    )
+
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
 
 
-@router.get("/AUT/all_fields")
+@router.get("/AUT/all_fields", response_model=PaginatedAuthorSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_all_fields(
     request: Request,
@@ -212,21 +268,39 @@ async def search_AUT_all_fields(
             description="The search term to look for in any field (Anywhere / 1035 attribute).",
         ),
     ],
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
 ):
     """
     Search AUT by a generic query in all fields (Anywhere / 1035 attribute).
     """
-    records, query_str = search_aut_generic(
-        AUT_connection, queries=[(AUTAttribute.ANYWHERE, query)]
+    records, query_str, total = search_aut_generic(
+        AUT_connection, queries=[(AUTAttribute.ANYWHERE, query)], page=page, limit=limit
     )
 
-    if not records:
+    if total == 0:
         logger.warning(f"No records found in AUT for anywhere query: '{query}'")
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No records found for the given search criteria",
         )
 
-    logger.info(f"Found {len(records)} records for anywhere search '{query}'")
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
 
-    return {"records": records, "query": query_str}
+    logger.info(
+        f"Found {len(records)} records on page {page}/{total_pages} (total: {total}) for anywhere search '{query}'"
+    )
+
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }

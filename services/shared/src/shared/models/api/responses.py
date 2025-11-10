@@ -77,6 +77,18 @@ class SearchAuthorByNameResponse(BaseModel):
     query: str
 
 
+class PaginatedAuthorSearchResponse(BaseModel):
+    """Response model for paginated author search."""
+
+    records: list[ExistingMarcRecord] = Field(default_factory=list)
+    query: str
+    total: int
+    page: int
+    total_pages: int
+    has_next: bool
+    has_prev: bool
+
+
 class GetAuthorByIdResponse(BaseModel):
     """Response model for getting author by ID."""
 

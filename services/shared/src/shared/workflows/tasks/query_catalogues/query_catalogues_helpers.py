@@ -596,25 +596,6 @@ def rda_monograph_quality_dict(record: RecordDict) -> Optional[BookRecordAssessm
     )
 
 
-# DEPRECATED: extract_person_info has been moved to person_extractor.py
-# This function has been refactored into smaller, more maintainable functions.
-# Import from: from .person_extractor import extract_person_info
-#
-# The old monolithic 200+ line function has been broken down into:
-# - extract_identity_fields() - 001, 003, 024, 035
-# - extract_authorized_name() - 100
-# - extract_dates() - 046, 100$d
-# - extract_places() - 370
-# - extract_demographics() - 372, 374, 375, 377
-# - extract_name_variants() - 400
-# - extract_related_identities() - 500
-# - extract_biographical_notes() - 678
-# - extract_sources() - 670
-# - extract_external_links() - 856
-#
-# See person_extractor.py for the new implementation.
-
-
 def _pqf_term(use, term, *, relation=None, structure=None):
     """
     Build a PQF term, handling Unicode characters safely.
@@ -697,6 +678,7 @@ def convert_marc_dict_to_existing_record_model(
                 )
     rec["special_fields"] = special_fields
     rec["normal_fields"] = normal_fields
+    rec["record_id"] = record_id
     if record_assessment_score:
         rec["quality_assessment"] = record_assessment_score
     existing_record = ExistingMarcRecord.model_validate(rec)
@@ -821,6 +803,33 @@ def filter_people_records_100_a(
 def search_for_person_AUT(
     connection: zoom.Connection, person_name: str, or_surname: bool = False
 ) -> Tuple[list[ExistingMarcRecord], str]:
+    page_num = 1
+    fetched_records = []
+    first_page_results, query_str, total_results = search_for_person_AUT_paginated(
+        connection, person_name, or_surname, page=page_num, limit=100
+    )
+
+    fetched_records.extend(first_page_results)
+
+    while len(fetched_records) < total_results:
+        page_num += 1
+        if len(fetched_records) < total_results:
+            next_page_results, _, _ = search_for_person_AUT_paginated(
+                connection, person_name, or_surname, page=page_num, limit=100
+            )
+            fetched_records.extend(next_page_results)
+        else:
+            break
+    return fetched_records, query_str
+
+
+def search_for_person_AUT_paginated(
+    connection: zoom.Connection,
+    person_name: str,
+    or_surname: bool = False,
+    page: int = 1,
+    limit: int = 100,
+) -> Tuple[List[ExistingMarcRecord], str, int]:
     results = []
     query_str = None
 
@@ -836,23 +845,37 @@ def search_for_person_AUT(
     )
 
     logger.info(query_str)
-    res = connection.search(query)
+    try:
+        res = connection.search(query)
+        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
+        total_results = len(res)
 
-    logger.info(f"Found: {len(res)} entries in the AUT catalogue")
-    if len(res) > 0:
-        for i in range(len(res)):
-            record = res[i]
-            raw_data = record.data
-            raw_data = raw_data.encode("latin-1")
-            record = pymarc.Record(data=raw_data)  # type: ignore
-            record_dict = record.as_dict()
-            record_id = record_dict.get("001", {}).get("data", "")
-            record_model = convert_marc_dict_to_existing_record_model(
-                record_dict, record_id
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+        if start_idx >= total_results and total_results > 0:
+            logger.warning(
+                f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
             )
-
-            results.append(record_model)
-    return results, query_str
+            return [], query_str, total_results
+        if total_results > 0:
+            for i in range(start_idx, min(end_idx, total_results)):
+                record = res[i]
+                raw_data = record.data
+                raw_data = raw_data.encode("latin-1")
+                record = pymarc.Record(data=raw_data)  # type: ignore
+                record_dict = record.as_dict()
+                record_id = record_dict.get("001", {}).get("data", "")
+                record_model = convert_marc_dict_to_existing_record_model(
+                    record_dict, record_id
+                )
+                results.append(record_model)
+        logger.info(
+            f"Returning page {page} with {len(results)} records (total: {total_results})"
+        )
+        return results, query_str, total_results
+    except Exception as e:
+        logger.error(f"Error searching AUT for person: {e}")
+        return [], query_str, 0
 
 
 def search_aut_by_id(
@@ -895,7 +918,9 @@ def search_aut_by_id(
 def search_aut_generic(
     connection: zoom.Connection,
     queries: Optional[List[Tuple[Union[AUTAttribute, int], str]]] = None,
-) -> Tuple[List[ExistingMarcRecord], str]:
+    page: int = 1,
+    limit: int = 100,
+) -> Tuple[List[ExistingMarcRecord], str, int]:
     """
     Generic search in the AUT catalogue using Z39.50 attributes.
 
@@ -904,16 +929,18 @@ def search_aut_generic(
     Args:
         queries: List of (attribute, term) tuples for multiple searches combined with AND
                  Example: [(AUTAttribute.PERSONAL_NAME, "Čapek"), (AUTAttribute.CHRONOLOGICAL_DATA, "1890")]
+        page: Page number (1-indexed)
+        limit: Maximum number of records to return per page
 
     Returns:
-        Tuple of (list of matching records as dicts, query string used)
+        Tuple of (list of matching records, query string used, total count of results)
 
     Examples:
         # Multiple attributes with AND logic
         search_aut_generic(queries=[
             (AUTAttribute.PERSONAL_NAME, "Čapek"),
             (AUTAttribute.CHRONOLOGICAL_DATA, "1890")
-        ])
+        ], page=1, limit=20)
     """
 
     results = []
@@ -949,10 +976,20 @@ def search_aut_generic(
 
     try:
         res = connection.search(query)
-        logger.info(f"Found {len(res)} entries in the AUT catalogue")
-        print(res)
-        if len(res) > 0:
-            for i in range(len(res)):
+        total_results = len(res)
+        logger.info(f"Found {total_results} entries in the AUT catalogue")
+
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+
+        if start_idx >= total_results and total_results > 0:
+            logger.warning(
+                f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
+            )
+            return [], query_str, total_results
+
+        if total_results > 0:
+            for i in range(start_idx, min(end_idx, total_results)):
                 record = res[i]
                 raw_data = record.data
                 raw_data = raw_data.encode("latin-1")
@@ -965,15 +1002,18 @@ def search_aut_generic(
 
                 results.append(record_model)
 
-        return results, query_str
+        logger.info(
+            f"Returning page {page} with {len(results)} records (total: {total_results})"
+        )
+        return results, query_str, total_results
 
     except Exception as e:
         logger.error(f"Error searching AUT: {e}")
-        return [], query_str
+        return [], query_str, 0
     # finally:
     #     conn.close()
 
 
-# conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "SKC"
-# configure_utf8_connection(conn)
+conn = zoom.Connection("aleph.nkp.cz", 9991)
+conn.databaseName = "AUT"
+configure_utf8_connection(conn)

@@ -98,7 +98,7 @@ class Services:
         raise last_exception  # type: ignore
 
     def close_connections(self):
-        """Close all Z39.50 connections"""
+        """close all z39.50 connections"""
         self.connection_pool.close_all()
 
 
@@ -106,8 +106,8 @@ class LLMAdapter:
     def __init__(self, openai_client: OpenAI):
         """
 
-        Args:
-            openai_client: The OpenAI client instance
+        args:
+            openai_client: the openai client instance
         """
         self.client = openai_client
 
