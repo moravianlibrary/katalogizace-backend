@@ -13,7 +13,6 @@ spec:
       labels:
         {{- toYaml .Values.selectorLabels | nindent 8 }}
     spec:
-      serviceAccountName: {{ .Release.Name }}-{{ .Chart.Name }}-sa
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
