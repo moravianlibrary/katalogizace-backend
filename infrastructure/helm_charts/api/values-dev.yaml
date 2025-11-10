@@ -18,7 +18,7 @@ mongodb:
 apiAuth:
   secretName: api-secret
 minio:
-  endpoint: "https://minio.default.svc.cluster.local:443"
+  endpoint: "https://minio.minio-tenant.svc.cluster.local:443"
   secretName: minio-credentials-secret
 hatchet:
   tlsStrategy: none
