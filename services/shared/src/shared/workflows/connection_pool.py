@@ -69,6 +69,15 @@ class Z3950ConnectionPool:
 
             yield conn
 
+        except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
+            # Connection was terminated by server - remove from pool
+            logger.warning(
+                f"Connection {conn_key} closed by server: {e}. "
+                f"Removing from pool for fresh reconnection."
+            )
+            with self._lock:
+                self._close_connection(conn_key)
+            raise
         except Exception:
             logger.error(f"Error while using connection {conn_key}", exc_info=True)
             raise

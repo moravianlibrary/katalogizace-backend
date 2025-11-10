@@ -50,94 +50,110 @@ def process_people(
     direct_creators = [person for person in people if Role.AUTHOR in person.roles]
     logger.info(f"Found {len(direct_creators)} direct creators (authors)")
 
-    with services.get_aut_connection() as aut_conn:
-        f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
-        if direct_creators:
-            first_author = direct_creators[0]
-            logger.info(f"Processing main author (100 field): {first_author.name}")
+    def process_with_aut_connection():
+        with services.get_aut_connection() as aut_conn:
+            f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
+            if direct_creators:
+                first_author = direct_creators[0]
+                logger.info(f"Processing main author (100 field): {first_author.name}")
 
-            f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
-            if not f100_field:
-                logger.warning(
-                    f"No 100 field found for first author {first_author.name}"
-                )
-                return
-            extracted_candidate_steps = []
-            extracted_candidate = list(
-                filter(lambda candidate: candidate.is_extracted, f100_field.candidates)
-            )
-            if extracted_candidate:
-                extracted_candidate_steps = extracted_candidate[0].provenance
-            add_person_candidates(
-                aut_conn,
-                services,
-                extracted_bib_data,
-                first_author.name,
-                f100_field,
-                first_author.roles,
-                extracted_candidate_steps,
-            )
-
-            if len(direct_creators) > 1:
-                logger.info(
-                    f"Processing {len(direct_creators) - 1} additional authors (700 fields)"
-                )
-            for person in direct_creators[1:]:
-                person_field_list = list(
+                f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
+                if not f100_field:
+                    logger.warning(
+                        f"No 100 field found for first author {first_author.name}"
+                    )
+                    return
+                extracted_candidate_steps = []
+                extracted_candidate = list(
                     filter(
-                        lambda field: find_field_by_person_id(field, person.id),
-                        f700_fields,
+                        lambda candidate: candidate.is_extracted, f100_field.candidates
                     )
                 )
-                if person_field_list:
-                    person_field = person_field_list[0]
-                    extracted_candidate_steps = []
-                    extracted_candidate = list(
+                if extracted_candidate:
+                    extracted_candidate_steps = extracted_candidate[0].provenance
+                add_person_candidates(
+                    aut_conn,
+                    services,
+                    extracted_bib_data,
+                    first_author.name,
+                    f100_field,
+                    first_author.roles,
+                    extracted_candidate_steps,
+                )
+
+                if len(direct_creators) > 1:
+                    logger.info(
+                        f"Processing {len(direct_creators) - 1} additional authors (700 fields)"
+                    )
+                for person in direct_creators[1:]:
+                    person_field_list = list(
                         filter(
-                            lambda candidate: candidate.is_extracted,
-                            person_field.candidates,
+                            lambda field: find_field_by_person_id(field, person.id),
+                            f700_fields,
                         )
                     )
-                    if extracted_candidate:
-                        extracted_candidate_steps = extracted_candidate[0].provenance
-                    logger.debug(f"Processing additional author: {person.name}")
-                    add_person_candidates(
-                        aut_conn,
-                        services,
-                        extracted_bib_data,
-                        person.name,
-                        person_field,
-                        person.roles,
-                        extracted_candidate_steps,
-                    )
-                else:
-                    logger.warning(f"No 700 field found for author: {person.name}")
+                    if person_field_list:
+                        person_field = person_field_list[0]
+                        extracted_candidate_steps = []
+                        extracted_candidate = list(
+                            filter(
+                                lambda candidate: candidate.is_extracted,
+                                person_field.candidates,
+                            )
+                        )
+                        if extracted_candidate:
+                            extracted_candidate_steps = extracted_candidate[
+                                0
+                            ].provenance
+                        logger.debug(f"Processing additional author: {person.name}")
+                        add_person_candidates(
+                            aut_conn,
+                            services,
+                            extracted_bib_data,
+                            person.name,
+                            person_field,
+                            person.roles,
+                            extracted_candidate_steps,
+                        )
+                    else:
+                        logger.warning(f"No 700 field found for author: {person.name}")
 
-        other_contributors = [p for p in people if p not in direct_creators]
-        if other_contributors:
-            logger.info(f"Processing {len(other_contributors)} non-author contributors")
-            for person in other_contributors:
-                person_field_list = list(
-                    filter(
-                        lambda field: find_field_by_person_id(field, person.id),
-                        f700_fields,
-                    )
+            other_contributors = [p for p in people if p not in direct_creators]
+            if other_contributors:
+                logger.info(
+                    f"Processing {len(other_contributors)} non-author contributors"
                 )
-                if person_field_list:
-                    person_field = person_field_list[0]
-                    logger.debug(
-                        f"Processing contributor: {person.name} (roles: {person.roles})"
+                for person in other_contributors:
+                    person_field_list = list(
+                        filter(
+                            lambda field: find_field_by_person_id(field, person.id),
+                            f700_fields,
+                        )
                     )
-                    add_person_candidates(
-                        aut_conn,
-                        services,
-                        extracted_bib_data,
-                        person.name,
-                        person_field,
-                        person.roles,
-                    )
-                else:
-                    logger.warning(f"No 700 field found for contributor: {person.name}")
+                    if person_field_list:
+                        person_field = person_field_list[0]
+                        logger.debug(
+                            f"Processing contributor: {person.name} (roles: {person.roles})"
+                        )
+                        add_person_candidates(
+                            aut_conn,
+                            services,
+                            extracted_bib_data,
+                            person.name,
+                            person_field,
+                            person.roles,
+                        )
+                    else:
+                        logger.warning(
+                            f"No 700 field found for contributor: {person.name}"
+                        )
+
+    # Wrap the entire AUT connection operation with retry logic
+    services.with_z3950_retry(
+        process_with_aut_connection,
+        max_retries=3,
+        operation_name="Process people with AUT connection",
+    )
 
     logger.info("Completed person authority lookup and disambiguation")
 
@@ -304,19 +320,27 @@ def disambiguate_and_attach_candidates(
     """
     logger.info(f"Starting LLM disambiguation for {len(candidates)} candidates")
 
-    disambiguation_result = disambiguate_LLM(
-        services, candidates, extracted_bib_data, roles
-    )
+    record_assessments_results = []
+    for i in range(0, len(candidates), 15):
+        logger.info(
+            f" - Candidates {i + 1} to {min(i + 15, len(candidates))}: "
+            f"{', '.join([c.name_field.a or 'unknown' for c in candidates[i : i + 15]])}"
+        )
+        batch_candidates = candidates[i : i + 15]
+        disambiguation_result = disambiguate_LLM(
+            services, batch_candidates, extracted_bib_data, roles
+        )
+        record_assessments_results.extend(disambiguation_result.record_assessments)
 
     step_disambiguation = Step(
         kind=StepKind.DISAMBIGUATION,
-        description=f"Přiřazení pravděpodobností shody pro {len(disambiguation_result.record_assessments)} kandidátů pomocí LLM.",
+        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} kandidátů pomocí LLM.",
     )
 
     all_steps = steps_so_far + [step_disambiguation]
     marc_candidates = create_marc_person_candidates(
         candidates,
-        disambiguation_result.record_assessments,
+        record_assessments_results,
         authorized_person_name,
         all_steps,
         roles,

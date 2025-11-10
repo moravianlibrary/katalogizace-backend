@@ -41,21 +41,30 @@ def register(workflow, services: Services, parents=None):
         )
 
         try:
-            with services.get_skc_connection() as skc_conn:
-                existing_records = search_for_existing_records(
-                    skc_conn,
-                    extracted_bib_data.title,
-                    extracted_bib_data.authors,
-                    extracted_bib_data.year_of_publishing,
-                    extracted_bib_data.isbn,
-                )
-                if existing_records:
-                    await services.db_service.upload_existing_records(
-                        input.book_id, existing_records
+
+            def search_operation():
+                with services.get_skc_connection() as skc_conn:
+                    return search_for_existing_records(
+                        skc_conn,
+                        extracted_bib_data.title,
+                        extracted_bib_data.authors,
+                        extracted_bib_data.year_of_publishing,
+                        extracted_bib_data.isbn,
                     )
-                logger.info(
-                    f"Found {len(existing_records) if existing_records else 0} existing book records"
+
+            existing_records = services.with_z3950_retry(
+                search_operation,
+                max_retries=3,
+                operation_name=f"Search existing records for '{extracted_bib_data.title}'",
+            )
+
+            if existing_records:
+                await services.db_service.upload_existing_records(
+                    input.book_id, existing_records
                 )
+            logger.info(
+                f"Found {len(existing_records) if existing_records else 0} existing book records"
+            )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)
 

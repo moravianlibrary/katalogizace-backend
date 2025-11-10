@@ -3,16 +3,20 @@ import certifi
 from openai import OpenAI
 from shared import MinIOClient
 from pymongo import AsyncMongoClient
-from typing import Iterable
+from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
 from shared.db.db_operations import DBBookService
 from dotenv import load_dotenv
 from shared.workflows.connection_pool import Z3950ConnectionPool
+from PyZ3950 import zoom
+import time
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
 
 
 class Services:
@@ -60,6 +64,38 @@ class Services:
     def get_skc_connection(self):
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
+
+    def with_z3950_retry(
+        self,
+        operation: Callable[[], T],
+        max_retries: int = 3,
+        initial_delay: float = 1.0,
+        operation_name: str = "Z39.50 operation",
+    ) -> T:
+        last_exception = None
+        delay = initial_delay
+
+        for attempt in range(max_retries + 1):
+            try:
+                return operation()
+            except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
+                last_exception = e
+                if attempt < max_retries:
+                    logger.warning(
+                        f"{operation_name} failed (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                        f"Retrying in {delay}s..."
+                    )
+                    time.sleep(delay)
+                    delay *= 2
+                else:
+                    logger.error(
+                        f"{operation_name} failed after {max_retries + 1} attempts: {e}"
+                    )
+            except Exception as e:
+                logger.error(f"{operation_name} failed with non-retryable error: {e}")
+                raise
+
+        raise last_exception  # type: ignore
 
     def close_connections(self):
         """Close all Z39.50 connections"""
