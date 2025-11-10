@@ -218,8 +218,8 @@ def assign_f041_language(
                     marc_representation=MarcFieldValue(
                         ind1="1",
                         subfields=[
-                            MarcSubfield(code="$a", value=language_of_text),
-                            MarcSubfield(code="$h", value=translated_from),
+                            MarcSubfield(code="a", value=language_of_text),
+                            MarcSubfield(code="h", value=translated_from),
                         ],
                     ),
                 )
