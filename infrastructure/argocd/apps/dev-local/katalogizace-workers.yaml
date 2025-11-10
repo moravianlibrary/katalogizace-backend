@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: katalogizace-workers
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  destination:
+    namespace: katalogizace
+    server: https://kubernetes.default.svc
+  source:
+    path: infrastructure/helm_charts/workers
+    repoURL: git@github.com:trineracz/katalogizace-backend.git
+    targetRevision: dev
+    helm:
+      valueFiles:
+        - values-dev-local.yaml
+  sources: []
+  project: default
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
