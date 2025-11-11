@@ -15,7 +15,9 @@ from shared.models.workflow.provenance import Step, StepKind, Stage
 from PyZ3950 import zoom
 from shared.workflows.helpers import NameConverter
 from shared.utils import _default_normalizer
-from shared.workflows.tasks.query_catalogues.validators import validate_isbn
+from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+    validate_isbn,
+)
 
 logger = logging.getLogger(__name__)
 
