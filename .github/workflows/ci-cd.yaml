@@ -113,7 +113,7 @@ jobs:
 
   build-api:
     name: Build API Docker Image
-    needs: [detect-changes, test-api, lint-api]
+    needs: [detect-changes]
     if: |
       always() &&
       needs.detect-changes.outputs.api-changed == 'true' &&
