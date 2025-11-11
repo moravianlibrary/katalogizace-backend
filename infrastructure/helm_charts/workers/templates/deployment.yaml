@@ -1,0 +1,83 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-{{ .Chart.Name }}
+spec:
+  replicas: {{ .Values.replicaCount}}
+  selector:
+    matchLabels:
+      {{- toYaml .Values.selectorLabels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- toYaml .Values.selectorLabels | nindent 8 }}
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecret }}
+      containers:
+      - name: backend
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        # resources:
+        #   limits:
+        #     memory: "4Gi"  
+        #     cpu: "2"       
+        #   requests:
+        #     memory: "1Gi"  
+        #     cpu: "500m"    
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        env:
+        - name: MINIO_ENDPOINT
+          value: {{ if .Values.minio.endpoint }}{{ .Values.minio.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
+        - name: HATCHET_CLIENT_TLS_STRATEGY
+          value: {{ .Values.hatchet.tlsStrategy | quote }}
+        - name: HATCHET_CLIENT_HOST
+          value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
+        - name: HATCHET_CLIENT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.hatchet.tokenSecretName }}
+              key: HATCHET_CLIENT_TOKEN
+        - name: MINIO_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.minio.secretName }}
+              key: MINIO_ROOT_USER
+        - name: MINIO_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.minio.secretName }}
+              key: MINIO_ROOT_PASSWORD
+
+        - name: MONGODB_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: uri
+        - name: MONGODB_DB
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: database
+              optional: true
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: llm-api
+              key: API_KEY
+        - name: API_BASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: llm-api
+              key: API_BASE_URL
+        - name: API_MODEL
+          value: "gemini-2.5-flash-lite"
+        ports:
+        - containerPort: {{ .Values.service.targetPort }}

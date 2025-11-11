@@ -1,1 +1,19 @@
 __pycache__
+.env*
+test_storage/
+
+# Sensitive secrets (never commit unsealed secrets!)
+*.unsealed.yaml
+secrets.yaml
+*-unsealed.yaml
+sealed-secrets-key-backup.yaml
+
+# Temporary files
+*.tmp
+*.bak
+
+no-git/
+.vscode/
+.pytest_cache/
+.venv/
+*.tgz

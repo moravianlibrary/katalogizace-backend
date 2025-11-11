@@ -1,83 +1,64 @@
-import io
-import boto3
-from botocore.exceptions import ClientError
-from fastapi import FastAPI, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-import os
+
+from .deps import get_db, get_minio_client, lifespan
+from .routers.books import router as books_router
+from .routers.batches import router as batches_router
+from .routers.catalogue import router as catalogue_router
 import urllib3
 from dotenv import load_dotenv
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from .routers.limiter import limiter
 
-load_dotenv()
+load_dotenv("../../.env_local")
+
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-client = boto3.client(
-    "s3",
-    endpoint_url=os.getenv("MINIO_ENDPOINT"),
-    aws_access_key_id=os.getenv("MINIO_ACCESS_KEY"),
-    aws_secret_access_key=os.getenv("MINIO_SECRET_KEY"),
-    verify=False,
-)
+allow_origin_regex = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
-app = FastAPI()
+app = FastAPI(lifespan=lifespan)
 
-origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+app.include_router(books_router)
+app.include_router(batches_router)
+app.include_router(catalogue_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    # allow_origins=origins,
+    allow_origin_regex=allow_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
-def upload_image(bucket_name: str, object_name: str, data: io.BytesIO, length: int):
+@app.get("/health")
+async def health_check():
+    """
+    Health check endpoint for monitoring and load balancers.
+    Returns 200 if the service is running.
+    """
+    return {"status": "healthy", "service": "katalogizace-api", "version": "0.1.0"}
+
+
+@app.get("/ready")
+async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_client)):
+    """
+    Readiness check endpoint for Kubernetes.
+    Returns 200 only if all dependencies (DB, MinIO) are accessible.
+    """
     try:
-        try:
-            client.head_bucket(Bucket=bucket_name)
-        except ClientError as e:
-            error_code = int(e.response["Error"]["Code"])
-            if error_code == 404:
-                client.create_bucket(Bucket=bucket_name)
-                print(f"Created bucket: {bucket_name}")
-            else:
-                raise e
+        await db.command("ping")
 
-        data.seek(0)
+        minio_client.client.list_buckets()
 
-        result = client.upload_fileobj(
-            data, bucket_name, object_name, ExtraArgs={"ContentType": "image/jpeg"}
+        return {"status": "ready", "mongodb": "connected", "minio": "connected"}
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Service not ready: {str(e)}",
         )
-
-        print(f"Successfully uploaded {object_name} to {bucket_name}")
-
-    except ClientError as e:
-        print(f"Error uploading {object_name}: {e}")
-        raise e
-
-
-@app.get("/")
-def hello():
-    return {"message": "Hello, World!"}
-
-
-@app.post("/upload-images")
-async def receive_images(image_files: list[UploadFile]):
-    images = []
-    for image_file in image_files:
-        content: bytes = await image_file.read()
-        image_stream = io.BytesIO(content)
-
-        try:
-            upload_image("images", image_file.filename, image_stream, len(content))
-            images.append({"filename": image_file.filename, "status": "uploaded"})
-        except ClientError as e:
-            images.append(
-                {"filename": image_file.filename, "status": "failed", "error": str(e)}
-            )
-
-    return {"images": images}

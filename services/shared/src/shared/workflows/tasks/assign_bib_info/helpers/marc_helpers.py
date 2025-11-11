@@ -1,0 +1,699 @@
+import logging
+from typing import Callable, Optional
+from shared.models.domain.bibliography_extraction import BibliographyRecord
+from shared.models.marc.fields import (
+    MarcField,
+    MarcSubfield,
+    Marc008Field,
+    MarcFieldValue,
+    MARCFieldCandidate,
+)
+from shared.models.workflow.context import WorkflowContext
+from shared.models.catalogues.authority import ResponsiblePerson, Role
+from shared.models.workflow.provenance import Step, StepKind, Stage
+
+from PyZ3950 import zoom
+from shared.workflows.helpers import NameConverter
+from shared.utils import _default_normalizer
+from shared.workflows.tasks.query_catalogues.validators import validate_isbn
+
+logger = logging.getLogger(__name__)
+
+
+def add_person_field(
+    workflow_ctx: WorkflowContext,
+    field_id: str,
+    person_name: str,
+    roles: list[Role],
+    is_main: bool,
+    authority_id: str | None = None,
+):
+    steps = []
+    marc_code = "100" if is_main else "700"
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Jméno {person_name} extrahováno z fotografií + OCR přepisu pomocí vLLM. Přiřazení rolí: {', '.join([role.value for role in roles])}.",
+    )
+    steps.append(step_extraction)
+
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole {marc_code} pro osobu {person_name} s rolemi: {', '.join([role.value for role in roles])}.",
+    )
+    steps.append(step_assignment)
+
+    inverted_name = NameConverter.to_inverted_form(person_name) if person_name else None
+    if inverted_name:
+        step_name_conversion = Step(
+            kind=StepKind.NORMALIZATION,
+            description=f"Převedení jména {person_name} na autorskou formu {inverted_name}.",
+        )
+        steps.append(step_name_conversion)
+
+    subfields = [
+        MarcSubfield(
+            code="a",
+            value=inverted_name or person_name or "",
+        ),
+    ]
+    if authority_id:
+        subfields.append(MarcSubfield(code="7", value=authority_id))
+
+    for role in roles:
+        subfields.append(MarcSubfield(code="4", value=role.value))
+
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(ind1=None, ind2=None, subfields=subfields),
+    )
+
+    field = MarcField(
+        id=field_id,
+        marc_code=marc_code,
+        repeatable=(marc_code == "700"),
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+    workflow_ctx.fields.setdefault(marc_code, []).append(field)
+
+
+def process_people(workflow_ctx: WorkflowContext) -> WorkflowContext:
+    people: list[ResponsiblePerson] = workflow_ctx.responsible_persons
+    logger.info(f"Processing {len(people)} people for MARC field assignment")
+
+    direct_creators = [person for person in people if Role.AUTHOR in person.roles]
+
+    if direct_creators:
+        first_author = direct_creators[0]
+        logger.info(f"Assigning main author (100): {first_author.name}")
+        add_person_field(
+            workflow_ctx,
+            first_author.id,
+            first_author.name,
+            first_author.roles,
+            is_main=True,
+        )
+
+        logger.info(f"Assigning {len(direct_creators) - 1} additional authors (700)")
+        for person in direct_creators[1:]:
+            add_person_field(
+                workflow_ctx,
+                person.id,
+                person.name,
+                person.roles,
+                is_main=False,
+            )
+    else:
+        logger.warning("No authors found in extracted bibliography data")
+
+    other_contributors = [p for p in people if p not in direct_creators]
+    if other_contributors:
+        logger.info(
+            f"Assigning {len(other_contributors)} non-author contributors (700)"
+        )
+        for person in other_contributors:
+            add_person_field(
+                workflow_ctx,
+                person.id,
+                person.name,
+                person.roles,
+                False,
+            )
+
+    return workflow_ctx
+
+
+def assign_name_roles(
+    extracted_bibliography_data: BibliographyRecord,
+    normalizer: Callable[[str], str] = _default_normalizer,
+) -> list[ResponsiblePerson]:
+    """
+    Assigns roles to names based on the extracted bibliography data.
+    args:
+        extracted_bibliography_data: The extracted bibliography record
+        normalizer: A function to normalize names (default is _default_normalizer)
+    """
+    role_map = {
+        "authors": Role.AUTHOR,
+        "compilers": Role.COMPILER,
+        "translators": Role.TRANSLATOR,
+        "editors": Role.EDITOR,
+        "illustrators": Role.ILLUSTRATOR,
+        "printers": Role.PRINTER,
+    }
+
+    by_name: dict[str, set[Role]] = {}
+
+    def add_roles(names: Optional[list[str]], role: Role):
+        for raw in names or []:
+            if not raw:
+                continue
+            name = normalizer(raw) if isinstance(raw, str) else raw
+            if not name:
+                continue
+            by_name.setdefault(name, set()).add(role)
+
+    for attr, role in role_map.items():
+        add_roles(getattr(extracted_bibliography_data, attr, None), role)
+
+    for attr, role in role_map.items():
+        add_roles(getattr(extracted_bibliography_data, attr, None), role)
+
+    logger.debug(f"Name-role mapping: {by_name}")
+
+    people: list[ResponsiblePerson] = []
+    for name, roles in by_name.items():
+        people.append(ResponsiblePerson(name=name, roles=list(roles)))
+
+    logger.info(f"Assigned roles to {len(people)} people")
+    return people
+
+
+def assign_f041_language(
+    language: Optional[str],
+    translated_from: Optional[str],
+) -> Optional[MarcField]:
+    """
+    Creates the MARC 041 field for language information. Based on the extracted language data.
+
+    Args:
+        language (Optional[str]): The language of the text.
+        translated_from (Optional[str]): The original language if the text is a translation.
+        processed_image_names (list[str]): List of processed image filenames for the book.
+    Returns:
+        Optional[MarcField]: The assigned MARC field or None if language is not provided
+    """
+    if language is None:
+        return None
+
+    if translated_from is not None:
+        # translated 041
+        # ind = 1
+        # $a kod jazyka textu
+        # $h kod jazyka originalu
+
+        step_extraction = Step(
+            kind=StepKind.EXTRACTION,
+            description=f"Jazyk textu '{language}' a původní jazyk '{translated_from}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
+        )
+        step_assignment = Step(
+            kind=StepKind.ASSIGNMENT,
+            description=f"Přiřazení MARC pole 041 pro jazyk textu '{language}' a původní jazyk '{translated_from}'.",
+        )
+
+        language_of_text = language.strip().lower()
+        translated_from = translated_from.strip().lower()
+        field = MarcField(
+            marc_code="041",
+            repeatable=True,
+            stage=Stage.DRAFT,
+            candidates=[
+                MARCFieldCandidate(
+                    score=0.75,  # extraction default
+                    is_extracted=True,
+                    provenance=[step_extraction, step_assignment],
+                    marc_representation=MarcFieldValue(
+                        ind1="1",
+                        subfields=[
+                            MarcSubfield(code="a", value=language_of_text),
+                            MarcSubfield(code="h", value=translated_from),
+                        ],
+                    ),
+                )
+            ],
+        )
+        return field
+    else:
+        # 008/35-37 only
+        ...
+
+
+def assign_f264_publisher(
+    places_of_publishing: Optional[list[str]],
+    publishers: Optional[list[str]],
+    year_of_publishing: Optional[int],
+) -> Optional[MarcField]:
+    """
+    Creates the MARC 264 field for publisher information. Based on the extracted places of publishing, publishers, and year of publishing data.
+    Args:
+        places_of_publishing: List of places of publishing
+        publishers: List of publisher names
+        year_of_publishing: Year of publishing
+        processed_image_names: List of processed image filenames for the book
+    Returns:
+        Optional[MarcField]: The assigned MARC field or None if no relevant data is provided
+    """
+    if not places_of_publishing and not publishers and not year_of_publishing:
+        return None
+
+    steps = []
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Místo vydání '{places_of_publishing}', vydavatel '{publishers}' a rok vydání '{year_of_publishing}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
+    )
+    steps.append(step_extraction)
+
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 264 pro místo vydání '{places_of_publishing}', vydavatele '{publishers}' a rok vydání '{year_of_publishing}'.",
+    )
+    steps.append(step_assignment)
+
+    # $a - Place of publication
+    subfields = []
+    if places_of_publishing:
+        for place in places_of_publishing:
+            place = place.strip()
+            subfields.append(MarcSubfield(code="a", value=place))
+
+    # $b - Publisher name
+    if publishers:
+        for publisher in publishers:
+            publisher = publisher.strip()
+            subfields.append(MarcSubfield(code="b", value=publisher))
+
+    # $c - Date of publication
+    year = str(year_of_publishing)
+    subfields.append(MarcSubfield(code="c", value=year))
+
+    candidate = MARCFieldCandidate(
+        provenance=[step_extraction, step_assignment],
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2="1",
+            subfields=subfields,
+        ),
+    )
+
+    field = MarcField(
+        marc_code="264",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+    return field
+
+
+def assign_f245_title(
+    extracted_bib_data: BibliographyRecord,
+    workflow_ctx: WorkflowContext,
+) -> Optional[MarcField]:
+    if extracted_bib_data.title is None:
+        return None
+
+    steps = []
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Název '{extracted_bib_data.title}' extrahován z fotografií + OCR přepisu pomocí vLLM.",
+    )
+    steps.append(step_extraction)
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 245 pro název '{extracted_bib_data.title}'.",
+    )
+    steps.append(step_assignment)
+
+    has_main_entry = any(
+        person
+        for person in workflow_ctx.responsible_persons
+        if Role.AUTHOR in person.roles
+    )
+    ind1 = "1" if has_main_entry else "0"
+
+    title = extracted_bib_data.title.strip()
+    ind2 = _count_non_filing_characters(title)
+
+    subfields = []
+
+    subfields.append(MarcSubfield(code="a", value=title))
+
+    b_parts = []
+
+    if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
+        b_parts.append(extracted_bib_data.subtitle.strip())
+
+    if extracted_bib_data.original_title and extracted_bib_data.original_title.strip():
+        b_parts.append(extracted_bib_data.original_title.strip())
+
+    if b_parts:
+        b_value = ""
+        if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
+            b_value = extracted_bib_data.subtitle.strip()
+            if (
+                extracted_bib_data.original_title
+                and extracted_bib_data.original_title.strip()
+            ):
+                b_value += f" = {extracted_bib_data.original_title.strip()}"
+        elif (
+            extracted_bib_data.original_title
+            and extracted_bib_data.original_title.strip()
+        ):
+            b_value = extracted_bib_data.original_title.strip()
+
+        if b_value:
+            subfields.append(MarcSubfield(code="b", value=b_value))
+
+    responsibility_parts = []
+
+    if extracted_bib_data.authors:
+        authors_str = ", ".join(extracted_bib_data.authors)
+        responsibility_parts.append(authors_str)
+
+    other_contributors = []
+    if extracted_bib_data.editors:
+        editors_str = ", ".join(extracted_bib_data.editors)
+        other_contributors.append(
+            f"editor {editors_str}"
+            if len(extracted_bib_data.editors) == 1
+            else f"editoři {editors_str}"
+        )
+
+    if extracted_bib_data.translators:
+        translators_str = ", ".join(extracted_bib_data.translators)
+        other_contributors.append(f"překlad {translators_str}")
+
+    if extracted_bib_data.illustrators:
+        illustrators_str = ", ".join(extracted_bib_data.illustrators)
+        other_contributors.append(f"ilustrace {illustrators_str}")
+
+    if other_contributors:
+        responsibility_parts.extend(other_contributors)
+
+    if responsibility_parts:
+        responsibility_statement = " ; ".join(responsibility_parts)
+        subfields.append(MarcSubfield(code="c", value=responsibility_statement))
+
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(ind1=ind1, ind2=ind2, subfields=subfields),
+    )
+
+    field = MarcField(
+        marc_code="245",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+    return field
+
+
+def _count_non_filing_characters(title: str) -> str:
+    """Count non-filing characters at the beginning of title for MARC 245 second indicator.
+
+    Args:
+        title: The main title string
+
+    Returns:
+        String representation of number of characters to skip for filing
+    """
+    title = title.strip()
+    if not title:
+        return "0"
+
+    # Common articles
+    common_articles = [
+        "the ",
+        "a ",
+        "an ",
+        "der ",
+        "die ",
+        "das ",
+        "le ",
+        "la ",
+        "les ",
+        "un ",
+        "une ",
+    ]
+
+    title_lower = title.lower()
+
+    for article in common_articles:
+        if title_lower.startswith(article):
+            return str(len(article))
+
+    # Check for contractions like "l'" in French
+    if len(title) >= 2 and title_lower[1] == "'":
+        return "2"
+
+    return "0"
+
+
+def assign_f250_edition(
+    edition: Optional[str], processed_image_names: list[str]
+) -> Optional[MarcField]:
+    """
+    Creates the MARC 250 field for edition information. Based on the extracted edition data.
+    Args:
+        edition: The edition information extracted from the book
+        processed_image_names: List of processed image filenames for the book
+    Returns:
+        Optional[MarcField]: The assigned MARC field or None if edition is not provided
+    """
+    if edition is None:
+        return None
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Vydání '{edition}' extrahováno z fotografií + OCR přepisu pomocí vLLM.",
+    )
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 250 pro vydání '{edition}'.",
+    )
+    steps = [step_extraction, step_assignment]
+
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[MarcSubfield(code="a", value=edition.strip())],
+        ),
+    )
+    field = MarcField(
+        marc_code="250",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+    return field
+
+
+def assign_f490_series(
+    series: Optional[str], volume: Optional[str], processed_image_names: list[str]
+) -> Optional[MarcField]:
+    """
+    Creates the MARC 490 field for series information. Based on the extracted series and volume data.
+    Args:
+        series: The series name
+        volume: The volume information within the series
+        processed_image_names: List of processed image filenames for the book
+    Returns:
+        Optional[MarcField]: The assigned MARC field or None if series is not provided
+    """
+    if series is None:
+        return None
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Edice '{series}' a svazek '{volume}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
+    )
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 490 pro edici '{series}' a svazek '{volume}'.",
+    )
+    steps = [step_extraction, step_assignment]
+
+    subfields = [MarcSubfield(code="a", value=series.strip())]
+    if volume:
+        subfields.append(MarcSubfield(code="v", value=volume.strip()))
+
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(ind1="0", ind2="0", subfields=subfields),
+    )
+    field = MarcField(
+        marc_code="490",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+    return field
+
+
+def create_isbn_field(
+    isbn: str,
+) -> MarcField:
+    """
+    Creates MARC 020 field for a VALID ISBN.
+    """
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"ISBN '{isbn}' extrahováno z fotografií + OCR přepisu pomocí vLLM.",
+    )
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 020 pro ISBN '{isbn}'.",
+    )
+    steps = [step_extraction, step_assignment]
+
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[MarcSubfield(code="a", value=isbn.strip())],
+        ),
+    )
+
+    return MarcField(
+        marc_code="020",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+
+def assign_f020_isbn(
+    connection: zoom.Connection,
+    isbn: Optional[str],
+) -> Optional[MarcField]:
+    if isbn is None:
+        logger.debug("No ISBN found in extracted data")
+        return None
+
+    logger.info(f"Validating ISBN: {isbn}")
+
+    if not validate_isbn(connection, isbn):
+        logger.warning(f"ISBN validation failed for: {isbn}")
+        return None
+
+    logger.info(f"ISBN validated successfully: {isbn}")
+
+    return create_isbn_field(isbn)
+
+
+def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008Field:
+    """
+    Assigns the MARC 008 control field based on extracted bibliography data.
+    Mostly placeholder for now.
+    Args:
+
+        extracted_bib_data: The extracted bibliography data
+        processed_image_names: List of processed image filenames for the book
+    Returns:
+        Marc008Field object representing the 008 control field
+    """
+    step = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 008 na základě extrahovaných bibliografických dat.",
+    )
+    language_code = "und"
+    if extracted_bib_data.language:
+        language_code = extracted_bib_data.language.strip().lower()[:3]
+
+    place_code = "xx"  # TODO
+
+    literary_form = "0"  # TODO
+
+    illustrations = None
+    if extracted_bib_data.illustrators:
+        illustrations = "a"
+
+    field_008 = Marc008Field(
+        date_type="s",
+        date1=str(extracted_bib_data.year_of_publishing)
+        if extracted_bib_data.year_of_publishing
+        else None,
+        place_of_publication=place_code,
+        illustrations=illustrations,
+        target_audience=" ",
+        literary_form=literary_form,
+        language=language_code,
+        provenance=[step],
+        stage=Stage.DRAFT,
+    )
+
+    return field_008
+
+
+def assign_fields(
+    workflow_ctx: WorkflowContext, SKC_connection, processed_image_names: list[str]
+):
+    """
+    Assigns candidates to various MARC fields in the workflow context based on extracted bibliography data.
+    Args:
+        workflow_ctx: The workflow context object
+        processed_image_names: List of processed image filenames for the book
+    Returns:
+        None (modifies workflow_ctx in place)
+    """
+    logger.info("Starting MARC field assignment")
+
+    workflow_ctx = process_people(workflow_ctx)
+    extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
+
+    logger.debug("Assigning MARC 008 control field")
+    f008 = assign_f008_control_field(extracted_bibliography_data)
+    workflow_ctx.field_008 = f008
+
+    f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
+    if f020 is not None:
+        workflow_ctx.fields.setdefault("020", []).append(f020)
+
+    f041 = assign_f041_language(
+        extracted_bibliography_data.language,
+        extracted_bibliography_data.translated_from,
+    )
+    if f041 is not None:
+        workflow_ctx.fields.setdefault("041", []).append(f041)
+
+    f245 = assign_f245_title(extracted_bibliography_data, workflow_ctx)
+    if f245 is not None:
+        workflow_ctx.fields.setdefault("245", []).append(f245)
+
+    f250 = assign_f250_edition(
+        extracted_bibliography_data.edition, processed_image_names
+    )
+    if f250 is not None:
+        workflow_ctx.fields.setdefault("250", []).append(f250)
+
+    f264 = assign_f264_publisher(
+        extracted_bibliography_data.publishers,
+        extracted_bibliography_data.places_of_publishing,
+        extracted_bibliography_data.year_of_publishing,
+    )
+    if f264 is not None:
+        workflow_ctx.fields.setdefault("264", []).append(f264)
+
+    f490 = assign_f490_series(
+        extracted_bibliography_data.series,
+        extracted_bibliography_data.volume,
+        processed_image_names,
+    )
+    if f490 is not None:
+        workflow_ctx.fields.setdefault("490", []).append(f490)
+
+    assigned_fields = [k for k, v in workflow_ctx.fields.items() if v]
+    logger.info(
+        f"MARC field assignment complete. Assigned fields: {', '.join(assigned_fields)}"
+    )

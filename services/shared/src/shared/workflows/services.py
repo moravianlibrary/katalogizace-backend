@@ -1,0 +1,137 @@
+import os
+import certifi
+from openai import OpenAI
+from shared import MinIOClient
+from pymongo import AsyncMongoClient
+from typing import Iterable, Callable, TypeVar
+from openai.types.chat import ChatCompletionMessageParam
+import logging
+from shared.db.db_operations import DBBookService
+from dotenv import load_dotenv
+from shared.workflows.connection_pool import Z3950ConnectionPool
+from PyZ3950 import zoom
+import time
+
+load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+class Services:
+    def __init__(self):
+        self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
+        self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
+        self.storage = MinIOClient(
+            endpoint_url=os.getenv("MINIO_ENDPOINT"),
+            access_key=os.getenv("MINIO_ACCESS_KEY"),
+            secret_key=os.getenv("MINIO_SECRET_KEY"),
+        )
+        self.llm = OpenAI(
+            base_url=os.getenv("OPENAI_BASE_URL", "http://localhost:1234/v1"),
+            api_key=os.getenv("OPENAI_API_KEY", "lm-studio"),
+        )
+
+        self.llm_api = OpenAI(
+            base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
+            api_key=os.getenv("API_KEY", "lm-studio"),
+        )
+
+        mongodb_uri = os.getenv(
+            "MONGODB_URI",
+            "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
+        )
+        db_client = AsyncMongoClient(
+            mongodb_uri,
+            serverSelectionTimeoutMS=5000,
+            uuidRepresentation="standard",
+            tls=True,
+            tlsAllowInvalidCertificates=False,
+            tlsCAFile=certifi.where(),
+        )
+
+        mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
+        db = db_client.get_database(mongodb_db)
+        self.db_service = DBBookService(db)
+
+        self.connection_pool = Z3950ConnectionPool()
+
+    def get_aut_connection(self):
+        """Get AUT connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "AUT")
+
+    def get_skc_connection(self):
+        """Get SKC connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
+
+    def with_z3950_retry(
+        self,
+        operation: Callable[[], T],
+        max_retries: int = 3,
+        initial_delay: float = 1.0,
+        operation_name: str = "Z39.50 operation",
+    ) -> T:
+        last_exception = None
+        delay = initial_delay
+
+        for attempt in range(max_retries + 1):
+            try:
+                return operation()
+            except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
+                last_exception = e
+                if attempt < max_retries:
+                    logger.warning(
+                        f"{operation_name} failed (attempt {attempt + 1}/{max_retries + 1}): {e}. "
+                        f"Retrying in {delay}s..."
+                    )
+                    time.sleep(delay)
+                    delay *= 2
+                else:
+                    logger.error(
+                        f"{operation_name} failed after {max_retries + 1} attempts: {e}"
+                    )
+            except Exception as e:
+                logger.error(f"{operation_name} failed with non-retryable error: {e}")
+                raise
+
+        raise last_exception  # type: ignore
+
+    def close_connections(self):
+        """close all z39.50 connections"""
+        self.connection_pool.close_all()
+
+
+class LLMAdapter:
+    def __init__(self, openai_client: OpenAI):
+        """
+
+        args:
+            openai_client: the openai client instance
+        """
+        self.client = openai_client
+
+    def chat_completion(
+        self,
+        model: str,
+        messages: Iterable[ChatCompletionMessageParam],
+        temperature: float = 0.1,
+    ) -> str:
+        logger.info(f"Calling LLM API with model: {model}")
+
+        try:
+            completion = self.client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+            )
+            logger.info(
+                f"LLM API call successful. Tokens used: "
+                f"{getattr(completion.usage, 'total_tokens', 'unknown')}"
+            )
+            if not completion.choices or not completion.choices[0].message.content:
+                raise ValueError("LLM response is empty or malformed")
+            return completion.choices[0].message.content
+        except Exception as e:
+            logger.error(f"LLM API call failed: {e}", exc_info=True)
+            raise

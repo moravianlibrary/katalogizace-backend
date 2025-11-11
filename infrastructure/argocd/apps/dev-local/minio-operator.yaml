@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: minio-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  destination:
+    namespace: minio-operator
+    server: https://kubernetes.default.svc
+  source:
+    path: ""
+    repoURL: https://operator.min.io/
+    targetRevision: "7.1.1"
+    chart: operator
+  sources: []
+  project: default
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true

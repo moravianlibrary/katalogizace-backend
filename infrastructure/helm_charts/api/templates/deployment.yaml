@@ -3,6 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ .Release.Name }}-{{ .Chart.Name }}
+  namespace: {{ .Release.Namespace }}
 spec:
   replicas: {{ .Values.replicaCount}}
   selector:
@@ -16,8 +17,6 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
-        seccompProfile:
-          type: RuntimeDefault
       imagePullSecrets:
       - name: {{ .Values.imagePullSecret }}
       containers:
@@ -25,10 +24,10 @@ spec:
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         resources:
           limits:
-            memory: "4Gi"  
-            cpu: "2"       
+            memory: "512Mi"
+            cpu: "1"       
           requests:
-            memory: "1Gi"  
+            memory: "512Mi"  
             cpu: "500m"    
         securityContext:
           allowPrivilegeEscalation: false
@@ -37,16 +36,41 @@ spec:
             - ALL
         env:
         - name: MINIO_ENDPOINT
-          value: {{ .Values.minio.endpoint | quote }}
+          value: {{ if .Values.minio.endpoint }}{{ .Values.minio.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
+        - name: HATCHET_CLIENT_TLS_STRATEGY
+          value: {{ .Values.hatchet.tlsStrategy | quote }}
+        - name: HATCHET_CLIENT_HOST
+          value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: MINIO_ACCESS_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
-              key: accesskey
+              key: MINIO_ROOT_USER
         - name: MINIO_SECRET_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
-              key: secretkey
+              key: MINIO_ROOT_PASSWORD
+        - name: HATCHET_CLIENT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.hatchet.tokenSecretName }}
+              key: HATCHET_CLIENT_TOKEN
+        - name: API_AUTH_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: API_AUTH_KEY
+        - name: MONGODB_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: uri
+        - name: MONGODB_DB
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.mongodb.secretName }}
+              key: database
+              optional: true
         ports:
         - containerPort: {{ .Values.service.targetPort }}

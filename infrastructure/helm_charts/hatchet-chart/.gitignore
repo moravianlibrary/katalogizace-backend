@@ -1,0 +1,12 @@
+# Never commit unsealed secrets
+hatchet-initial-creds.yaml
+*-unsealed.yaml
+secrets.yaml
+
+no_git/*
+
+# Helm chart dependencies
+charts/
+*.tgz
+
+values-local.yaml
