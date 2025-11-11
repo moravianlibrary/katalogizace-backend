@@ -37,6 +37,38 @@ _HONORIFICS = {
 AUTHORITY_ID_PREFIX_TO_SKIP = ["aun", "fd", "ge", "ch", "kon", "ph", "pm", "sk", "unn"]
 
 
+def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
+    """
+    Validate ISBN by searching the NKC catalog.
+
+    Makes a Z39.50 API call to the SKC catalog to verify the ISBN exists.
+
+    Args:
+        isbn: The ISBN to validate (hyphens and spaces will be cleaned)
+
+    Returns:
+        bool: True if found in catalog, False otherwise
+    """
+    logger.info(f"Validating ISBN via NKC catalog: {isbn}")
+
+    try:
+        result = search_by_isbn(SKC_connection, isbn)
+        is_valid = bool(result)
+
+        if is_valid:
+            logger.info(f"ISBN {isbn} validated successfully via catalog")
+        else:
+            logger.warning(f"ISBN {isbn} not found in catalog")
+
+        return is_valid
+
+    except Exception as e:
+        logger.error(
+            f"ISBN validation failed for {isbn} with error: {e}", exc_info=True
+        )
+        return False
+
+
 def configure_utf8_connection(conn: zoom.Connection):
     """
     Configure a Z39.50 connection to use UTF-8 encoding for queries.
@@ -311,22 +343,21 @@ def search_for_person_AUT_paginated(
             )
             return [], query_str, total_results
         if total_results > 0:
-            i = start_idx
-            while i < end_idx and i < total_results:
+            for i in range(start_idx, min(end_idx, total_results)):
                 record = res[i]
                 raw_data = record.data
                 raw_data = raw_data.encode("latin-1")
                 record = pymarc.Record(data=raw_data)  # type: ignore
                 record_dict = record.as_dict()
                 record_id = record_dict.get("fields", {})[0].get("001", "")
-                i += 1
+
+                # Skip records with excluded prefixes
                 if any(
                     record_id.startswith(prefix) for prefix in id_prefixes_to_exclude
                 ):
                     logger.debug(
                         f"Skipping AUT record ID {record_id} due to excluded prefix"
                     )
-                    end_idx += 1  # Adjust end_idx to compensate for excluded record
                     continue
 
                 record_model = convert_marc_dict_to_existing_record_model(
@@ -336,7 +367,7 @@ def search_for_person_AUT_paginated(
         logger.info(
             f"Returning page {page} with {len(results)} records (total: {total_results})"
         )
-        return results, query_str, len(results)
+        return results, query_str, total_results
     except Exception as e:
         logger.error(f"Error searching AUT for person: {e}")
         return [], query_str, 0
