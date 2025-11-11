@@ -53,6 +53,11 @@ async def list_books(
     List all books - paginated.
 
     Supports filtering by state and batch_id, and returns paginated results.
+
+    Pagination parameters:
+
+        - `page`: Page number (1-indexed, default: 1)
+        - `page_size`: Records per page (1-100, default: 20)
     """
     service = DBBookService(db)
     books, total = await service.get_books_paginated(
@@ -256,6 +261,13 @@ async def get_candidate_provenance(
     candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
     db=Depends(get_db),
 ):
+    """ "
+    Get the provenance steps for a specific candidate in a book.
+
+    Returns the list of provenance steps for the candidate if available.
+    Returns 409 if the book processing is not yet completed.
+    404 is returned if the book or candidate doesn't exist.
+    """
     service = DBBookService(db)
     book = await service.get_book_by_id(book_id)
 
