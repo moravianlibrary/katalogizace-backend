@@ -78,6 +78,8 @@ async def search_AUT_person(
 ):
     """
     Search for people (AUT) by name.
+    You can optionally filter results based on the similarity of the 100$a field to the searched name.
+
         Pagination parameters:
         - `page`: Page number (1-indexed, default: 1)
         - `limit`: Records per page (1-100, default: 10)
@@ -167,12 +169,7 @@ async def search_AUT_multi(
     ] = 10,
 ):
     """
-        Advanced search in the AUT catalogue with multiple attributes combined with AND logic.
-
-        This endpoint supports pagination for handling large result sets efficiently.
-
-        This endpoint is for searching with multiple attribute-value pairs,
-        where all conditions must be satisfied (AND).
+        Search in the AUT catalogue with multiple attributes combined with AND.
 
         Example: Find a person named "Čapek" born in "1890":
         ```json
@@ -265,7 +262,7 @@ async def search_AUT_all_fields(
     query: Annotated[
         str,
         Query(
-            description="The search term to look for in any field (Anywhere / 1035 attribute).",
+            description="The search term to look for in any field (1035 attribute == anywhere).",
         ),
     ],
     page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
@@ -274,7 +271,12 @@ async def search_AUT_all_fields(
     ] = 10,
 ):
     """
-    Search AUT by a generic query in all fields (Anywhere / 1035 attribute).
+    Search AUT by a generic query in all fields (1035 attribute == anywhere).
+    Pagination parameters:
+
+        - `page`: Page number (1-indexed, default: 1)
+        - `limit`: Records per page (1-100, default: 10)
+
     """
     records, query_str, total = search_aut_generic(
         AUT_connection, queries=[(AUTAttribute.ANYWHERE, query)], page=page, limit=limit
