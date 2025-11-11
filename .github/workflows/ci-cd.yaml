@@ -140,7 +140,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}/api
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-api
           tags: |
             type=ref,event=branch
             type=sha,prefix={{branch}}-
@@ -188,7 +188,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ github.repository }}/workers
+          images: ${{ env.REGISTRY }}/${{ github.repository }}-workers
           tags: |
             type=ref,event=branch
             type=sha,prefix={{branch}}-
