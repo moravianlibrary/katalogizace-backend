@@ -57,7 +57,7 @@ def register(workflow, services: Services, parents=None):
             )
             cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
             extracted_bibliography_data = clean_record(
-                llm_client, "gemini-2.5-flash", cleaning_prompt
+                llm_client, services.text_model, cleaning_prompt
             )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             workflow_ctx.responsible_persons = assign_name_roles(
