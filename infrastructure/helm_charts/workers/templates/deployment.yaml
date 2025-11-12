@@ -78,6 +78,6 @@ spec:
               name: llm-api
               key: API_BASE_URL
         - name: API_MODEL
-          value: "gemini-2.5-flash-lite"
+          value: {{ .Values.llm.model | quote }}
         ports:
         - containerPort: {{ .Values.service.targetPort }}
