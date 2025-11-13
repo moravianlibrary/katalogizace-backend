@@ -78,7 +78,7 @@ def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
     - The places of publishing should be kept as they are.
 
     return the processed record in the same json format as it is on the input, following this schema, do not include any other text:
-    {BibliographyRecord.model_json_schema()}
+
     
     {extracted_bibliography.model_dump_json(indent=2)}
     """

@@ -100,6 +100,7 @@ year_pattern = r"\d{4}"
 def convert_marc_dict_to_existing_record_model(
     record_dict: dict[str, Any],
     record_id: str,
+    source: str,
     record_assessment_score: Optional[QualityScore] = None,
 ) -> ExistingMarcRecord:
     rec = {}
@@ -127,6 +128,7 @@ def convert_marc_dict_to_existing_record_model(
     rec["special_fields"] = special_fields
     rec["normal_fields"] = normal_fields
     rec["record_id"] = record_id
+    rec["source"] = source
     if record_assessment_score:
         rec["quality_assessment"] = record_assessment_score
     existing_record = ExistingMarcRecord.model_validate(rec)
@@ -188,7 +190,10 @@ def search_for_existing_records(
         ):
             if quality_assessment and record_dict:
                 existing_marc_record = convert_marc_dict_to_existing_record_model(
-                    record_dict, quality_assessment.record_id, quality_assessment.score
+                    record_dict,
+                    quality_assessment.record_id,
+                    source="SKC",
+                    record_assessment_score=quality_assessment.score,
                 )
                 records.append(existing_marc_record)
         return records
@@ -218,7 +223,6 @@ def search_for_existing_records(
         return []
 
     query = zoom.Query("PQF", query_str)
-    print(query_str)
     logger.info("PQF query (SKC): %s", query_str)
 
     res = connection.search(query)
@@ -238,7 +242,10 @@ def search_for_existing_records(
                 continue
             if record_dict is not None and quality_assessment is not None:
                 existing_marc_record = convert_marc_dict_to_existing_record_model(
-                    record_dict, quality_assessment.record_id, quality_assessment.score
+                    record_dict,
+                    quality_assessment.record_id,
+                    source="SKC",
+                    record_assessment_score=quality_assessment.score,
                 )
                 existing_records.append(existing_marc_record)
 
@@ -284,95 +291,6 @@ def filter_people_records_100_a(
     return passing_records
 
 
-def search_for_person_AUT(
-    connection: zoom.Connection, person_name: str, or_surname: bool = False
-) -> Tuple[list[ExistingMarcRecord], str]:
-    page_num = 1
-    fetched_records = []
-    first_page_results, query_str, total_results = search_for_person_AUT_paginated(
-        connection, person_name, or_surname, page=page_num, limit=100
-    )
-
-    fetched_records.extend(first_page_results)
-
-    while len(fetched_records) < total_results:
-        page_num += 1
-        if len(fetched_records) < total_results:
-            next_page_results, _, _ = search_for_person_AUT_paginated(
-                connection, person_name, or_surname, page=page_num, limit=100
-            )
-            fetched_records.extend(next_page_results)
-        else:
-            break
-    return fetched_records, query_str
-
-
-def search_for_person_AUT_paginated(
-    connection: zoom.Connection,
-    person_name: str,
-    or_surname: bool = False,
-    page: int = 1,
-    limit: int = 100,
-    id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
-) -> Tuple[List[ExistingMarcRecord], str, int]:
-    results = []
-    query_str = None
-
-    q_person_whole_name = _strip_honorifics(person_name)
-    q_person_surname = person_name.split(" ")[-1]
-    if or_surname:
-        query_str = f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
-    else:
-        query_str = f'@attr 1=1003 "{q_person_whole_name}"'
-    query = zoom.Query(
-        "PQF",
-        query_str,
-    )
-
-    logger.info(query_str)
-    try:
-        res = connection.search(query)
-        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
-        total_results = len(res)
-
-        start_idx = (page - 1) * limit
-        end_idx = start_idx + limit
-        if start_idx >= total_results and total_results > 0:
-            logger.warning(
-                f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
-            )
-            return [], query_str, total_results
-        if total_results > 0:
-            for i in range(start_idx, min(end_idx, total_results)):
-                record = res[i]
-                raw_data = record.data
-                raw_data = raw_data.encode("latin-1")
-                record = pymarc.Record(data=raw_data)  # type: ignore
-                record_dict = record.as_dict()
-                record_id = record_dict.get("fields", {})[0].get("001", "")
-
-                # Skip records with excluded prefixes
-                if any(
-                    record_id.startswith(prefix) for prefix in id_prefixes_to_exclude
-                ):
-                    logger.debug(
-                        f"Skipping AUT record ID {record_id} due to excluded prefix"
-                    )
-                    continue
-
-                record_model = convert_marc_dict_to_existing_record_model(
-                    record_dict, record_id
-                )
-                results.append(record_model)
-        logger.info(
-            f"Returning page {page} with {len(results)} records (total: {total_results})"
-        )
-        return results, query_str, total_results
-    except Exception as e:
-        logger.error(f"Error searching AUT for person: {e}")
-        return [], query_str, 0
-
-
 def search_aut_by_id(
     connection: zoom.Connection, record_id: str
 ) -> Optional[ExistingMarcRecord]:
@@ -395,7 +313,7 @@ def search_aut_by_id(
             record_dict = marc_record.as_dict()
             record_id = record_dict.get("001", {}).get("data", "")
             record_model = convert_marc_dict_to_existing_record_model(
-                record_dict, record_id
+                record_dict, record_id, source="AUT"
             )
             return record_model
 
@@ -403,7 +321,6 @@ def search_aut_by_id(
             return None
 
     except Exception as e:
-        print(e)
         logger.error(f"Error searching AUT by ID {record_id}: {e}")
         return None
     # finally:
@@ -492,7 +409,7 @@ def search_aut_generic(
                 record_dict = marc_record.as_dict()
                 record_id = record_dict.get("001", {}).get("data", "")
                 record_model = convert_marc_dict_to_existing_record_model(
-                    record_dict, record_id
+                    record_dict, record_id, source="AUT"
                 )
 
                 results.append(record_model)
@@ -509,6 +426,97 @@ def search_aut_generic(
     #     conn.close()
 
 
+def search_for_person_AUT(
+    connection: zoom.Connection, person_name: str, or_surname: bool = False
+) -> Tuple[list[ExistingMarcRecord], str]:
+    page_num = 1
+    _, query_str, total_results = search_for_person_AUT_paginated(
+        connection, person_name, or_surname, page=page_num, limit=0
+    )
+
+    fetched_records = []
+
+    if total_results == 0:
+        return fetched_records, query_str
+
+    remaining_results, _, _ = search_for_person_AUT_paginated(
+        connection, person_name, or_surname, page=page_num, limit=total_results
+    )
+
+    fetched_records.extend(remaining_results)
+
+    return fetched_records, query_str
+
+
+def search_for_person_AUT_paginated(
+    connection: zoom.Connection,
+    person_name: str,
+    or_surname: bool = False,
+    page: int = 1,
+    limit: int = 100,
+    id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
+) -> Tuple[List[ExistingMarcRecord], str, int]:
+    results = []
+    query_str = None
+
+    q_person_whole_name = _strip_honorifics(person_name)
+    q_person_surname = person_name.split(" ")[-1]
+    if or_surname:
+        query_str = f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
+    else:
+        query_str = f'@attr 1=1003 "{q_person_whole_name}"'
+    query = zoom.Query(
+        "PQF",
+        query_str,
+    )
+
+    logger.info(query_str)
+    try:
+        res = connection.search(query)
+        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
+        total_results = len(res)
+
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+        if start_idx >= total_results and total_results > 0:
+            logger.warning(
+                f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
+            )
+            return [], query_str, total_results
+        if total_results > 0:
+            for i in range(start_idx, min(end_idx, total_results)):
+                record = res[i]
+                raw_data = record.data
+                raw_data = raw_data.encode("latin-1")
+
+                record = pymarc.Record(data=raw_data)  # type: ignore
+                record_dict = record.as_dict()
+                record_id = record_dict.get("fields", {})[0].get("001", "")
+
+                # Skip records with excluded prefixes
+                if any(
+                    record_id.startswith(prefix) for prefix in id_prefixes_to_exclude
+                ):
+                    logger.debug(
+                        f"Skipping AUT record ID {record_id} due to excluded prefix"
+                    )
+                    continue
+
+                record_model = convert_marc_dict_to_existing_record_model(
+                    record_dict, record_id, source="AUT"
+                )
+                results.append(record_model)
+        logger.info(
+            f"Returning page {page} with {len(results)} records (total: {total_results})"
+        )
+        return results, query_str, total_results
+    except Exception as e:
+        logger.error(f"Error searching AUT for person: {e}")
+        return [], query_str, 0
+
+
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
 # conn.databaseName = "AUT"
 # configure_utf8_connection(conn)
+
+# res, q = search_for_person_AUT(conn, "Vítězslav Hálek")

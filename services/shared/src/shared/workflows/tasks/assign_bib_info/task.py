@@ -5,9 +5,9 @@ from datetime import timedelta
 from shared.workflows.services import Services, LLMAdapter
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.context import WorkflowContext
-from .prompt import get_extraction_prompt, get_cleaning_prompt
+from .prompt import get_extraction_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
-from .helpers.llm_helpers import extract_bib_info, clean_record
+from .helpers.llm_helpers import extract_bib_info
 from .helpers.marc_helpers import assign_fields, assign_name_roles
 
 logger = logging.getLogger(__name__)
@@ -55,10 +55,18 @@ def register(workflow, services: Services, parents=None):
             extracted_bibliography_data = extract_bib_info(
                 llm_client, services.vision_model, extraction_prompt, base64_images
             )
-            cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
-            extracted_bibliography_data = clean_record(
-                llm_client, services.text_model, cleaning_prompt
-            )
+            # cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
+            # print(
+            #     "Extracted bibliography data before cleaning:",
+            #     extracted_bibliography_data,
+            # )
+            # extracted_bibliography_data = clean_record(
+            #     llm_client, services.text_model, cleaning_prompt
+            # )
+            # print(
+            #     "Extracted bibliography data after cleaning:",
+            #     extracted_bibliography_data,
+            # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             workflow_ctx.responsible_persons = assign_name_roles(
                 extracted_bibliography_data
