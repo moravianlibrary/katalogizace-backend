@@ -18,12 +18,13 @@ from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from shared.storage import MinIOClient
 from shared.models.domain.book import BookRecord
+from shared.models.marc.records import ExistingMarcRecord
 from shared.models.api.responses import (
-    BookResultResponse,
     PaginatedBooksResponse,
     BookStatusResponse,
     BookUploadResponse,
     CandidateProvenanceResponse,
+    BookResultResponse,
 )
 from shared.models.workflow.provenance import Step
 from shared.workflows import digitization_workflow
@@ -201,6 +202,38 @@ async def upload_book_images(
     )
 
 
+@router.post("/{book_id}/revision", response_model=BookUploadResponse)
+@limiter.limit("10/minute")
+async def submit_book_revision(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    revised_record: ExistingMarcRecord,
+    db=Depends(get_db),
+):
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    await db.book_records.update_one(
+        {"book_id": book_id},
+        {"$set": {"last_edited_record": revised_record.model_dump()}},
+    )
+    return BookUploadResponse(
+        book_id=book.book_id,
+        state=book.state,
+        hatchet_workflow_id=book.hatchet_workflow_id,
+        batch_id=book.batch_id,
+        image_ids=book.image_ids,
+        created_at=book.created_at,
+    )
+
+
 @router.get("/{book_id}/rerun", response_model=BookUploadResponse)
 @limiter.limit("10/minute")
 async def rerun_book_workflow(
@@ -331,6 +364,7 @@ async def get_book_result(
         image_ids=book.image_ids,
         extracted_marc_record=book.extracted_marc_record,
         existing_marc_records=book.existing_marc_records,
+        last_edited_record=book.last_edited_record,
         created_at=book.created_at,
         modified_at=book.modified_at,
         error_message=book.error_message,
@@ -363,7 +397,6 @@ async def get_book_image(
     """
     service = DBBookService(db)
     book = await service.get_book_by_id(book_id)
-    print(book)
 
     if not book:
         raise HTTPException(
