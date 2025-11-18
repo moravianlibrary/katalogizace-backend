@@ -1,4 +1,5 @@
 minio-tenant:
+  env: prod
   enabled: true
   tenant:
     name: myminio-tenant

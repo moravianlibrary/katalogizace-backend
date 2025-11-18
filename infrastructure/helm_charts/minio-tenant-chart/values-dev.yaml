@@ -1,4 +1,5 @@
 minio-tenant:
+  env: dev
   enabled: true
   tenant:
     name: myminio-tenant
