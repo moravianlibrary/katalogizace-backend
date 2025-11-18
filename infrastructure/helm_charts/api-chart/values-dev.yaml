@@ -1,4 +1,5 @@
 replicaCount: 1
+env: dev
 image:
   repository: ghcr.io/vojtam/katalogizace-fastapi
   tag: "0.1.27"

@@ -1,4 +1,5 @@
 hatchet:
+  env: prod
   namespace: katalogizace
   enabled: true
   sharedConfig:
