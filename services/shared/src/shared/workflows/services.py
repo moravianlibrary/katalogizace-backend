@@ -23,6 +23,9 @@ class Services:
     def __init__(self):
         self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
         self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
+        self.udpipe_service_url = os.getenv(
+            "UDPIPE_SERVICE_URL", "http://localhost:8001"
+        )
         self.storage = MinIOClient(
             endpoint_url=os.getenv("MINIO_ENDPOINT"),
             access_key=os.getenv("MINIO_ACCESS_KEY"),

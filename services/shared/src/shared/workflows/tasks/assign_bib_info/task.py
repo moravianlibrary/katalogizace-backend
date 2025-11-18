@@ -8,7 +8,8 @@ from shared.models.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
 from .helpers.llm_helpers import extract_bib_info
-from .helpers.marc_helpers import assign_fields, assign_name_roles
+from .helpers.marc_helpers import assign_fields
+from .helpers.people_fields import assign_name_roles
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +70,8 @@ def register(workflow, services: Services, parents=None):
             # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             workflow_ctx.responsible_persons = assign_name_roles(
-                extracted_bibliography_data
+                extracted_bibliography_data,
+                udpipe_service_url=services.udpipe_service_url,
             )
             with services.get_skc_connection() as SKC_connection:
                 assign_fields(workflow_ctx, SKC_connection, processed_image_names)

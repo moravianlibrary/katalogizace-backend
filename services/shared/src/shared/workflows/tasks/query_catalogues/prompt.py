@@ -37,5 +37,4 @@ def get_person_disambiguation_prompt(
             Ensure your response follows this schema, for each record, return a json dict specifying the given information: \n
             {PersonDisambiguationOutput.model_json_schema()}
             """
-
     return prompt

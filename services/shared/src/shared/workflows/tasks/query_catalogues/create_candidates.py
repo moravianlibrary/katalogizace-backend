@@ -75,7 +75,7 @@ def process_people(
                     aut_conn,
                     services,
                     extracted_bib_data,
-                    first_author.name,
+                    first_author.lemmatized_name,
                     f100_field,
                     first_author.roles,
                     extracted_candidate_steps,
@@ -110,7 +110,7 @@ def process_people(
                             aut_conn,
                             services,
                             extracted_bib_data,
-                            person.name,
+                            person.lemmatized_name,
                             person_field,
                             person.roles,
                             extracted_candidate_steps,
@@ -139,7 +139,7 @@ def process_people(
                             aut_conn,
                             services,
                             extracted_bib_data,
-                            person.name,
+                            person.lemmatized_name,
                             person_field,
                             person.roles,
                         )
@@ -251,6 +251,7 @@ def fetch_aut_from_viaf_records(
         person_record.authority_ids = viaf_record.authority_ids
         candidates.append(person_record)
 
+    logger.info(f"Fetched {len(candidates)} AUT records based on NKC IDs from VIAF")
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
         description=f"Vyhledávání v AUT podle NKC ID získaných z VIAF. Nalezeno {len(candidates)} záznamů.",
@@ -272,15 +273,21 @@ def search_aut_candidates(
         aut_connection, authorized_person_name, or_surname=False
     )
 
-    candidates = [
-        extract_person_info(record, "AUT") for record in aut_candidates_raw
-    ] + [extract_person_info(record, "AUT") for record in aut_candidates_auth]
+    ids = []
+    candidates_marc_records = []
+    candidates_info = []
+    for candidate_marc in aut_candidates_raw + aut_candidates_auth:
+        if candidate_marc.record_id not in ids:
+            ids.append(candidate_marc.record_id)
+            candidate_info = extract_person_info(candidate_marc, "AUT")
+            candidates_marc_records.append(candidate_marc)
+            candidates_info.append(candidate_info)
 
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
-        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates)} záznamů.",
+        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates_info)} záznamů.",
     )
-    return candidates, step
+    return candidates_info, step
 
 
 def merge_and_deduplicate_candidates(
@@ -290,7 +297,7 @@ def merge_and_deduplicate_candidates(
     Merge candidates from VIAF and direct AUT search, removing duplicates.
     VIAF candidates take precedence (they have more metadata).
     """
-    merged = list(viaf_aut_candidates)
+    merged = viaf_aut_candidates
     viaf_ids = {c.record_id for c in viaf_aut_candidates if c.record_id}
 
     added_count = 0
