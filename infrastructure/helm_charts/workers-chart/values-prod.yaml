@@ -27,3 +27,6 @@ hatchet:
 
 llm:
   model: "google/gemini-2.5-flash-lite"
+
+udpipe:
+  serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"

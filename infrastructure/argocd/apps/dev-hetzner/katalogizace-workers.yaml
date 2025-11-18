@@ -10,7 +10,7 @@ spec:
     namespace: katalogizace
     server: https://kubernetes.default.svc
   source:
-    path: infrastructure/helm_charts/workers
+    path: infrastructure/helm_charts/workers-chart
     repoURL: git@github.com:trineracz/katalogizace-backend.git
     targetRevision: dev
     helm:

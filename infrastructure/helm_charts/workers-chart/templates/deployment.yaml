@@ -40,6 +40,8 @@ spec:
           value: {{ .Values.hatchet.tlsStrategy | quote }}
         - name: HATCHET_CLIENT_HOST
           value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
+        - name: UDPIPE_SERVICE_URL
+          value: {{ .Values.udpipe.serviceUrl | quote }}
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:
             secretKeyRef:
