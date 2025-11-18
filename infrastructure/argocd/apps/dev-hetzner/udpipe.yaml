@@ -15,7 +15,7 @@ spec:
     targetRevision: dev
     helm:
       valueFiles:
-        - values.yaml
+        - values-dev.yaml
   sources: []
   project: default
   syncPolicy:
