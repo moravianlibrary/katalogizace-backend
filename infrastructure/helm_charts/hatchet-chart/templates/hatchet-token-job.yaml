@@ -148,8 +148,6 @@ spec:
               echo "$TOKEN" > /shared/token
           envFrom:
             - secretRef:
-                name: hatchet-config
-            - secretRef:
                 name: hatchet-shared-config
           volumeMounts:
             - name: token-volume
