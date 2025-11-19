@@ -9,9 +9,7 @@ metadata:
   labels:
     app: hatchet-token-creator
   annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "1"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    argocd.argoproj.io/sync-wave: "10"
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -21,9 +19,7 @@ metadata:
   labels:
     app: hatchet-token-creator
   annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "2"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    argocd.argoproj.io/sync-wave: "10"
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
@@ -37,9 +33,7 @@ metadata:
   labels:
     app: hatchet-token-creator
   annotations:
-    "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-weight": "3"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    argocd.argoproj.io/sync-wave: "10"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -57,11 +51,10 @@ metadata:
   labels:
     app: hatchet-create-token
   annotations:
-    "helm.sh/hook": post-install,post-upgrade
-    "helm.sh/hook-weight": "5"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    argocd.argoproj.io/sync-wave: "20"
 spec:
-  ttlSecondsAfterFinished: 300  
+  ttlSecondsAfterFinished: 300
+  activeDeadlineSeconds: 600
   backoffLimit: 5
   template:
     metadata:
