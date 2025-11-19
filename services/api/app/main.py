@@ -10,15 +10,15 @@ from dotenv import load_dotenv
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .routers.limiter import limiter
+import os
 
 load_dotenv("../../.env_local")
 
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-allow_origin_regex = r"http://(localhost|127\.0\.0\.1)(:\d+)?"
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title="Katalogizace API", lifespan=lifespan)
 
 app.include_router(books_router)
 app.include_router(batches_router)
@@ -27,7 +27,7 @@ app.include_router(catalogue_router)
 app.add_middleware(
     CORSMiddleware,
     # allow_origins=origins,
-    allow_origin_regex=allow_origin_regex,
+    allow_origins=[os.getenv("WEBAPP_URL_CORS", "*")],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
