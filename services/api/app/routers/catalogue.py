@@ -147,7 +147,6 @@ async def get_AUT_record_by_id(
     return {"record": record}
 
 
-# TODO: pagination - when there are too many results, the whole call takes too long
 @router.post("/AUT/search", response_model=PaginatedAuthorSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_multi(

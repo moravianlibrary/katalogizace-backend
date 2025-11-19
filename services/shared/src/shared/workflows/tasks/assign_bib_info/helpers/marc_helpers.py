@@ -17,6 +17,13 @@ from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
     validate_isbn,
 )
 
+from shared.models.protocols import LLMClient
+from shared.workflows.tasks.assign_bib_info.helpers.llm_helpers import (
+    normalize_publisher_name_llm,
+)
+
+from shared.workflows.helpers.udpipe import normalize_name_udpipe
+
 logger = logging.getLogger(__name__)
 
 
@@ -83,6 +90,9 @@ def assign_f264_publisher(
     places_of_publishing: Optional[list[str]],
     publishers: Optional[list[str]],
     year_of_publishing: Optional[int],
+    udpipe_service_url: str,
+    llm_client=None,
+    text_model: Optional[str] = None,
 ) -> Optional[MarcField]:
     """
     Creates the MARC 264 field for publisher information. Based on the extracted places of publishing, publishers, and year of publishing data.
@@ -122,14 +132,32 @@ def assign_f264_publisher(
     if publishers:
         for publisher in publishers:
             publisher = publisher.strip()
-            subfields.append(MarcSubfield(code="b", value=publisher))
+            if llm_client and text_model:
+                publisher_normalized = normalize_publisher_name_llm(
+                    publisher, llm_client, text_model
+                )
+            else:
+                publisher_normalized = normalize_name_udpipe(
+                    publisher, udpipe_service_url
+                )
+
+            if publisher != publisher_normalized:
+                step_normalization = Step(
+                    kind=StepKind.NORMALIZATION,
+                    description=f"Normalizace názvu vydavatele '{publisher}' na '{publisher_normalized}'.",
+                )
+                logger.info(
+                    f"Normalized publisher name from '{publisher}' to '{publisher_normalized}'"
+                )
+                steps.append(step_normalization)
+            subfields.append(MarcSubfield(code="b", value=publisher_normalized))
 
     # $c - Date of publication
     year = str(year_of_publishing)
     subfields.append(MarcSubfield(code="c", value=year))
 
     candidate = MARCFieldCandidate(
-        provenance=[step_extraction, step_assignment],
+        provenance=steps,
         is_extracted=True,
         score=0.75,
         marc_representation=MarcFieldValue(
@@ -485,7 +513,12 @@ def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008
 
 
 def assign_fields(
-    workflow_ctx: WorkflowContext, SKC_connection, processed_image_names: list[str]
+    workflow_ctx: WorkflowContext,
+    SKC_connection,
+    processed_image_names: list[str],
+    llm_client: LLMClient,
+    udpipe_service_url: str = "http://localhost:8001",
+    text_model: Optional[str] = None,
 ):
     """
     Assigns candidates to various MARC fields in the workflow context based on extracted bibliography data.
@@ -526,9 +559,12 @@ def assign_fields(
         workflow_ctx.fields.setdefault("250", []).append(f250)
 
     f264 = assign_f264_publisher(
-        extracted_bibliography_data.publishers,
         extracted_bibliography_data.places_of_publishing,
+        extracted_bibliography_data.publishers,
         extracted_bibliography_data.year_of_publishing,
+        udpipe_service_url,
+        llm_client,
+        text_model,
     )
     if f264 is not None:
         workflow_ctx.fields.setdefault("264", []).append(f264)

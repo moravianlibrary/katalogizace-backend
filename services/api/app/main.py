@@ -26,7 +26,6 @@ app.include_router(catalogue_router)
 
 app.add_middleware(
     CORSMiddleware,
-    # allow_origins=origins,
     allow_origins=[os.getenv("WEBAPP_URL_CORS", "*")],
     allow_credentials=True,
     allow_methods=["*"],

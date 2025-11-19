@@ -4,6 +4,10 @@ import sys
 import urllib.error
 import urllib.request
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 def perform_request(server, method, params={}):
     if not params:
@@ -113,3 +117,86 @@ def lemmatize_text(input_text: str, service_url) -> str:
         else:
             lemmatized_text += record["lemma"] + " "
     return lemmatized_text.strip()
+
+
+def extract_names_from_string(input_text: str, service_url) -> list[str]:
+    """
+    Extracts names from input text
+    e.g. "ilustroval Josef Lada a Karel Čapek" -> ["Josef Lada", "Karel Čapek"]
+    """
+    response = process(service_url, input_text)
+    records = parse_response(response)
+
+    names = []
+    current_name_parts = []
+    allowed_adps = {"z", "von", "van", "de", "di", "da", "le", "la", "du"}
+
+    for i, record in enumerate(records):
+        upos = record["upos"]
+        lemma = record["lemma"]
+        feats = record["feats"].split("|")
+        feats_dict = {
+            feat.split("=")[0]: feat.split("=")[1] for feat in feats if "=" in feat
+        }
+        form = record["form"]
+
+        # If we hit a conjunction (and) or a comma, flush the current name
+        if upos == "CCONJ" or lemma == ",":
+            if current_name_parts:
+                names.append(" ".join(current_name_parts))
+                current_name_parts = []
+            continue
+
+        # Keep proper nouns and adjectives (often part of names)
+        if upos in ["PROPN", "ADJ"] or feats_dict.get("Foreign") == "Yes":
+            # Skip participles acting as adjectives (e.g. "Illustrováno")
+            if upos == "ADJ" and feats_dict.get("VerbForm") == "Part":
+                continue
+
+            if feats_dict.get("NameType") == "Geo":
+                # e.g. "Jan Roháč z Dubé" -> add z Dubé as part of the name - no lemma
+                current_name_parts.append(form)
+            else:
+                current_name_parts.append(lemma)
+        elif upos == "ADP":
+            if lemma.lower() in allowed_adps:
+                current_name_parts.append(form)
+        elif (
+            feats_dict.get("Abbr") == "Yes"
+            and i < len(records) - 2
+            and records[i + 1]["upos"] == "PUNCT"
+            and records[i + 2]["upos"] == "PROPN"
+        ):
+            current_name_parts.append(form + f"{records[i + 1]['form']}")
+
+    if current_name_parts:
+        names.append(" ".join(current_name_parts))
+    return names
+
+
+def normalize_name_udpipe(name: str, service_url: str) -> str:
+    response = process(service_url, name)
+    records = parse_response(response)
+    normalized_name_parts = []
+    for i, record in enumerate(records):
+        upos = record["upos"]
+        lemma = record["lemma"]
+        feats = record["feats"].split("|")
+        feats_dict = {
+            feat.split("=")[0]: feat.split("=")[1] for feat in feats if "=" in feat
+        }
+        form = record["form"]
+
+        if upos in ["PROPN"]:
+            normalized_name_parts.append(lemma)
+        elif (
+            feats_dict.get("Abbr") == "Yes"
+            and i < len(records) - 2
+            and records[i + 1]["upos"] == "PUNCT"
+            and records[i + 2]["upos"] == "PROPN"
+        ):
+            normalized_name_parts.append(form + f"{records[i + 1]['form']}")
+        else:  # for other parts of speech, keep the original form
+            normalized_name_parts.append(form)
+
+    return " ".join(normalized_name_parts).strip()

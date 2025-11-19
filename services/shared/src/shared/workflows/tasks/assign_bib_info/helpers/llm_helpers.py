@@ -10,6 +10,29 @@ from shared.utils import try_and_parse_response
 logger = logging.getLogger(__name__)
 
 
+def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "system",
+            "content": "Jsi pomocník pro normalizaci českých názvů nakladatelství. Tvým úkolem je převést zadaný název do 1. pádu (nominativu). Odpovídej pouze normalizovaným názvem, nic jiného.",
+        },
+        {
+            "role": "user",
+            "content": f"Převeď název nakladatele '{name}' do 1. pádu (nominativu). Pokud je již v 1. pádu, vrať jej beze změny. Pokud se jedná o jméno osoby, také jej převeď do 1. pádu.",
+        },
+    ]
+    try:
+        normalized_name = llm_client.chat_completion(
+            model=model,
+            messages=messages,
+            temperature=0.1,
+        )
+        return normalized_name.strip()
+    except Exception as e:
+        logger.error(f"LLM normalization failed for {name}: {e}")
+        return name
+
+
 def prepare_extraction_content(
     prompt: str, base64_images: list[str]
 ) -> list[ChatCompletionContentPartParam]:

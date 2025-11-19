@@ -10,7 +10,7 @@ from shared.models.marc.fields import (
 from shared.models.workflow.context import WorkflowContext
 from shared.models.catalogues.authority import ResponsiblePerson, Role
 from shared.models.workflow.provenance import Step, StepKind, Stage
-from shared.workflows.helpers.udpipe import is_proper_noun, lemmatize_text
+from shared.workflows.helpers.udpipe import is_proper_noun, extract_names_from_string
 from shared.workflows.helpers import NameConverter
 from shared.utils import _default_normalizer
 
@@ -65,13 +65,18 @@ def assign_name_roles(
             )
             continue
         raw_name = NameConverter._strip_honorifics(name)
-        lemmatized_name = lemmatize_text(raw_name, udpipe_service_url)
-        logger.info(f"raw_name: {name} | Lemmatized name: {lemmatized_name}")
-        people.append(
-            ResponsiblePerson(
-                name=name, lemmatized_name=lemmatized_name, roles=list(roles)
+        lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
+        for lemmatized_candidate_name in lemmatized_names:
+            logger.info(
+                f"raw_name: {name} | Lemmatized name: {lemmatized_candidate_name}"
             )
-        )
+            people.append(
+                ResponsiblePerson(
+                    name=name,
+                    lemmatized_name=lemmatized_candidate_name,
+                    roles=list(roles),
+                )
+            )
     logger.info(f"Assigned roles to {len(people)} people")
     return people
 

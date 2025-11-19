@@ -6,7 +6,7 @@ from shared.models.catalogues.disambiguate import (
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 import logging
 from shared.utils import try_and_parse_response
-from .prompt import get_person_disambiguation_prompt
+from .disambiguation_prompt import get_person_disambiguation_prompt
 
 
 logger = logging.getLogger(__name__)

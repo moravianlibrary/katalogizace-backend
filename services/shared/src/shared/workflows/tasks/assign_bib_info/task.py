@@ -74,7 +74,14 @@ def register(workflow, services: Services, parents=None):
                 udpipe_service_url=services.udpipe_service_url,
             )
             with services.get_skc_connection() as SKC_connection:
-                assign_fields(workflow_ctx, SKC_connection, processed_image_names)
+                assign_fields(
+                    workflow_ctx,
+                    SKC_connection,
+                    processed_image_names,
+                    udpipe_service_url=services.udpipe_service_url,
+                    llm_client=llm_client,
+                    text_model=services.text_model,
+                )
 
             logger.info(
                 f"Successfully completed assign_bib_info task for book: {input.book_id}"
