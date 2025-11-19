@@ -1,7 +1,7 @@
 replicaCount: 1
 image:
   repository: ghcr.io/vojtam/hatchet-worker
-  tag: "0.1.26"
+  tag: "0.1.29"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
@@ -27,3 +27,6 @@ hatchet:
 
 llm:
   model: "google/gemini-2.5-flash-lite"
+
+udpipe:
+  serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"
