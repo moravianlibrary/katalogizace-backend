@@ -20,9 +20,10 @@ def get_extraction_prompt(OCR_text: str) -> str:
     12. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
     13. **printers**: The names of the printers / print house, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "printed by"
     14. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    15. **language**: The language of the book.
-    16. **translated_from**: The original language of the book. Only applicable if the book is translated.
-    17. **isbn**: ISBN identifier if present.
+    15. **bibliographic antecedents**: Any bibliographic antecedents mentioned, e.g. authors of previous editions or related works.
+    16. **language**: The language of the book.
+    17. **translated_from**: The original language of the book. Only applicable if the book is translated.
+    18. **isbn**: ISBN identifier if present.
 
     A single person can have multiple roles.
 
@@ -58,6 +59,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
         "editors": null,
         "printers": null,
         "compilers": ["Lubomír Novák"],
+        "bibliographic_antecedents": ["Anna Nováková", "Luděk Novotný"],
         "language": "cze",
         "translated_from": "eng",
         "isbn": null

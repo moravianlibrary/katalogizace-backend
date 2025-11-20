@@ -21,6 +21,7 @@ class BibliographyRecord(BaseModel):
     editors: Optional[list[str]] = None
     printers: Optional[list[str]] = None
     compilers: Optional[list[str]] = None
+    bibliographic_antecedents: Optional[list[str]] = None
 
     number_of_pages: Optional[int] = None
     language: Optional[str] = None

@@ -35,6 +35,7 @@ def assign_name_roles(
         "editors": Role.EDITOR,
         "illustrators": Role.ILLUSTRATOR,
         "printers": Role.PRINTER,
+        "bibliographic_antecedents": Role.ANTECEDENT,
     }
 
     by_name: dict[str, set[Role]] = {}
@@ -58,6 +59,17 @@ def assign_name_roles(
 
     people: list[ResponsiblePerson] = []
     for name, roles in by_name.items():
+        raw_name = NameConverter._strip_honorifics(name)
+        lemmatized_names = [raw_name]
+        if Role.PRINTER in roles:
+            people.append(
+                ResponsiblePerson(
+                    name=name,
+                    lemmatized_name=raw_name,
+                    roles=list(roles),
+                )
+            )
+            continue
         try:
             is_name_proper_noun = is_proper_noun(name, udpipe_service_url)
             if not is_name_proper_noun:
@@ -67,7 +79,6 @@ def assign_name_roles(
                 continue
         except Exception as e:
             logger.error(f"Error checking if name '{name}' is a proper noun: {e}")
-        raw_name = NameConverter._strip_honorifics(name)
         try:
             lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
         except Exception as e:

@@ -196,7 +196,11 @@ def search_for_existing_records(
                     record_assessment_score=quality_assessment.score,
                 )
                 records.append(existing_marc_record)
-        return records
+        if records:
+            logger.info(
+                f"Found {len(records)} existing records by ISBN {isbn}, skipping further search."
+            )
+            return records
 
     query_parts = []
     if title:
@@ -515,8 +519,8 @@ def search_for_person_AUT_paginated(
         return [], query_str, 0
 
 
-# conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "AUT"
-# configure_utf8_connection(conn)
+conn = zoom.Connection("aleph.nkp.cz", 9991)
+conn.databaseName = "SKC"
+configure_utf8_connection(conn)
 
 # res, q = search_for_person_AUT(conn, "Vítězslav Hálek")
