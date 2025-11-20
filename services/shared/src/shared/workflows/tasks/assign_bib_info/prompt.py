@@ -9,7 +9,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
     3. **original title**: The original title of the book if it is a translation
     4. **original subtitle**: The original subtitle of the book if it is a translation
     3. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Do not add prefixes like "by" or "written by"
-    4. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present).
+    4. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze").
     5. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
     6. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
     7. **series**: The book series.
@@ -47,7 +47,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
         "original title": null,
         "original subtitle": null,
         "authors": ["John Doe"],
-        "places_of_publishing": ["PRAHA"],
+        "places_of_publishing": ["V Brně"],
         "year_of_publishing": 1971,
         "edition": "druhé přepracované vydání",
         "series": null,
@@ -71,7 +71,7 @@ def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
     Clean up the given bibliography record extracted from book title page so that it can be turned into MARC record later.
     
     rules: 
-    - All names (of both people and corporations) should be in nominative. e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
+    - Everything should be in nominative case e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
     - Fix spelling mistakes in names.
     - Keep the casing.
     - There should not be any prefixes or roles in front of the names (such as "translated by"). 

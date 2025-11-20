@@ -59,7 +59,12 @@ def perform_request(server, method, params={}):
 
 
 def is_proper_noun(word: str, service_url) -> bool:
-    response = process(service_url, word)
+    try:
+        response = process(service_url, word)
+    except Exception as e:
+        logger.error(f"Error processing word '{word}' for proper noun check: {e}")
+        raise e
+
     records = parse_response(response)
     propn_present = any([record["upos"] == "PROPN" for record in records])
     return propn_present
@@ -108,7 +113,11 @@ def parse_response(response: str) -> list[dict[str, str]]:
 
 
 def lemmatize_text(input_text: str, service_url) -> str:
-    response = process(service_url, input_text)
+    try:
+        response = process(service_url, input_text)
+    except Exception as e:
+        logger.error(f"Error processing text '{input_text}' for lemmatization: {e}")
+        raise e
     records = parse_response(response)
     lemmatized_text = ""
     for record in records:
@@ -124,7 +133,11 @@ def extract_names_from_string(input_text: str, service_url) -> list[str]:
     Extracts names from input text
     e.g. "ilustroval Josef Lada a Karel Čapek" -> ["Josef Lada", "Karel Čapek"]
     """
-    response = process(service_url, input_text)
+    try:
+        response = process(service_url, input_text)
+    except Exception as e:
+        logger.error(f"Error processing text '{input_text}' for name extraction: {e}")
+        raise e
     records = parse_response(response)
 
     names = []
@@ -175,7 +188,11 @@ def extract_names_from_string(input_text: str, service_url) -> list[str]:
 
 
 def normalize_name_udpipe(name: str, service_url: str) -> str:
-    response = process(service_url, name)
+    try:
+        response = process(service_url, name)
+    except Exception as e:
+        logger.error(f"Error processing name '{name}' for normalization: {e}")
+        raise e
     records = parse_response(response)
     normalized_name_parts = []
     for i, record in enumerate(records):

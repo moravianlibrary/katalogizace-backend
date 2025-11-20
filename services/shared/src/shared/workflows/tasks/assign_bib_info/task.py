@@ -77,10 +77,9 @@ def register(workflow, services: Services, parents=None):
                 assign_fields(
                     workflow_ctx,
                     SKC_connection,
-                    processed_image_names,
+                    text_model=services.text_model,
                     udpipe_service_url=services.udpipe_service_url,
                     llm_client=llm_client,
-                    text_model=services.text_model,
                 )
 
             logger.info(

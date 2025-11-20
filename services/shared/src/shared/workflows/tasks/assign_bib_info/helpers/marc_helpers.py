@@ -20,6 +20,7 @@ from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
 from shared.models.protocols import LLMClient
 from shared.workflows.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
+    normalize_series_name_llm,
 )
 
 from shared.workflows.helpers.udpipe import normalize_name_udpipe
@@ -52,7 +53,7 @@ def assign_f041_language(
 
         step_extraction = Step(
             kind=StepKind.EXTRACTION,
-            description=f"Jazyk textu '{language}' a původní jazyk '{translated_from}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
+            description=f"Jazyk textu '{language}' a původní jazyk '{translated_from}' extrahovány z fotografií pomocí vLLM.",
         )
         step_assignment = Step(
             kind=StepKind.ASSIGNMENT,
@@ -86,6 +87,63 @@ def assign_f041_language(
         ...
 
 
+def f264_publisher_steps(
+    places_of_publishing: Optional[list[str]],
+    publishers: Optional[list[str]],
+    normalized_publishers: Optional[list[str]],
+    year_of_publishing: Optional[int],
+) -> list[Step]:
+    steps = []
+    step_extraction_description = ""
+    step_assignment_description = "Přiřazení MARC pole 264 pro"
+    if places_of_publishing:
+        step_extraction_description += (
+            f"Místa vydání '{', '.join(places_of_publishing)}'"
+        )
+        step_assignment_description += (
+            f" místo vydání '{', '.join(places_of_publishing)}'"
+        )
+    if publishers:
+        step_extraction_description += f", vydavatelé '{', '.join(publishers)}'"
+    if year_of_publishing:
+        step_extraction_description += f" a rok vydání '{year_of_publishing}'"
+        step_assignment_description += f" rok vydání '{year_of_publishing}'"
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=step_extraction_description.lstrip(", ")
+        + " extrahovány z fotografií pomocí vLLM.",
+    )
+
+    steps.append(step_extraction)
+    if (
+        publishers
+        and normalized_publishers
+        and len(normalized_publishers) == len(publishers)
+    ):
+        normalization_descriptions = ""
+        for original, normalized in zip(publishers, normalized_publishers):
+            if original != normalized:
+                normalization_descriptions += (
+                    f"Normalizace názvu vydavatele '{original}' na '{normalized}'. "
+                )
+            step_assignment_description += f", vydavatel '{normalized}'"
+
+        if normalization_descriptions:
+            step_normalization = Step(
+                kind=StepKind.NORMALIZATION,
+                description=normalization_descriptions,
+            )
+            steps.append(step_normalization)
+
+    step_extraction = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=step_assignment_description + ".",
+    )
+    steps.append(step_extraction)
+    return steps
+
+
 def assign_f264_publisher(
     places_of_publishing: Optional[list[str]],
     publishers: Optional[list[str]],
@@ -107,20 +165,6 @@ def assign_f264_publisher(
     if not places_of_publishing and not publishers and not year_of_publishing:
         return None
 
-    steps = []
-
-    step_extraction = Step(
-        kind=StepKind.EXTRACTION,
-        description=f"Místo vydání '{places_of_publishing}', vydavatel '{publishers}' a rok vydání '{year_of_publishing}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
-    )
-    steps.append(step_extraction)
-
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 264 pro místo vydání '{places_of_publishing}', vydavatele '{publishers}' a rok vydání '{year_of_publishing}'.",
-    )
-    steps.append(step_assignment)
-
     # $a - Place of publication
     subfields = []
     if places_of_publishing:
@@ -129,6 +173,7 @@ def assign_f264_publisher(
             subfields.append(MarcSubfield(code="a", value=place))
 
     # $b - Publisher name
+    normalized_publishers = []
     if publishers:
         for publisher in publishers:
             publisher = publisher.strip()
@@ -141,20 +186,20 @@ def assign_f264_publisher(
                     publisher, udpipe_service_url
                 )
 
+            normalized_publishers.append(publisher_normalized)
             if publisher != publisher_normalized:
-                step_normalization = Step(
-                    kind=StepKind.NORMALIZATION,
-                    description=f"Normalizace názvu vydavatele '{publisher}' na '{publisher_normalized}'.",
-                )
                 logger.info(
                     f"Normalized publisher name from '{publisher}' to '{publisher_normalized}'"
                 )
-                steps.append(step_normalization)
             subfields.append(MarcSubfield(code="b", value=publisher_normalized))
 
+    steps = f264_publisher_steps(
+        places_of_publishing, publishers, normalized_publishers, year_of_publishing
+    )
     # $c - Date of publication
-    year = str(year_of_publishing)
-    subfields.append(MarcSubfield(code="c", value=year))
+    if year_of_publishing:
+        year = str(year_of_publishing)
+        subfields.append(MarcSubfield(code="c", value=year))
 
     candidate = MARCFieldCandidate(
         provenance=steps,
@@ -188,7 +233,7 @@ def assign_f245_title(
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
-        description=f"Název '{extracted_bib_data.title}' extrahován z fotografií + OCR přepisu pomocí vLLM.",
+        description=f"Název '{extracted_bib_data.title}' extrahován z fotografií pomocí vLLM.",
     )
     steps.append(step_extraction)
     step_assignment = Step(
@@ -326,7 +371,7 @@ def _count_non_filing_characters(title: str) -> str:
 
 
 def assign_f250_edition(
-    edition: Optional[str], processed_image_names: list[str]
+    edition: Optional[str],
 ) -> Optional[MarcField]:
     """
     Creates the MARC 250 field for edition information. Based on the extracted edition data.
@@ -341,7 +386,7 @@ def assign_f250_edition(
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
-        description=f"Vydání '{edition}' extrahováno z fotografií + OCR přepisu pomocí vLLM.",
+        description=f"Vydání '{edition}' extrahováno z fotografií pomocí vLLM.",
     )
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
@@ -369,8 +414,41 @@ def assign_f250_edition(
     return field
 
 
+def f490_series_steps(
+    series: str, series_normalized_name: Optional[str], volume: Optional[str]
+) -> list[Step]:
+    steps = []
+    step_extraction_description = f"Informace o edici {series}"
+
+    if volume:
+        step_extraction_description += f" a svazku '{volume}'"
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=step_extraction_description
+        + " extrahovány z fotografií pomocí vLLM.",
+    )
+    steps.append(step_extraction)
+    if series and series_normalized_name and series != series_normalized_name:
+        step_normalization = Step(
+            kind=StepKind.NORMALIZATION,
+            description=f"Normalizace názvu edice '{series}' na '{series_normalized_name}'.",
+        )
+        series = series_normalized_name
+        steps.append(step_normalization)
+
+    step_assignment_description = f"Přiřazení MARC pole 490 pro edici {series}"
+    if volume:
+        step_assignment_description += f" a svazek '{volume}'"
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=step_assignment_description + ".",
+    )
+    steps.append(step_assignment)
+    return steps
+
+
 def assign_f490_series(
-    series: Optional[str], volume: Optional[str], processed_image_names: list[str]
+    series: Optional[str], volume: Optional[str], llm_client: LLMClient, text_model: str
 ) -> Optional[MarcField]:
     """
     Creates the MARC 490 field for series information. Based on the extracted series and volume data.
@@ -384,15 +462,12 @@ def assign_f490_series(
     if series is None:
         return None
 
-    step_extraction = Step(
-        kind=StepKind.EXTRACTION,
-        description=f"Edice '{series}' a svazek '{volume}' extrahovány z fotografií + OCR přepisu pomocí vLLM.",
-    )
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 490 pro edici '{series}' a svazek '{volume}'.",
-    )
-    steps = [step_extraction, step_assignment]
+    series_normalized = normalize_series_name_llm(series, llm_client, text_model)
+
+    steps = f490_series_steps(series, series_normalized, volume)
+    if series_normalized and series != series_normalized:
+        logger.info(f"Normalized series name from '{series}' to '{series_normalized}'")
+        series = series_normalized
 
     subfields = [MarcSubfield(code="a", value=series.strip())]
     if volume:
@@ -515,10 +590,9 @@ def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008
 def assign_fields(
     workflow_ctx: WorkflowContext,
     SKC_connection,
-    processed_image_names: list[str],
+    text_model: str,
     llm_client: LLMClient,
     udpipe_service_url: str = "http://localhost:8001",
-    text_model: Optional[str] = None,
 ):
     """
     Assigns candidates to various MARC fields in the workflow context based on extracted bibliography data.
@@ -552,9 +626,7 @@ def assign_fields(
     if f245 is not None:
         workflow_ctx.fields.setdefault("245", []).append(f245)
 
-    f250 = assign_f250_edition(
-        extracted_bibliography_data.edition, processed_image_names
-    )
+    f250 = assign_f250_edition(extracted_bibliography_data.edition)
     if f250 is not None:
         workflow_ctx.fields.setdefault("250", []).append(f250)
 
@@ -572,7 +644,8 @@ def assign_fields(
     f490 = assign_f490_series(
         extracted_bibliography_data.series,
         extracted_bibliography_data.volume,
-        processed_image_names,
+        llm_client,
+        text_model,
     )
     if f490 is not None:
         workflow_ctx.fields.setdefault("490", []).append(f490)

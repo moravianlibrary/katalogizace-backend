@@ -58,14 +58,21 @@ def assign_name_roles(
 
     people: list[ResponsiblePerson] = []
     for name, roles in by_name.items():
-        is_name_proper_noun = is_proper_noun(name, udpipe_service_url)
-        if not is_name_proper_noun:
-            logger.warning(
-                f"Name '{name}' does not appear to be a proper noun. Skipping role assignment."
-            )
-            continue
+        try:
+            is_name_proper_noun = is_proper_noun(name, udpipe_service_url)
+            if not is_name_proper_noun:
+                logger.warning(
+                    f"Name '{name}' does not appear to be a proper noun. Skipping role assignment."
+                )
+                continue
+        except Exception as e:
+            logger.error(f"Error checking if name '{name}' is a proper noun: {e}")
         raw_name = NameConverter._strip_honorifics(name)
-        lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
+        try:
+            lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
+        except Exception as e:
+            logger.error(f"Error lemmatizing name '{name}': {e}")
+            lemmatized_names = [raw_name]
         for lemmatized_candidate_name in lemmatized_names:
             logger.info(
                 f"raw_name: {name} | Lemmatized name: {lemmatized_candidate_name}"
