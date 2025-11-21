@@ -7,10 +7,11 @@ from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
 from shared.db.db_operations import DBBookService
-from dotenv import load_dotenv
 from shared.workflows.connection_pool import Z3950ConnectionPool
 from PyZ3950 import zoom
 import time
+from pydantic import BaseModel
+from dotenv import load_dotenv
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
@@ -31,14 +32,12 @@ class Services:
             access_key=os.getenv("MINIO_ACCESS_KEY"),
             secret_key=os.getenv("MINIO_SECRET_KEY"),
         )
-        self.llm = OpenAI(
-            base_url=os.getenv("OPENAI_BASE_URL", "http://localhost:1234/v1"),
-            api_key=os.getenv("OPENAI_API_KEY", "lm-studio"),
-        )
 
-        self.llm_api = OpenAI(
-            base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
-            api_key=os.getenv("API_KEY", "lm-studio"),
+        self.llm_api = LLMAdapter(
+            OpenAI(
+                base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
+                api_key=os.getenv("API_KEY", "lm-studio"),
+            )
         )
 
         mongodb_uri = os.getenv(
@@ -137,4 +136,39 @@ class LLMAdapter:
             return completion.choices[0].message.content
         except Exception as e:
             logger.error(f"LLM API call failed: {e}", exc_info=True)
+            raise
+
+    def chat_completion_structured_output(
+        self,
+        model: str,
+        messages: Iterable[ChatCompletionMessageParam],
+        response_format: type[BaseModel],  # Accepts the Pydantic Class
+        temperature: float = 0.1,
+    ) -> BaseModel:
+        logger.info(f"Calling LLM API with model: {model}")
+
+        try:
+            completion = self.client.beta.chat.completions.parse(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                response_format=response_format,
+            )
+
+            usage = getattr(completion.usage, "total_tokens", "unknown")
+            logger.info(f"Structured LLM call successful. Tokens used: {usage}")
+
+            parsed_response = completion.choices[0].message.parsed
+
+            if not parsed_response:
+                if completion.choices[0].message.refusal:
+                    raise ValueError(
+                        f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                    )
+                raise ValueError("LLM failed to parse structure")
+
+            return parsed_response
+
+        except Exception as e:
+            logger.error(f"Structured LLM call failed: {e}", exc_info=True)
             raise

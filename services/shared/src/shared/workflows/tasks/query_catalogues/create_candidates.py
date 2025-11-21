@@ -335,7 +335,11 @@ def disambiguate_and_attach_candidates(
         )
         batch_candidates = candidates[i : i + 15]
         disambiguation_result = disambiguate_LLM(
-            services, batch_candidates, extracted_bib_data, roles
+            services.llm_api,
+            services.text_model,
+            batch_candidates,
+            extracted_bib_data,
+            roles,
         )
         record_assessments_results.extend(disambiguation_result.record_assessments)
 

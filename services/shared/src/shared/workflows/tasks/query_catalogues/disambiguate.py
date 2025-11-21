@@ -7,13 +7,14 @@ from shared.models.domain.bibliography_extraction import BibliographyRecord
 import logging
 from shared.utils import try_and_parse_response
 from .disambiguation_prompt import get_person_disambiguation_prompt
-
+from shared.models.protocols import LLMClient
 
 logger = logging.getLogger(__name__)
 
 
 def disambiguate_LLM(
-    services,
+    llm_client: LLMClient,
+    model: str,
     candidates_person_info: list[PersonRecord],
     extracted_bib_data: BibliographyRecord,
     roles: list[Role],
@@ -21,12 +22,12 @@ def disambiguate_LLM(
 ) -> PersonDisambiguationOutput:
     logger.info(
         f"Calling LLM for person disambiguation with {len(candidates_person_info)} candidates, "
-        f"model: {services.text_model}"
+        f"model: {model}"
     )
 
     try:
-        completion = services.llm_api.chat.completions.create(
-            model=services.text_model,
+        result = llm_client.chat_completion(
+            model=model,
             messages=[
                 {
                     "role": "user",
@@ -42,15 +43,10 @@ def disambiguate_LLM(
             ],
             temperature=temperature,
         )
-        logger.info(
-            f"LLM disambiguation call successful. Tokens used: "
-            f"{getattr(completion.usage, 'total_tokens', 'unknown')}"
-        )
+
     except Exception as e:
         logger.error(f"LLM disambiguation call failed: {e}", exc_info=True)
         raise
-
-    result = completion.choices[0].message.content
 
     try:
         result_dict = try_and_parse_response(result)

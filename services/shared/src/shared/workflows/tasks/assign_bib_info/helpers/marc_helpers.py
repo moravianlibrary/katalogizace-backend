@@ -13,6 +13,7 @@ from shared.models.catalogues.authority import Role
 from shared.models.workflow.provenance import Step, StepKind, Stage
 from shared.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
 from PyZ3950 import zoom
+from shared.models.workflow.physical_description import PhysicalDescription
 from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
     validate_isbn,
 )
@@ -587,6 +588,44 @@ def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008
     return field_008
 
 
+def assign_f300_physical_description(
+    physical_description: Optional[PhysicalDescription],
+) -> Optional[MarcField]:
+    if physical_description is None:
+        return None
+
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
+    )
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
+    )
+    steps = [step_extraction, step_assignment]
+
+    subfield = MarcSubfield(
+        code="a", value=f"{physical_description.last_page_number} stran"
+    )
+    candidate = MARCFieldCandidate(
+        provenance=steps,
+        is_extracted=True,
+        score=0.75,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[subfield],
+        ),
+    )
+    field = MarcField(
+        marc_code="300",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
 def assign_fields(
     workflow_ctx: WorkflowContext,
     SKC_connection,
@@ -640,6 +679,10 @@ def assign_fields(
     )
     if f264 is not None:
         workflow_ctx.fields.setdefault("264", []).append(f264)
+
+    f300 = assign_f300_physical_description(workflow_ctx.physical_description)
+    if f300 is not None:
+        workflow_ctx.fields.setdefault("300", []).append(f300)
 
     f490 = assign_f490_series(
         extracted_bibliography_data.series,

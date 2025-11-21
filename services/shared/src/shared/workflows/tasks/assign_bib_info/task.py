@@ -2,7 +2,7 @@ import logging
 from hatchet_sdk import Context
 from datetime import timedelta
 
-from shared.workflows.services import Services, LLMAdapter
+from shared.workflows.services import Services
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt
@@ -42,16 +42,25 @@ def register(workflow, services: Services, parents=None):
         except Exception as e:
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
             raise e
-        processed_image_names = services.storage.list_book_images(
-            "images", input.book_id, "processed"
-        )
+
+        images_for_extraction = [
+            img.image_id
+            for img in workflow_ctx.image_refs.images
+            if img.page_type == "Impressum" or img.page_type == "TitlePage"
+        ]
+        if not images_for_extraction:
+            images_for_extraction = services.storage.list_book_images(
+                workflow_ctx.image_refs.bucket, input.book_id, "processed"
+            )
         logger.info(
-            f"Found {len(processed_image_names)} processed images for book {input.book_id}"
+            f"Found {len(images_for_extraction)} processed images for book {input.book_id}"
         )
-        llm_client = LLMAdapter(services.llm_api)
+        llm_client = services.llm_api
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
-            images = download_images(services.storage, processed_image_names)
+            images = download_images(
+                services.storage, images_for_extraction, workflow_ctx.image_refs.bucket
+            )
             base64_images = get_images_for_extraction(images)
             extracted_bibliography_data = extract_bib_info(
                 llm_client, services.vision_model, extraction_prompt, base64_images

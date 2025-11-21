@@ -8,8 +8,18 @@ from shared.workflows.services import Services
 from shared.models.workflow.state import TaskState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
+from .classify_pages import classify_images, assign_page_types
+from .physical_description import extract_physical_description
+from typing import Optional
 
 logger = logging.getLogger(__name__)
+
+
+def get_last_numbered_page_name(page_types) -> Optional[str]:
+    for page in page_types:
+        if page.page_type == "EndPage":
+            return page.image_id
+    return None
 
 
 def register(workflow, services: Services):
@@ -50,12 +60,26 @@ def register(workflow, services: Services):
             )
             processed.append(processed_img)
 
+        image_classification = classify_images(
+            processed, services.llm_api, services.vision_model
+        )
+        image_refs = [
+            f"{input.book_id}/processed/{raw_image_names[i].split('/')[-1]}"
+            for i in range(len(raw_image_names))
+        ]
+        page_types = assign_page_types(image_refs, "images", image_classification)
+        last_numbered_page = get_last_numbered_page_name(page_types.images)
+        physical_description = None
+        if last_numbered_page:
+            last_numbered_page_index = image_refs.index(last_numbered_page)
+            last_page_image = processed[last_numbered_page_index]
+            physical_description = extract_physical_description(
+                last_page_image, services.llm_api, services.vision_model
+            )
         workflow_ctx = WorkflowContext(
             book_id=input.book_id,
-            image_refs=[
-                f"images/{input.book_id}/processed/{raw_image_names[i].split('/')[-1]}"
-                for i in range(len(raw_image_names))
-            ],
+            image_refs=page_types,
+            physical_description=physical_description,
             raw_ocr_text="",
             raw_extracted_bibliography=BibliographyRecord(),
             fields=dict(),
