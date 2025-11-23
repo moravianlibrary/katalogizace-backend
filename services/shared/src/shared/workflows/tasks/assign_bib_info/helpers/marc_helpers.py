@@ -9,7 +9,7 @@ from shared.models.marc.fields import (
     MARCFieldCandidate,
 )
 from shared.models.workflow.context import WorkflowContext
-from shared.models.catalogues.authority import Role
+from shared.models.catalogues.authority import ResponsiblePerson, Role
 from shared.models.workflow.provenance import Step, StepKind, Stage
 from shared.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
 from PyZ3950 import zoom
@@ -590,6 +590,7 @@ def assign_f008_control_field(extracted_bib_data: BibliographyRecord) -> Marc008
 
 def assign_f300_physical_description(
     physical_description: Optional[PhysicalDescription],
+    illustrated: bool,
 ) -> Optional[MarcField]:
     if physical_description is None:
         return None
@@ -603,10 +604,21 @@ def assign_f300_physical_description(
         description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
     )
     steps = [step_extraction, step_assignment]
+    subfields = []
+    if illustrated:
+        steps.append(
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description="Kniha má ilustrátora, přiřazení $b ilustrace.",
+            )
+        )
+        subfield_b = MarcSubfield(code="b", value="ilustrace")
+        subfields.append(subfield_b)
 
-    subfield = MarcSubfield(
+    subfield_a = MarcSubfield(
         code="a", value=f"{physical_description.last_page_number} stran"
     )
+    subfields.append(subfield_a)
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,
@@ -614,7 +626,7 @@ def assign_f300_physical_description(
         marc_representation=MarcFieldValue(
             ind1=None,
             ind2=None,
-            subfields=[subfield],
+            subfields=subfields,
         ),
     )
     field = MarcField(
@@ -624,6 +636,41 @@ def assign_f300_physical_description(
         candidates=[candidate],
     )
     return field
+
+
+def assign_f336_content_type() -> Optional[MarcField]:
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 336 pro typ obsahu 'text'.",
+    )
+    candidate = MARCFieldCandidate(
+        provenance=[step_assignment],
+        is_extracted=False,
+        score=1.0,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[
+                MarcSubfield(code="a", value="text"),
+                MarcSubfield(code="b", value="txt"),
+                MarcSubfield(code="2", value="rdacontent"),
+            ],
+        ),
+    )
+    field = MarcField(
+        marc_code="336",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
+def is_role_present(responsible_persons: list[ResponsiblePerson], role: Role) -> bool:
+    for person in responsible_persons:
+        if role in person.roles:
+            return True
+    return False
 
 
 def assign_fields(
@@ -680,9 +727,16 @@ def assign_fields(
     if f264 is not None:
         workflow_ctx.fields.setdefault("264", []).append(f264)
 
-    f300 = assign_f300_physical_description(workflow_ctx.physical_description)
+    illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
+    f300 = assign_f300_physical_description(
+        workflow_ctx.physical_description, illustrated
+    )
     if f300 is not None:
         workflow_ctx.fields.setdefault("300", []).append(f300)
+
+    f336 = assign_f336_content_type()
+    if f336 is not None:
+        workflow_ctx.fields.setdefault("336", []).append(f336)
 
     f490 = assign_f490_series(
         extracted_bibliography_data.series,
