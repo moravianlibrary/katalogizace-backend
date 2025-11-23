@@ -29,6 +29,55 @@ from shared.workflows.helpers.udpipe import normalize_name_udpipe
 logger = logging.getLogger(__name__)
 
 
+def assign_f040_cataloging_source(
+    library_sigla: Optional[str],
+    language_of_cataloging: str = "cze",
+    cataloging_rules: str = "rda",
+) -> Optional[MarcField]:
+    """
+    Creates the MARC 040 field for cataloging source information. Based on the provided library sigla.
+
+    Args:
+        library_sigla (Optional[str]): The library sigla associated with the book.
+    Returns:
+        MarcField: The assigned MARC field
+    """
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 040. $b jazyk katalogizace 'cze', $e použita norma 'rda'.",
+    )
+    subfields = []
+    if library_sigla is not None:
+        step_assignment = Step(
+            kind=StepKind.ASSIGNMENT,
+            description=f"Přiřazení MARC pole 040 pro agenturu zajišťující katalogizaci: '{library_sigla}'. $b jazyk katalogizace '{language_of_cataloging}', $e použita norma '{cataloging_rules}'.",
+        )
+        subfield_a = MarcSubfield(code="a", value=library_sigla.strip())
+        subfields.append(subfield_a)
+
+    subfields.append(MarcSubfield(code="b", value=language_of_cataloging))
+    subfields.append(MarcSubfield(code="e", value=cataloging_rules))
+
+    candidate = MARCFieldCandidate(
+        provenance=[step_assignment],
+        is_extracted=False,
+        score=1.0,
+        marc_representation=MarcFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=subfields,
+        ),
+    )
+
+    field = MarcField(
+        marc_code="040",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
 def assign_f041_language(
     language: Optional[str],
     translated_from: Optional[str],
@@ -700,6 +749,10 @@ def assign_fields(
     f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
     if f020 is not None:
         workflow_ctx.fields.setdefault("020", []).append(f020)
+
+    f040 = assign_f040_cataloging_source(workflow_ctx.library_sigla)
+    if f040 is not None:
+        workflow_ctx.fields.setdefault("040", []).append(f040)
 
     f041 = assign_f041_language(
         extracted_bibliography_data.language,
