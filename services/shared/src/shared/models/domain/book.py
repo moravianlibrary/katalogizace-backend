@@ -24,6 +24,7 @@ class BookRecordInfo(BaseModel):
 
 class BookRecord(BookRecordInfo):
     extracted_marc_record: dict[str, Any] | None = None
+    library_sigla: Optional[str] = None
     existing_marc_records: list[ExistingMarcRecord] = Field(default_factory=list)
     last_edited_record: Optional[ExistingMarcRecord] = None
     provenance: dict[str, list[Step]] = Field(default_factory=dict)

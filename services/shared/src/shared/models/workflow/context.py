@@ -11,7 +11,7 @@ class WorkflowContext(BaseModel):
     book_id: str
     image_refs: BookImagesClassification
     physical_description: Optional[PhysicalDescription] = None
-
+    library_sigla: Optional[str] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)
     raw_ocr_text: str = ""
     raw_extracted_bibliography: BibliographyRecord

@@ -79,6 +79,7 @@ def register(workflow, services: Services):
         workflow_ctx = WorkflowContext(
             book_id=input.book_id,
             image_refs=page_types,
+            library_sigla=input.library_sigla,
             physical_description=physical_description,
             raw_ocr_text="",
             raw_extracted_bibliography=BibliographyRecord(),

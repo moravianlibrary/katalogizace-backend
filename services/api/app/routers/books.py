@@ -133,6 +133,7 @@ async def upload_book_images(
     api_key: Annotated[str, Depends(get_api_key)],
     image_files: list[UploadFile],
     batch_id: Optional[str] = None,
+    library_sigla: Optional[str] = None,
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
 ):
@@ -142,6 +143,7 @@ async def upload_book_images(
     Args:
         image_files: List of image files to process
         batch_id: Optional batch ID to group multiple books together
+        library_sigla: Optional library sigla associated with the book (e.g. for field 040)
 
     Returns:
         BookUploadResponse with created book information
@@ -156,6 +158,7 @@ async def upload_book_images(
     book = BookRecord(
         book_id=book_uuid,
         batch_id=batch_id,
+        library_sigla=library_sigla,
     )
 
     # 2. Upload each image and collect their IDs
