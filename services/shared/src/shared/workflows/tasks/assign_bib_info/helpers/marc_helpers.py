@@ -22,6 +22,7 @@ from shared.models.protocols import LLMClient
 from shared.workflows.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
     normalize_series_name_llm,
+    normalize_title_llm,
 )
 
 from shared.workflows.helpers.udpipe import normalize_name_udpipe
@@ -274,7 +275,9 @@ def assign_f264_publisher(
 
 def assign_f245_title(
     extracted_bib_data: BibliographyRecord,
-    workflow_ctx: WorkflowContext,
+    responsible_persons: list[ResponsiblePerson],
+    llm_client: Optional[LLMClient] = None,
+    text_model: Optional[str] = None,
 ) -> Optional[MarcField]:
     if extracted_bib_data.title is None:
         return None
@@ -286,20 +289,32 @@ def assign_f245_title(
         description=f"Název '{extracted_bib_data.title}' extrahován z fotografií pomocí vLLM.",
     )
     steps.append(step_extraction)
+    title = extracted_bib_data.title.strip()
+    if llm_client and text_model:
+        normalized_title = normalize_title_llm(
+            extracted_bib_data.title, llm_client, text_model
+        )
+        if (
+            normalized_title != extracted_bib_data.title
+            and title.lower() == normalized_title.lower()
+        ):
+            step_normalization = Step(
+                kind=StepKind.NORMALIZATION,
+                description=f"Normalizace názvu '{extracted_bib_data.title}' na '{normalized_title}'.",
+            )
+            steps.append(step_normalization)
+            title = normalized_title
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 245 pro název '{extracted_bib_data.title}'.",
+        description=f"Přiřazení MARC pole 245 pro název: '{title}'.",
     )
     steps.append(step_assignment)
 
     has_main_entry = any(
-        person
-        for person in workflow_ctx.responsible_persons
-        if Role.AUTHOR in person.roles
+        person for person in responsible_persons if Role.AUTHOR in person.roles
     )
     ind1 = "1" if has_main_entry else "0"
 
-    title = extracted_bib_data.title.strip()
     ind2 = _count_non_filing_characters(title)
 
     subfields = []
@@ -761,7 +776,12 @@ def assign_fields(
     if f041 is not None:
         workflow_ctx.fields.setdefault("041", []).append(f041)
 
-    f245 = assign_f245_title(extracted_bibliography_data, workflow_ctx)
+    f245 = assign_f245_title(
+        extracted_bibliography_data,
+        workflow_ctx.responsible_persons,
+        llm_client,
+        text_model,
+    )
     if f245 is not None:
         workflow_ctx.fields.setdefault("245", []).append(f245)
 

@@ -55,6 +55,7 @@ class BookImagesClassificationList(BaseModel):
             "BackCover",
             "Impressum",
             "EndPage",
+            "Unknown",
         ]
     ] = Field(
         ...,
@@ -72,6 +73,7 @@ class BookImage(BaseModel):
             "BackCover",
             "Impressum",
             "EndPage",
+            "Unknown",
         ]
     ] = None
 

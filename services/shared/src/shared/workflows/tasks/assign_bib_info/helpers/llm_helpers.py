@@ -33,6 +33,29 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
         return name
 
 
+def normalize_title_llm(title: str, llm_client: LLMClient, model: str) -> str:
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "system",
+            "content": "Jsi pomocník pro normalizaci názvů titulů. Tvým úkolem je převést zadaný název do správné podoby. Odpovídej pouze normalizovaným názvem, nic jiného.",
+        },
+        {
+            "role": "user",
+            "content": f"Převeď název titulu '{title}' do správné podoby (správná kapitalizace). Pokud je již ve správné podobě, vrať jej beze změny.",
+        },
+    ]
+    try:
+        normalized_title = llm_client.chat_completion(
+            model=model,
+            messages=messages,
+            temperature=0.1,
+        )
+        return normalized_title.strip()
+    except Exception as e:
+        logger.error(f"LLM normalization failed for {title}: {e}")
+        return title
+
+
 def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
     messages: list[ChatCompletionMessageParam] = [
         {

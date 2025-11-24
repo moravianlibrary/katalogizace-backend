@@ -4,6 +4,7 @@ from datetime import timedelta
 from shared.models.workflow.context import WorkflowContext
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.domain.book import BookRecord
+from shared.models.workflow.image import BookImagesClassificationList
 from shared.workflows.services import Services
 from shared.models.workflow.state import TaskState
 from .image_utils import preprocess_image, create_thumbnail
@@ -59,15 +60,26 @@ def register(workflow, services: Services):
                 services, input.book_id, thumb, img_id, "thumbnails"
             )
             processed.append(processed_img)
-
-        image_classification = classify_images(
-            processed, services.llm_api, services.vision_model
-        )
         image_refs = [
             f"{input.book_id}/processed/{raw_image_names[i].split('/')[-1]}"
             for i in range(len(raw_image_names))
         ]
-        page_types = assign_page_types(image_refs, "images", image_classification)
+        try:
+            image_classification = classify_images(
+                processed, services.llm_api, services.vision_model
+            )
+            page_types = assign_page_types(image_refs, "images", image_classification)
+
+        except Exception as e:
+            logger.error(f"Error classifying images for book {input.book_id}: {e}")
+            page_types = assign_page_types(
+                image_refs,
+                "images",
+                BookImagesClassificationList(
+                    image_classification=["Unknown"] * len(processed)
+                ),
+            )
+
         last_numbered_page = get_last_numbered_page_name(page_types.images)
         physical_description = None
         if last_numbered_page:

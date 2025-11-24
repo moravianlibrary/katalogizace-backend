@@ -46,7 +46,9 @@ def register(workflow, services: Services, parents=None):
         images_for_extraction = [
             img.image_id
             for img in workflow_ctx.image_refs.images
-            if img.page_type == "Impressum" or img.page_type == "TitlePage"
+            if img.page_type == "Impressum"
+            or img.page_type == "TitlePage"
+            or img.page_type == "Unknown"
         ]
         if not images_for_extraction:
             images_for_extraction = services.storage.list_book_images(

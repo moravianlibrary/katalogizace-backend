@@ -58,13 +58,17 @@ def classify_images(
             "content": content,
         },
     ]
-    result_obj = llm_client.chat_completion_structured_output(
-        model=model,
-        messages=messages,
-        response_format=BookImagesClassificationList,
-        temperature=0.1,
-    )
-    return cast(BookImagesClassificationList, result_obj)
+    try:
+        result_obj = llm_client.chat_completion_structured_output(
+            model=model,
+            messages=messages,
+            response_format=BookImagesClassificationList,
+            temperature=0.1,
+        )
+        result_obj = cast(BookImagesClassificationList, result_obj)
+    except Exception as e:
+        raise e
+    return result_obj
 
 
 def assign_page_types(

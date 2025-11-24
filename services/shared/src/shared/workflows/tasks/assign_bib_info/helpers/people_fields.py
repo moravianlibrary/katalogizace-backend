@@ -131,7 +131,9 @@ def add_person_field(
     inverted_name = (
         NameConverter.to_inverted_form(lemmatized_name) if lemmatized_name else None
     )
-    if inverted_name:
+    name = person_name or ""
+    if inverted_name and Role.PRINTER not in roles:
+        name = inverted_name
         step_name_conversion = Step(
             kind=StepKind.NORMALIZATION,
             description=f"Převedení jména {lemmatized_name} na autorskou formu {inverted_name}.",
@@ -141,7 +143,7 @@ def add_person_field(
     subfields = [
         MarcSubfield(
             code="a",
-            value=inverted_name or person_name or "",
+            value=name,
         ),
     ]
     if authority_id:
