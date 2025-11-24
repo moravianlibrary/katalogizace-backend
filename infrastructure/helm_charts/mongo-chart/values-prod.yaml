@@ -1,6 +1,6 @@
 mongodb:
   replicas: 3
-  username: my-user
-  dbName: admin
-  passwordSecretName: mongodb-user-password
+  username: katalogizace-user
+  dbName: katalogizace
+  passwordSecretName: mongodb-katalogizace-user-password
   scramCredentialsSecretName: my-scram
