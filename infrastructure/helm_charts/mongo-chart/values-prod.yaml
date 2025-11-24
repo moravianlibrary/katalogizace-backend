@@ -1,0 +1,6 @@
+mongodb:
+  replicas: 3
+  username: my-user
+  dbName: admin
+  passwordSecretName: mongodb-user-password
+  scramCredentialsSecretName: my-scram
