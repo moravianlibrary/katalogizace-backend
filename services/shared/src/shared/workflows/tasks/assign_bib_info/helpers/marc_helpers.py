@@ -273,6 +273,82 @@ def assign_f264_publisher(
     return field
 
 
+def get_normalized_title(
+    title: str, llm_client: LLMClient, text_model: str
+) -> tuple[str, Optional[Step]]:
+    try:
+        normalized_name = normalize_title_llm(
+            title,
+            llm_client,
+            text_model,
+        )
+        if normalized_name.lower() == title.lower():
+            step_normalization = Step(
+                kind=StepKind.NORMALIZATION,
+                description=f"Normalizace názvu '{title}' na '{normalized_name}'.",
+            )
+            return normalized_name, step_normalization
+        return title, None
+    except Exception as e:
+        logger.error(f"Failed to normalize title using LLM: {e}", exc_info=True)
+        return title, None
+
+
+def f245_title_responsibility_statement(
+    responsible_persons: list[ResponsiblePerson],
+) -> Optional[MarcSubfield]:
+    responsibility_parts = []
+
+    authors_names = [
+        person.lemmatized_name
+        for person in responsible_persons
+        if Role.AUTHOR in person.roles
+    ]
+    authors_str = ", ".join(authors_names)
+    if authors_str:
+        responsibility_parts.append(authors_str)
+
+    other_contributors = []
+    editors_names = [
+        person.lemmatized_name
+        for person in responsible_persons
+        if Role.EDITOR in person.roles
+    ]
+    editors_str = ", ".join(editors_names)
+    if editors_str:
+        other_contributors.append(
+            f"editor {editors_str}"
+            if len(editors_names) == 1
+            else f"editoři {editors_str}"
+        )
+
+    translators_names = [
+        person.lemmatized_name
+        for person in responsible_persons
+        if Role.TRANSLATOR in person.roles
+    ]
+    translators_str = ", ".join(translators_names)
+    if translators_str:
+        other_contributors.append(f"překlad {translators_str}")
+
+    illustrators_names = [
+        person.lemmatized_name
+        for person in responsible_persons
+        if Role.ILLUSTRATOR in person.roles
+    ]
+    illustrators_str = ", ".join(illustrators_names)
+    if illustrators_str:
+        other_contributors.append(f"ilustrace {illustrators_str}")
+
+    if other_contributors:
+        responsibility_parts.extend(other_contributors)
+
+    if responsibility_parts:
+        responsibility_statement = " ; ".join(responsibility_parts)
+        return MarcSubfield(code="c", value=responsibility_statement)
+    return None
+
+
 def assign_f245_title(
     extracted_bib_data: BibliographyRecord,
     responsible_persons: list[ResponsiblePerson],
@@ -291,19 +367,12 @@ def assign_f245_title(
     steps.append(step_extraction)
     title = extracted_bib_data.title.strip()
     if llm_client and text_model:
-        normalized_title = normalize_title_llm(
+        normalized_title, step_normalization = get_normalized_title(
             extracted_bib_data.title, llm_client, text_model
         )
-        if (
-            normalized_title != extracted_bib_data.title
-            and title.lower() == normalized_title.lower()
-        ):
-            step_normalization = Step(
-                kind=StepKind.NORMALIZATION,
-                description=f"Normalizace názvu '{extracted_bib_data.title}' na '{normalized_title}'.",
-            )
+        if step_normalization:
             steps.append(step_normalization)
-            title = normalized_title
+        title = normalized_title
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
         description=f"Přiřazení MARC pole 245 pro název: '{title}'.",
@@ -323,59 +392,50 @@ def assign_f245_title(
 
     b_parts = []
 
-    if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
-        b_parts.append(extracted_bib_data.subtitle.strip())
+    subtitle = None
+    if extracted_bib_data.subtitle:
+        subtitle = extracted_bib_data.subtitle.strip()
+        if llm_client and text_model:
+            normalized_subtitle, step_normalization = get_normalized_title(
+                subtitle, llm_client, text_model
+            )
+            print(
+                f"Normalized subtitle: {normalized_subtitle}, original: {subtitle}, step: {step_normalization}"
+            )
+            if step_normalization:
+                steps.append(step_normalization)
+            subtitle = normalized_subtitle
 
-    if extracted_bib_data.original_title and extracted_bib_data.original_title.strip():
-        b_parts.append(extracted_bib_data.original_title.strip())
+        b_parts.append(subtitle)
 
-    if b_parts:
-        b_value = ""
-        if extracted_bib_data.subtitle and extracted_bib_data.subtitle.strip():
-            b_value = extracted_bib_data.subtitle.strip()
-            if (
-                extracted_bib_data.original_title
-                and extracted_bib_data.original_title.strip()
-            ):
-                b_value += f" = {extracted_bib_data.original_title.strip()}"
-        elif (
-            extracted_bib_data.original_title
-            and extracted_bib_data.original_title.strip()
-        ):
-            b_value = extracted_bib_data.original_title.strip()
+    original_title = None
+    if extracted_bib_data.original_title:
+        original_title = extracted_bib_data.original_title.strip()
+        if llm_client and text_model:
+            normalized_original_title, step_normalization = get_normalized_title(
+                original_title, llm_client, text_model
+            )
+            if step_normalization:
+                steps.append(step_normalization)
+            original_title = normalized_original_title
+        b_parts.append(original_title)
 
-        if b_value:
-            subfields.append(MarcSubfield(code="b", value=b_value))
+    b_value = None
+    if subtitle:
+        b_value = subtitle
+        if original_title:
+            b_value += f" = {original_title}"
+    elif original_title:
+        b_value = original_title
 
-    responsibility_parts = []
+    if b_value:
+        subfields.append(MarcSubfield(code="b", value=b_value))
 
-    if extracted_bib_data.authors:
-        authors_str = ", ".join(extracted_bib_data.authors)
-        responsibility_parts.append(authors_str)
-
-    other_contributors = []
-    if extracted_bib_data.editors:
-        editors_str = ", ".join(extracted_bib_data.editors)
-        other_contributors.append(
-            f"editor {editors_str}"
-            if len(extracted_bib_data.editors) == 1
-            else f"editoři {editors_str}"
-        )
-
-    if extracted_bib_data.translators:
-        translators_str = ", ".join(extracted_bib_data.translators)
-        other_contributors.append(f"překlad {translators_str}")
-
-    if extracted_bib_data.illustrators:
-        illustrators_str = ", ".join(extracted_bib_data.illustrators)
-        other_contributors.append(f"ilustrace {illustrators_str}")
-
-    if other_contributors:
-        responsibility_parts.extend(other_contributors)
-
-    if responsibility_parts:
-        responsibility_statement = " ; ".join(responsibility_parts)
-        subfields.append(MarcSubfield(code="c", value=responsibility_statement))
+    responsibility_statement_subfield = f245_title_responsibility_statement(
+        responsible_persons
+    )
+    if responsibility_statement_subfield:
+        subfields.append(responsibility_statement_subfield)
 
     candidate = MARCFieldCandidate(
         provenance=steps,
