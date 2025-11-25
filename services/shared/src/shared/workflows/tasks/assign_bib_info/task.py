@@ -44,15 +44,15 @@ def register(workflow, services: Services, parents=None):
             raise e
 
         images_for_extraction = [
-            img.image_id
-            for img in workflow_ctx.image_refs.images
+            f"{input.book_id}/processed/{img.image_id}.jpg"
+            for img in workflow_ctx.images
             if img.page_type == "Impressum"
             or img.page_type == "TitlePage"
             or img.page_type == "Unknown"
         ]
         if not images_for_extraction:
             images_for_extraction = services.storage.list_book_images(
-                workflow_ctx.image_refs.bucket, input.book_id, "processed"
+                input.images_bucket, input.book_id, "processed"
             )
         logger.info(
             f"Found {len(images_for_extraction)} processed images for book {input.book_id}"
@@ -61,7 +61,7 @@ def register(workflow, services: Services, parents=None):
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
             images = download_images(
-                services.storage, images_for_extraction, workflow_ctx.image_refs.bucket
+                services.storage, images_for_extraction, input.images_bucket
             )
             base64_images = get_images_for_extraction(images)
             extracted_bibliography_data = extract_bib_info(

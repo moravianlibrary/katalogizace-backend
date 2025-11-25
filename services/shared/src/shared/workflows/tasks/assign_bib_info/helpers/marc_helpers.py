@@ -399,9 +399,6 @@ def assign_f245_title(
             normalized_subtitle, step_normalization = get_normalized_title(
                 subtitle, llm_client, text_model
             )
-            print(
-                f"Normalized subtitle: {normalized_subtitle}, original: {subtitle}, step: {step_normalization}"
-            )
             if step_normalization:
                 steps.append(step_normalization)
             subtitle = normalized_subtitle

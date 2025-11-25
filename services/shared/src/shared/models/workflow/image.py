@@ -76,14 +76,3 @@ class BookImage(BaseModel):
             "Unknown",
         ]
     ] = None
-
-
-class BookImagesClassification(BaseModel):
-    bucket: str = Field(
-        ...,
-        description="The storage bucket where the book images are stored.",
-    )
-    images: list[BookImage] = Field(
-        ...,
-        description="List of book pages with their identified types.",
-    )

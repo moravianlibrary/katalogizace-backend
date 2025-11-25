@@ -3,13 +3,13 @@ from typing import List, Dict, Optional
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.marc.fields import MarcField, Marc008Field
 from shared.models.catalogues.authority import ResponsiblePerson
-from shared.models.workflow.image import BookImagesClassification
+from shared.models.workflow.image import BookImage
 from shared.models.workflow.physical_description import PhysicalDescription
 
 
 class WorkflowContext(BaseModel):
     book_id: str
-    image_refs: BookImagesClassification
+    images: List[BookImage] = Field(default_factory=list)
     physical_description: Optional[PhysicalDescription] = None
     library_sigla: Optional[str] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)

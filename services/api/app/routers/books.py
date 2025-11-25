@@ -10,6 +10,7 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
+from shared.models.workflow.image import BookImage
 from shared.models.workflow.state import TaskState
 from shared.db.db_operations import DBBookService
 from app.deps import get_db, get_minio_client, get_api_key
@@ -157,6 +158,7 @@ async def upload_book_images(
     # 1. Create a new BookRecord
     book = BookRecord(
         book_id=book_uuid,
+        images_bucket="images",
         batch_id=batch_id,
         library_sigla=library_sigla,
     )
@@ -165,7 +167,7 @@ async def upload_book_images(
     for image_file in image_files:
         upload_result = await upload_image(image_file, book_uuid, minio_client)
         if upload_result["status"] == "uploaded":
-            book.image_ids.append(upload_result["filename"])
+            book.images.append(BookImage(image_id=upload_result["filename"]))
 
     # 3. Save the record into db
     result = await db.book_records.insert_one(book.model_dump())
@@ -200,7 +202,7 @@ async def upload_book_images(
         state=book.state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
-        image_ids=book.image_ids,
+        images=book.images,
         created_at=book.created_at,
     )
 
@@ -232,7 +234,7 @@ async def submit_book_revision(
         state=book.state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
-        image_ids=book.image_ids,
+        images=book.images,
         created_at=book.created_at,
     )
 
@@ -281,7 +283,7 @@ async def rerun_book_workflow(
         state=book.state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
-        image_ids=book.image_ids,
+        images=book.images,
         created_at=book.created_at,
     )
 
@@ -364,7 +366,8 @@ async def get_book_result(
         book_id=book.book_id,
         state=book.state,
         provenance=book.provenance,
-        image_ids=book.image_ids,
+        images=book.images,
+        images_bucket=book.images_bucket,
         extracted_marc_record=book.extracted_marc_record,
         existing_marc_records=book.existing_marc_records,
         last_edited_record=book.last_edited_record,

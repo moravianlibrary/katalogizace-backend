@@ -5,7 +5,6 @@ from openai.types.chat import ChatCompletionMessageParam, ChatCompletionContentP
 from typing import cast
 
 from shared.models.workflow.image import (
-    BookImagesClassification,
     BookImagesClassificationList,
     BookImage,
 )
@@ -73,9 +72,8 @@ def classify_images(
 
 def assign_page_types(
     page_images_names: list[str],
-    bucket: str,
     classification: BookImagesClassificationList,
-):
+) -> list[BookImage]:
     page_types = []
     for image_name, page_type in zip(
         page_images_names, classification.image_classification
@@ -83,4 +81,4 @@ def assign_page_types(
         page_type = BookImage(image_id=image_name, page_type=page_type)
         page_types.append(page_type)
 
-    return BookImagesClassification(images=page_types, bucket=bucket)
+    return page_types
