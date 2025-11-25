@@ -17,24 +17,20 @@ def get_person_disambiguation_prompt(
             for person_record in person_records_list
         ]
     )
-    prompt = f"""Find the correct person responsible for creation of the book among the possible ones queried from database. \n
-            The roles of the person in the creation of this book are: {", ".join([role.name for role in roles])}
-            Bibliographic information extracted from the title page: \n {extracted_bib_data.model_dump_json(indent=4, exclude_none=True)} \n
+    prompt = f"""Najděte správnou osobu odpovědnou za vytvoření knihy mezi možnými kandidáty dotázanými z databáze. \n
+            Role osoby při tvorbě této knihy jsou: {", ".join([role.name for role in roles])}
+            Bibliografické informace získané z titulní stránky: \n {extracted_bib_data.model_dump_json(indent=4, exclude_none=True)} \n"
 
-
-            Use this information to find the correct match among: \n
-
+            Použijte tyto informace k nalezení správné shody mezi: \n
             {person_info_str}
+            Dále pro každý záznam klasifikujte typ prvního indikátoru MARC pole 100:
+            1. indikátor = Typ prvku osobního jmenného vstupu
+            0 	křestní jméno
+            1 	příjmení
+            3 	rodinné jméno
 
-            Furthermore, for each record classify the type of the first MARC field 100 indicator:
-
-            1st Indicator = Type of personal name entry element
-            0 	Forename
-            1 	Surname
-            3 	Family name
-
-            
-            Ensure your response follows this schema, for each record, return a json dict specifying the given information: \n
+            Zdůvodněte svůj výběr na základě shody jména, role, data narození/úmrtí a dalších relevantních informací. Pro zdůvodnění (reasoning) použijte češtinu.\n
+            Zajistěte, aby vaše odpověď dodržovala toto schéma, pro každý záznam vraťte json slovník specifikující dané informace: \n
             {PersonDisambiguationOutput.model_json_schema()}
             """
     return prompt

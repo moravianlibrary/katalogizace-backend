@@ -27,8 +27,6 @@ class MarcFieldValue(BaseModel):
 
 class FeatureValue(BaseModel):
     value: float | int | bool
-    source: Optional[str] = None
-    step_id: Optional[str] = None
 
 
 class MARCFieldCandidate(BaseModel):

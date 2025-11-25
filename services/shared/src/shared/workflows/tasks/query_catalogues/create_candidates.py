@@ -345,7 +345,7 @@ def disambiguate_and_attach_candidates(
 
     step_disambiguation = Step(
         kind=StepKind.DISAMBIGUATION,
-        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} kandidátů pomocí LLM.",
+        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} {'kandidátů' if len(record_assessments_results) > 4 else 'kandidáty'} pomocí LLM.",
     )
 
     all_steps = steps_so_far + [step_disambiguation]
@@ -546,7 +546,7 @@ def _candidate_from_person(
             "disambiguation_score": FeatureValue(value=match_probability),
         },
         provenance=steps,
-        score=float(match_probability + levenshtein_name_sim) / 2,
+        score=match_probability,
     )
 
 
@@ -601,7 +601,15 @@ def create_marc_person_candidates(
             f"combined_score={(assessment.match_probability + levenshtein_name_sim) / 2:.3f}"
         )
 
-        steps = steps_search + []
+        step_disambiguation = Step(
+            kind=StepKind.DISAMBIGUATION,
+            description=(
+                f"Kandidát {assessment.record_id}: "
+                f"Přiřazená pravděpodobnost: {assessment.match_probability:.3f}, "
+                f"Zdůvodnění: {assessment.reasoning}"
+            ),
+        )
+        steps = steps_search + [step_disambiguation]
         marc_candidate = _candidate_from_person(
             person_record,
             assessment.match_probability,
