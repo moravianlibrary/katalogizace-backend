@@ -204,15 +204,39 @@ def search_for_existing_records(
 
     query_parts = []
     if title:
-        q_title = _pqf_term(4, title)
-        query_parts.append(q_title)
-    if authors:
-        q_author = (
-            _pqf_term(1003, " ".join(authors)) if authors else _pqf_term(1003, "")
+        clean_title = (
+            title.replace(".", " ")
+            .replace(",", " ")
+            .replace(":", " ")
+            .replace(";", " ")
         )
+
+        title_words = [w for w in clean_title.split() if len(w) > 2]
+        if title_words:
+            q_title = _pqf_term(4, title_words[0], structure=2, truncation=1)
+
+            for word in title_words[1:]:
+                term = _pqf_term(4, word, structure=2, truncation=1)
+                q_title = f"@and {q_title} {term}"
+
+            query_parts.append(q_title)
+        else:
+            # Fallback for very short titles (e.g. "To") where filtering removed everything.
+            q_title = _pqf_term(4, title, structure=1)
+            query_parts.append(q_title)
+    if authors and any(authors):
+        raw_author_str = " ".join(authors)
+        clean_author_str = raw_author_str.replace(".", " ").replace(",", " ")
+        clean_author_parts = [
+            word for word in clean_author_str.split() if len(word) > 1
+        ]
+        clean_author_str = " ".join(clean_author_parts)
+
+        q_author = _pqf_term(1003, clean_author_str, structure=6, truncation=1)
         query_parts.append(q_author)
+
     if year:
-        q_year = _pqf_term(31, year or "")
+        q_year = _pqf_term(31, str(year), structure=None)
         query_parts.append(q_year)
 
     if len(query_parts) == 3:
@@ -519,8 +543,17 @@ def search_for_person_AUT_paginated(
         return [], query_str, 0
 
 
-conn = zoom.Connection("aleph.nkp.cz", 9991)
-conn.databaseName = "SKC"
-configure_utf8_connection(conn)
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "AUT"
+# configure_utf8_connection(conn)
 
-# res, q = search_for_person_AUT(conn, "Vítězslav Hálek")
+# res, q = search_for_person_AUT(conn, "Ladislav Kunte")
+
+
+# skc_conn = zoom.Connection("aleph.nkp.cz", 9991)
+# skc_conn.databaseName = "SKC-UTF"
+# configure_utf8_connection(skc_conn)
+
+# existing_records = search_for_existing_records(
+#     skc_conn, title="", authors=["Božena Němcová"]
+# )

@@ -10,6 +10,11 @@ from shared.models.workflow.physical_description import PhysicalDescription
 class WorkflowContext(BaseModel):
     book_id: str
     images: List[BookImage] = Field(default_factory=list)
+
+    normalized_title: Optional[str] = None
+    normalized_subtitle: Optional[str] = None
+    normalized_original_title: Optional[str] = None
+
     physical_description: Optional[PhysicalDescription] = None
     library_sigla: Optional[str] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)

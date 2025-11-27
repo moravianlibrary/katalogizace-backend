@@ -343,9 +343,14 @@ def disambiguate_and_attach_candidates(
         )
         record_assessments_results.extend(disambiguation_result.record_assessments)
 
+    candidate_str = "kandidát"
+    if len(record_assessments_results) > 1 and len(record_assessments_results) < 5:
+        candidate_str = "kandidáty"
+    elif len(record_assessments_results) >= 5:
+        candidate_str = "kandidátů"
     step_disambiguation = Step(
         kind=StepKind.DISAMBIGUATION,
-        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} {'kandidátů' if len(record_assessments_results) > 4 else 'kandidáty'} pomocí LLM.",
+        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} {candidate_str} pomocí LLM.",
     )
 
     all_steps = steps_so_far + [step_disambiguation]

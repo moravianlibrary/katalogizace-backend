@@ -1,5 +1,7 @@
+from typing import Optional
 from hatchet_sdk import Context
 from datetime import timedelta
+from shared.models.catalogues.authority import Role
 from shared.models.workflow.context import WorkflowContext
 import logging
 from .query_catalogues_helpers import (
@@ -12,6 +14,21 @@ LEV_MIN = 0.65
 BIRTH_BUFFER = 10
 
 logger = logging.getLogger(__name__)
+
+
+def get_title_for_search(workflow_ctx: WorkflowContext) -> Optional[str]:
+    if workflow_ctx.normalized_title:
+        title = workflow_ctx.normalized_title
+        if workflow_ctx.normalized_subtitle:
+            title += " " + workflow_ctx.normalized_subtitle
+        return title
+    elif workflow_ctx.raw_extracted_bibliography.title:
+        title = workflow_ctx.raw_extracted_bibliography.title
+        if workflow_ctx.raw_extracted_bibliography.subtitle:
+            title += " " + workflow_ctx.raw_extracted_bibliography.subtitle
+        return title
+    else:
+        return None
 
 
 def register(workflow, services: Services, parents=None):
@@ -34,26 +51,34 @@ def register(workflow, services: Services, parents=None):
             raise e
 
         extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-        logger.info(
-            f"Searching for existing records: title='{extracted_bib_data.title}', "
-            f"authors={extracted_bib_data.authors}, year={extracted_bib_data.year_of_publishing}, "
-            f"isbn={extracted_bib_data.isbn}"
-        )
-
         try:
 
-            def search_operation():
+            def book_search_operation():
+                authors = list(
+                    filter(
+                        lambda person: Role.AUTHOR in person.roles,
+                        workflow_ctx.responsible_persons,
+                    )
+                )
+                authors_names = [author.lemmatized_name for author in authors]
+                title = get_title_for_search(workflow_ctx)
+                logger.info(
+                    f"Searching for existing records: title='{title}', "
+                    f"authors={extracted_bib_data.authors}, year={extracted_bib_data.year_of_publishing}, "
+                    f"isbn={extracted_bib_data.isbn}"
+                )
+
                 with services.get_skc_connection() as skc_conn:
                     return search_for_existing_records(
                         skc_conn,
-                        extracted_bib_data.title,
-                        extracted_bib_data.authors,
+                        title,
+                        authors_names,
                         extracted_bib_data.year_of_publishing,
                         extracted_bib_data.isbn,
                     )
 
             existing_records = services.with_z3950_retry(
-                search_operation,
+                book_search_operation,
                 max_retries=3,
                 operation_name=f"Search existing records for '{extracted_bib_data.title}'",
             )

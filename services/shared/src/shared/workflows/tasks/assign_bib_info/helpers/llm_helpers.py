@@ -41,7 +41,7 @@ def normalize_title_llm(title: str, llm_client: LLMClient, model: str) -> str:
         },
         {
             "role": "user",
-            "content": f"Převeď název titulu '{title}' do správné podoby (správná kapitalizace). Pokud je již ve správné podobě, vrať jej beze změny.",
+            "content": f"Převeď název titulu '{title}' do správné podoby (správná kapitalizace), odstranění přebytečné interpunkce. Pokud je již ve správné podobě, vrať jej beze změny.",
         },
     ]
     try:

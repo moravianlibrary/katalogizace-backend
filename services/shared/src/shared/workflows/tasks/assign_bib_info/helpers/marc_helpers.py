@@ -282,7 +282,8 @@ def get_normalized_title(
             llm_client,
             text_model,
         )
-        if normalized_name.lower() == title.lower():
+        logger.info(f"Normalized title from '{title}' to '{normalized_name}'")
+        if normalized_name.lower() == title.lower().replace(".", "").strip():
             step_normalization = Step(
                 kind=StepKind.NORMALIZATION,
                 description=f"Normalizace názvu '{title}' na '{normalized_name}'.",
@@ -351,9 +352,11 @@ def f245_title_responsibility_statement(
 
 def assign_f245_title(
     extracted_bib_data: BibliographyRecord,
+    normalized_title: Optional[str],
+    normalized_subtitle: Optional[str],
+    normalized_original_title: Optional[str],
     responsible_persons: list[ResponsiblePerson],
-    llm_client: Optional[LLMClient] = None,
-    text_model: Optional[str] = None,
+    steps_title_normalization: list[Step],
 ) -> Optional[MarcField]:
     if extracted_bib_data.title is None:
         return None
@@ -366,18 +369,12 @@ def assign_f245_title(
     )
     steps.append(step_extraction)
     title = extracted_bib_data.title.strip()
-    if llm_client and text_model:
-        normalized_title, step_normalization = get_normalized_title(
-            extracted_bib_data.title, llm_client, text_model
-        )
-        if step_normalization:
-            steps.append(step_normalization)
+    if normalized_title:
         title = normalized_title
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 245 pro název: '{title}'.",
-    )
-    steps.append(step_assignment)
+
+    subtitle = extracted_bib_data.subtitle
+    if subtitle and normalized_subtitle:
+        subtitle = normalized_subtitle
 
     has_main_entry = any(
         person for person in responsible_persons if Role.AUTHOR in person.roles
@@ -391,31 +388,10 @@ def assign_f245_title(
     subfields.append(MarcSubfield(code="a", value=title))
 
     b_parts = []
-
-    subtitle = None
-    if extracted_bib_data.subtitle:
-        subtitle = extracted_bib_data.subtitle.strip()
-        if llm_client and text_model:
-            normalized_subtitle, step_normalization = get_normalized_title(
-                subtitle, llm_client, text_model
-            )
-            if step_normalization:
-                steps.append(step_normalization)
-            subtitle = normalized_subtitle
-
+    if subtitle:
         b_parts.append(subtitle)
 
     original_title = None
-    if extracted_bib_data.original_title:
-        original_title = extracted_bib_data.original_title.strip()
-        if llm_client and text_model:
-            normalized_original_title, step_normalization = get_normalized_title(
-                original_title, llm_client, text_model
-            )
-            if step_normalization:
-                steps.append(step_normalization)
-            original_title = normalized_original_title
-        b_parts.append(original_title)
 
     b_value = None
     if subtitle:
@@ -427,6 +403,12 @@ def assign_f245_title(
 
     if b_value:
         subfields.append(MarcSubfield(code="b", value=b_value))
+
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Přiřazení MARC pole 245 pro název: '{original_title}'.",
+    )
+    steps.append(step_assignment)
 
     responsibility_statement_subfield = f245_title_responsibility_statement(
         responsible_persons
@@ -794,6 +776,44 @@ def is_role_present(responsible_persons: list[ResponsiblePerson], role: Role) ->
     return False
 
 
+def normalize_title(
+    workflow_ctx: WorkflowContext,
+    llm_client: LLMClient,
+    text_model: str,
+) -> list[Step]:
+    title = workflow_ctx.raw_extracted_bibliography.title
+    steps = []
+    if not title:
+        return steps
+    if llm_client and text_model:
+        normalized_title, step_normalization = get_normalized_title(
+            title, llm_client, text_model
+        )
+        steps.append(step_normalization)
+        workflow_ctx.normalized_title = normalized_title
+
+    subtitle = workflow_ctx.raw_extracted_bibliography.subtitle
+    if subtitle:
+        subtitle = subtitle.strip()
+        if llm_client and text_model:
+            normalized_subtitle, step_normalization = get_normalized_title(
+                subtitle, llm_client, text_model
+            )
+            steps.append(step_normalization)
+            workflow_ctx.normalized_subtitle = normalized_subtitle
+
+    if workflow_ctx.raw_extracted_bibliography.original_title:
+        original_title = workflow_ctx.raw_extracted_bibliography.original_title.strip()
+        if llm_client and text_model:
+            normalized_original_title, step_normalization = get_normalized_title(
+                original_title, llm_client, text_model
+            )
+            steps.append(step_normalization)
+            workflow_ctx.normalized_original_title = normalized_original_title
+
+    return steps
+
+
 def assign_fields(
     workflow_ctx: WorkflowContext,
     SKC_connection,
@@ -811,7 +831,8 @@ def assign_fields(
     """
     logger.info("Starting MARC field assignment")
 
-    workflow_ctx = process_people(workflow_ctx)
+    process_people(workflow_ctx)
+    steps_title_normalization = normalize_title(workflow_ctx, llm_client, text_model)
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
 
     logger.debug("Assigning MARC 008 control field")
@@ -835,9 +856,11 @@ def assign_fields(
 
     f245 = assign_f245_title(
         extracted_bibliography_data,
+        workflow_ctx.normalized_title,
+        workflow_ctx.normalized_subtitle,
+        workflow_ctx.normalized_original_title,
         workflow_ctx.responsible_persons,
-        llm_client,
-        text_model,
+        steps_title_normalization,
     )
     if f245 is not None:
         workflow_ctx.fields.setdefault("245", []).append(f245)

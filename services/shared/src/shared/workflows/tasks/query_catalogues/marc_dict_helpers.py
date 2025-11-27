@@ -79,18 +79,58 @@ def _get_264_pub(rec: RecordDict) -> Optional[Dict[str, Any]]:
     return _first_field(rec, "260")
 
 
-def _pqf_term(use, term, *, relation=None, structure=None):
+def _pqf_term(
+    use,
+    term,
+    *,
+    relation: Optional[int] = None,
+    structure: Optional[int] = None,
+    truncation=None,
+):
     """
-    Build a PQF term, handling Unicode characters safely.
-    PyZ3950 may have issues with non-ASCII characters depending on the environment,
-    so we transliterate them to ASCII equivalents as a fallback.
+    Build a PQF term.
+
+    aleph documentation: https://aleph.nkp.cz/web/Z39_NK_cze.htm
+
+
+
+
+    Relation
+
+      Hodnota Popis
+      -----   ---------------
+        3     Equal (Je rovno)
+
+    Structure
+
+      Hodnota Popis
+      -----   ---------------
+        1     Phrase (Slovní spojení) - systém zpracuje s použitím blízkosti slov
+        2     Word (Slovo) - MUSÍ být zadáno pouze jediné slovo
+        6     Word list (Seznam slov) - více slov, systém zpracuje operátorem AND
+
+    Truncation
+
+      Hodnota Popis
+      -----   ---------------
+        1     Right truncation (Pravostranné zkrácení)
+                je-li Structure=6, pak se pravostranně krátí každé slovo
+        2     Left truncation (Levostranné zkrácení)
+        100     Do not truncate (Nezkracovat)
+
     """
     term_str = str(term)
 
-    parts = [f"@attr 1={use}"]
+    parts = [f"@attr 1={use}"]  # Use attribute (Title, Author, etc.)
+
     if relation is not None:
         parts.append(f"@attr 2={relation}")
+
     if structure is not None:
         parts.append(f"@attr 4={structure}")
+
+    if truncation is not None:
+        parts.append(f"@attr 5={truncation}")
+
     parts.append(f'"{term_str}"')
     return " ".join(parts)

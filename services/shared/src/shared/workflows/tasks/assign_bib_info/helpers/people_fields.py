@@ -170,7 +170,7 @@ def add_person_field(
     workflow_ctx.fields.setdefault(marc_code, []).append(field)
 
 
-def process_people(workflow_ctx: WorkflowContext) -> WorkflowContext:
+def process_people(workflow_ctx: WorkflowContext) -> None:
     people: list[ResponsiblePerson] = workflow_ctx.responsible_persons
     logger.info(f"Processing {len(people)} people for MARC field assignment")
 
@@ -215,5 +215,3 @@ def process_people(workflow_ctx: WorkflowContext) -> WorkflowContext:
                 person.roles,
                 False,
             )
-
-    return workflow_ctx
