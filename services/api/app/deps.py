@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import os
 from fastapi import Depends, HTTPException, status
 from fastapi.security import APIKeyHeader
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
 

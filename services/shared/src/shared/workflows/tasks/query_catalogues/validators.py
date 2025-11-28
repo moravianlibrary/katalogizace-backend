@@ -8,7 +8,7 @@ from shared.models.catalogues.quality import (
 )
 
 
-from shared.workflows.tasks.query_catalogues.marc_dict_helpers import (
+from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
     _first_field,
     _format_field,
     _has_subfield,

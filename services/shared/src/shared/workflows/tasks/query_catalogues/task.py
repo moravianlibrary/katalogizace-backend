@@ -3,10 +3,10 @@ from hatchet_sdk import Context
 from datetime import timedelta
 from shared.models.catalogues.authority import Role
 from shared.models.workflow.context import WorkflowContext
+from shared.models.marc.records import ExistingMarcRecord
 import logging
-from .query_catalogues_helpers import (
-    search_for_existing_records,
-)
+from .query_catalogues_SKC import search_for_existing_records_SKC
+from .query_LOC import search_for_existing_records as search_for_existing_records_LOC
 from shared.workflows.services import Services
 from .create_candidates import process_people
 
@@ -31,6 +31,62 @@ def get_title_for_search(workflow_ctx: WorkflowContext) -> Optional[str]:
         return None
 
 
+def search_multiple_catalogues(
+    services: Services,
+    title: Optional[str],
+    authors: list[str],
+    year: Optional[int],
+    isbn: Optional[str],
+) -> list[ExistingMarcRecord]:
+    """
+    Search for existing records across multiple library catalogs.
+
+    Args:
+        services: Services instance with Z39.50 connections
+        title: Book title to search for
+        authors: List of author names
+        year: Year of publication
+        isbn: ISBN number
+
+    Returns:
+        List of all matching records from all catalogs
+    """
+    all_existing_records: list[ExistingMarcRecord] = []
+
+    def search_skc():
+        with services.get_skc_connection() as conn:
+            return search_for_existing_records_SKC(conn, title, authors, year, isbn)
+
+    skc_records = services.with_z3950_retry(
+        search_skc,
+        max_retries=3,
+        operation_name=f"SKC search for '{title}'",
+    )
+    if skc_records:
+        logger.info(f"Found {len(skc_records)} records in SKC")
+        all_existing_records.extend(skc_records)
+
+    def search_loc():
+        with services.get_loc_connection() as conn:
+            return search_for_existing_records_LOC(
+                conn, title, authors, year, source="Library of Congress"
+            )
+
+    loc_records = services.with_z3950_retry(
+        search_loc,
+        max_retries=3,
+        operation_name=f"LOC search for '{title}'",
+    )
+    if loc_records:
+        logger.info(f"Found {len(loc_records)} records in LOC")
+        all_existing_records.extend(loc_records)
+
+    logger.info(
+        f"Found {len(all_existing_records)} total existing book records across all catalogs"
+    )
+    return all_existing_records
+
+
 def register(workflow, services: Services, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def query_catalogues(input, ctx: Context) -> WorkflowContext:
@@ -52,44 +108,30 @@ def register(workflow, services: Services, parents=None):
 
         extracted_bib_data = workflow_ctx.raw_extracted_bibliography
         try:
-
-            def book_search_operation():
-                authors = list(
-                    filter(
-                        lambda person: Role.AUTHOR in person.roles,
-                        workflow_ctx.responsible_persons,
-                    )
+            authors = list(
+                filter(
+                    lambda person: Role.AUTHOR in person.roles,
+                    workflow_ctx.responsible_persons,
                 )
-                authors_names = [author.lemmatized_name for author in authors]
-                title = get_title_for_search(workflow_ctx)
-                logger.info(
-                    f"Searching for existing records: title='{title}', "
-                    f"authors={extracted_bib_data.authors}, year={extracted_bib_data.year_of_publishing}, "
-                    f"isbn={extracted_bib_data.isbn}"
-                )
+            )
+            authors_names = [author.lemmatized_name for author in authors]
+            title = get_title_for_search(workflow_ctx)
+            year = extracted_bib_data.year_of_publishing
+            isbn = extracted_bib_data.isbn
 
-                with services.get_skc_connection() as skc_conn:
-                    return search_for_existing_records(
-                        skc_conn,
-                        title,
-                        authors_names,
-                        extracted_bib_data.year_of_publishing,
-                        extracted_bib_data.isbn,
-                    )
+            logger.info(
+                f"Searching for existing records: title='{title}', "
+                f"authors={authors_names}, year={year}, isbn={isbn}"
+            )
 
-            existing_records = services.with_z3950_retry(
-                book_search_operation,
-                max_retries=3,
-                operation_name=f"Search existing records for '{extracted_bib_data.title}'",
+            existing_records = search_multiple_catalogues(
+                services, title, authors_names, year, isbn
             )
 
             if existing_records:
                 await services.db_service.upload_existing_records(
                     input.book_id, existing_records
                 )
-            logger.info(
-                f"Found {len(existing_records) if existing_records else 0} existing book records"
-            )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)
 

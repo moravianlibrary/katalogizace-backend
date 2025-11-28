@@ -14,7 +14,7 @@ from shared.models.workflow.provenance import Step, StepKind, Stage
 from shared.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
 from PyZ3950 import zoom
 from shared.models.workflow.physical_description import PhysicalDescription
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+from shared.workflows.tasks.query_catalogues.query_catalogues_SKC import (
     validate_isbn,
 )
 

@@ -67,6 +67,14 @@ class Services:
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
 
+    def get_loc_connection(self):
+        """Get LOC connection from pool"""
+        return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")
+
+    def get_dnb_connection(self):
+        """Get DNB connection from pool"""
+        return self.connection_pool.get_connection("z3950.dnb.de", 3001, "dnb")
+
     def with_z3950_retry(
         self,
         operation: Callable[[], T],

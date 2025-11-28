@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from PyZ3950.zoom import Connection
 from app.deps import get_AUT_zoom_connection, get_api_key
 from shared.models.catalogues.z3950 import AUTAttribute
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+from shared.workflows.tasks.query_catalogues.query_catalogues_AUT import (
     search_for_person_AUT_paginated,
     filter_people_records_100_a,
     search_aut_by_id,

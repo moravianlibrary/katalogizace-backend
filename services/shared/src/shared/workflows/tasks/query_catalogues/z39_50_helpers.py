@@ -1,10 +1,37 @@
 from typing import Dict, Any, List, Optional, Union
 import logging
+import codecs
+from PyZ3950 import zoom, asn1
 
 
 logger = logging.getLogger(__name__)
 FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
+
+
+def configure_utf8_connection(conn: zoom.Connection):
+    """
+    Configure a Z39.50 connection to use UTF-8 encoding for queries.
+
+    This is necessary to support Czech diacritics and other non-ASCII characters.
+    PyZ3950 defaults to ASCII encoding, which will fail on characters like 'ě', 'š', etc.
+    """
+    if hasattr(conn, "_cli") and conn._cli:
+        encode_ctx = conn._cli.encode_ctx
+        # Set UTF-8 codec
+        utf8_codec = codecs.lookup("utf-8")
+
+        # Set codec for common string types used in Z39.50 queries
+        # IA5String (tag 0x16) - often used for query strings
+        encode_ctx.set_codec(asn1.IA5String, utf8_codec)
+        # GeneralString (tag 0x1B)
+        encode_ctx.set_codec(asn1.GeneralString, utf8_codec)
+        # UTF8String (tag 0x0C)
+        encode_ctx.set_codec(asn1.UTF8String, utf8_codec)
+        # VisibleString (tag 0x1A)
+        encode_ctx.set_codec(asn1.VisibleString, utf8_codec)
+        # OCTSTRING (tag 0x04) - octet strings
+        encode_ctx.set_codec(asn1.OCTSTRING, utf8_codec)
 
 
 def _iter_fields(rec: RecordDict, tag: str) -> List[Dict[str, Any]]:
@@ -92,9 +119,6 @@ def _pqf_term(
 
     aleph documentation: https://aleph.nkp.cz/web/Z39_NK_cze.htm
 
-
-
-
     Relation
 
       Hodnota Popis
@@ -134,3 +158,46 @@ def _pqf_term(
 
     parts.append(f'"{term_str}"')
     return " ".join(parts)
+
+
+def build_pqf_title_query(
+    title: str, structure: Optional[int] = None, truncation: Optional[int] = None
+) -> Optional[str]:
+    clean_title = (
+        title.replace(".", " ").replace(",", " ").replace(":", " ").replace(";", " ")
+    )
+    words = [w for w in clean_title.split() if len(w) > 2]
+
+    if words:
+        q_title = _pqf_term(4, words[0], structure=structure, truncation=truncation)
+        for word in words[1:]:
+            term = _pqf_term(4, word, structure=structure, truncation=truncation)
+            q_title = f"@and {q_title} {term}"
+        return q_title
+    else:
+        # fallback for very short titles (e.g., "It") where filtering removed all words
+        q_title = _pqf_term(4, title, structure=structure, truncation=truncation)
+    return q_title
+
+
+def build_pqf_author_query(
+    authors: list[str],
+    use_attribute: int = 1004,
+    structure: Optional[int] = None,
+    truncation: Optional[int] = None,
+) -> Optional[str]:
+    full_str = " ".join(authors).replace(",", " ").replace(".", " ")
+    words = [w for w in full_str.split() if len(w) > 1]
+
+    if not words:
+        return None
+
+    q_author = _pqf_term(
+        use_attribute, words[0], structure=structure, truncation=truncation
+    )
+    for word in words[1:]:
+        term = _pqf_term(
+            use_attribute, word, structure=structure, truncation=truncation
+        )
+        q_author = f"@and {q_author} {term}"
+    return q_author
