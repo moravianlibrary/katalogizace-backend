@@ -19,15 +19,17 @@ BIRTH_BUFFER = 10
 logger = logging.getLogger(__name__)
 
 
-def get_title_for_search(workflow_ctx: WorkflowContext) -> Optional[str]:
+def get_title_for_search(
+    workflow_ctx: WorkflowContext, use_subtitle: bool = True
+) -> Optional[str]:
     if workflow_ctx.normalized_title:
         title = workflow_ctx.normalized_title
-        if workflow_ctx.normalized_subtitle:
+        if use_subtitle and workflow_ctx.normalized_subtitle:
             title += " " + workflow_ctx.normalized_subtitle
         return title
     elif workflow_ctx.raw_extracted_bibliography.title:
         title = workflow_ctx.raw_extracted_bibliography.title
-        if workflow_ctx.raw_extracted_bibliography.subtitle:
+        if use_subtitle and workflow_ctx.raw_extracted_bibliography.subtitle:
             title += " " + workflow_ctx.raw_extracted_bibliography.subtitle
         return title
     else:
@@ -136,6 +138,17 @@ def register(workflow, services: Services, parents=None):
             existing_records = search_multiple_catalogues(
                 services, title, authors_names, year, isbn
             )
+            if len(existing_records) == 0:
+                title_without_subtitle = get_title_for_search(
+                    workflow_ctx, use_subtitle=False
+                )
+                if title_without_subtitle and title_without_subtitle != title:
+                    logger.info(
+                        f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
+                    )
+                    existing_records = search_multiple_catalogues(
+                        services, title_without_subtitle, authors_names, year, isbn
+                    )
 
             if existing_records:
                 await services.db_service.upload_existing_records(
