@@ -5,8 +5,11 @@ from shared.models.catalogues.authority import Role
 from shared.models.workflow.context import WorkflowContext
 from shared.models.marc.records import ExistingMarcRecord
 import logging
-from .query_catalogues_SKC import search_for_existing_records_SKC
-from .query_LOC import search_for_existing_records as search_for_existing_records_LOC
+from .query_SKC import search_for_existing_records_SKC
+from .query_LOC import search_for_existing_records_LOC
+from .query_DNB import (
+    search_for_existing_records_all_DNB as search_for_existing_records_DNB,
+)
 from shared.workflows.services import Services
 from .create_candidates import process_people
 
@@ -80,6 +83,12 @@ def search_multiple_catalogues(
     if loc_records:
         logger.info(f"Found {len(loc_records)} records in LOC")
         all_existing_records.extend(loc_records)
+
+    # DNB uses SRU, so no Z39.50 connection needed
+    dnb_records = search_for_existing_records_DNB(title, authors, year)
+    if dnb_records:
+        logger.info(f"Found {len(dnb_records)} records in DNB")
+        all_existing_records.extend(dnb_records)
 
     logger.info(
         f"Found {len(all_existing_records)} total existing book records across all catalogs"
