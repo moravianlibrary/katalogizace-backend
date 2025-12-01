@@ -57,7 +57,7 @@ def search_for_existing_records_all_DNB(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
-    source: str = "Deutsche Nationalbibliothek (SRU)",
+    source: str = "DNB",
     base_url: str = "https://services.dnb.de/sru/dnb",
 ):
     query_str = build_query_str_DNB(title, authors, year)
@@ -96,7 +96,7 @@ def search_for_existing_records_all_DNB(
 def search_for_existing_records_DNB(
     query_str: str,
     base_url: str = "https://services.dnb.de/sru/dnb",
-    source: str = "Deutsche Nationalbibliothek (SRU)",
+    source: str = "DNB",
     maximum_records: int = 20,
 ) -> list[ExistingMarcRecord]:
     existing_records = []
@@ -145,7 +145,7 @@ def search_for_existing_records_DNB_paginated(
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
     base_url: str = "https://services.dnb.de/sru/dnb",
-    source: str = "Deutsche Nationalbibliothek (SRU)",
+    source: str = "DNB",
     page: int = 1,
     limit: int = 10,
 ) -> tuple[list[ExistingMarcRecord], str, int]:
