@@ -1,14 +1,12 @@
-from PyZ3950 import zoom
 from typing import Dict, Any, Optional, Union
 import logging
 import unicodedata
 from shared.models.marc.records import ExistingMarcRecord
-from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
-    _pqf_term,
-    build_pqf_author_query,
-    build_pqf_title_query,
+import requests
+import xml.etree.ElementTree as ET
+from shared.workflows.tasks.query_catalogues.format_convertors import (
+    convert_marcxml_to_existing_record_model,
 )
-from shared.workflows.tasks.query_catalogues.format_convertors import parse_raw_record
 
 
 logger = logging.getLogger(__name__)
@@ -25,73 +23,180 @@ FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
 
 
-def search_for_existing_records(
-    connection: zoom.Connection,
+def build_query_str_DNB(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
-    source: str = "Deutsche Nationalbibliothek (DNB)",
-) -> list[ExistingMarcRecord]:
-    # Remove diacritics for LC searches - LC Z39.50 requires ASCII queries
-    # if title:
-    #     title = remove_diacritics(title)
-    # if authors:
-    #     authors = [remove_diacritics(author) for author in authors]
-
+) -> str:
     query_parts = []
     if title:
-        q_title = build_pqf_title_query(title, structure=1)
-        if q_title:
-            query_parts.append(q_title)
+        title_parts = title.split()
+        query_parts_title = [f'dc.title="{part}*"' for part in title_parts]
+        query_parts.extend(query_parts_title)
 
     if authors:
-        q_author = build_pqf_author_query(authors, use_attribute=1003, structure=1)
-        if q_author:
-            query_parts.append(q_author)
+        for author in authors:
+            author_parts = author.split()
+            for part in author_parts:
+                clean_part = part.replace(",", "")
+                if clean_part:
+                    query_parts.append(f'dc.creator="{clean_part}*"')
 
     if year:
-        q_year = _pqf_term(use=31, term=year)
-        query_parts.append(q_year)
+        query_parts.append(f'dc.date="{year}"')
 
     if not query_parts:
         logger.warning("No search criteria available")
+        return ""
+
+    query_str = " AND ".join(query_parts)
+    return query_str
+
+
+def search_for_existing_records_all_DNB(
+    title: Optional[str] = None,
+    authors: Optional[list[str]] = None,
+    year: Optional[int] = None,
+    source: str = "Deutsche Nationalbibliothek (SRU)",
+    base_url: str = "https://services.dnb.de/sru/dnb",
+):
+    query_str = build_query_str_DNB(title, authors, year)
+
+    params = {
+        "operation": "searchRetrieve",
+        "version": "1.1",
+        "query": query_str,
+        "recordSchema": "MARC21-xml",
+        "maximumRecords": 1,
+    }
+    try:
+        response = requests.get(base_url, params=params)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error connecting to {source}: {e}")
+        return []
+    root = ET.fromstring(response.content)
+    ns = {
+        "sru": "http://www.loc.gov/zing/srw/",
+        "marc": "http://www.loc.gov/MARC21/slim",
+    }
+    num_records_elem = root.find(".//sru:numberOfRecords", ns)
+    if num_records_elem is None or num_records_elem.text is None:
+        logger.info(f"No records found in {source}")
+        return []
+    total_records = int(num_records_elem.text) if num_records_elem is not None else 0
+    logger.info(f"Total records found in {source}: {total_records}")
+    if total_records == 0:
+        return []
+    return search_for_existing_records_DNB(
+        query_str, base_url=base_url, source=source, maximum_records=total_records
+    )
+
+
+def search_for_existing_records_DNB(
+    query_str: str,
+    base_url: str = "https://services.dnb.de/sru/dnb",
+    source: str = "Deutsche Nationalbibliothek (SRU)",
+    maximum_records: int = 20,
+) -> list[ExistingMarcRecord]:
+    existing_records = []
+
+    params = {
+        "operation": "searchRetrieve",
+        "version": "1.1",
+        "query": query_str,
+        "recordSchema": "MARC21-xml",
+        "maximumRecords": maximum_records,
+    }
+
+    logger.info(f"SRU query ({source}): %s", query_str)
+
+    try:
+        response = requests.get(base_url, params=params)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error connecting to {source}: {e}")
         return []
 
-    query_str = query_parts[0]
-    for part in query_parts[1:]:
-        query_str = f"@and {query_str} {part}"
+    root = ET.fromstring(response.content)
 
-    existing_records = []
+    ns = {
+        "sru": "http://www.loc.gov/zing/srw/",
+        "marc": "http://www.loc.gov/MARC21/slim",
+    }
 
-    query = zoom.Query("PQF", query_str)
-    logger.info(f"PQF query ({source}): %s", query_str)
+    records = root.findall(".//marc:record", ns)
 
-    res = connection.search(query)
+    logger.info(f"Found {len(records)} entries in the {source} catalogue")
 
-    logger.info(f"Found {len(res)} entries in the {source} catalogue")
-
-    existing_records = []
-    if len(res) > 0:
-        for i in range(len(res)):
-            record = res[i]
-            raw_data = record.data
-            existing_marc_record = parse_raw_record(raw_data, "latin-1", source=source)
-            if existing_marc_record:
-                existing_records.append(existing_marc_record)
+    if records:
+        for record in records:
+            existing_record = convert_marcxml_to_existing_record_model(
+                record, source=source, namespaces=ns
+            )
+            if existing_record:
+                existing_records.append(existing_record)
 
     return existing_records
 
 
-conn = zoom.Connection("z3950.dnb.de", 3001)
-conn.databaseName = "dnb"
-conn.elementSetName = "F"
-from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
-    configure_utf8_connection,
-)
+def search_for_existing_records_DNB_paginated(
+    title: Optional[str] = None,
+    authors: Optional[list[str]] = None,
+    year: Optional[int] = None,
+    base_url: str = "https://services.dnb.de/sru/dnb",
+    source: str = "Deutsche Nationalbibliothek (SRU)",
+    page: int = 1,
+    limit: int = 10,
+) -> tuple[list[ExistingMarcRecord], str, int]:
+    query_str = build_query_str_DNB(title, authors, year)
+    if not query_str:
+        return [], "", 0
 
-configure_utf8_connection(conn)
+    start_record = (page - 1) * limit + 1
 
-title = "Babička Obrazy venkovského života"
-records = search_for_existing_records(
-    conn, title=title, authors=["Božena Němcová"], year=1855
-)
+    params = {
+        "operation": "searchRetrieve",
+        "version": "1.1",
+        "query": query_str,
+        "recordSchema": "MARC21-xml",
+        "maximumRecords": limit,
+        "startRecord": start_record,
+    }
+
+    logger.info(f"SRU query ({source}): %s (page {page}, limit {limit})", query_str)
+
+    try:
+        response = requests.get(base_url, params=params)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error connecting to {source}: {e}")
+        return [], query_str, 0
+
+    root = ET.fromstring(response.content)
+    ns = {
+        "sru": "http://www.loc.gov/zing/srw/",
+        "marc": "http://www.loc.gov/MARC21/slim",
+    }
+
+    num_records_elem = root.find(".//sru:numberOfRecords", ns)
+    total_records = (
+        int(num_records_elem.text)
+        if num_records_elem is not None and num_records_elem.text is not None
+        else 0
+    )
+
+    logger.info(f"Found {total_records} total entries in the {source} catalogue")
+
+    records = root.findall(".//marc:record", ns)
+    existing_records = []
+
+    if records:
+        for record in records:
+            existing_record = convert_marcxml_to_existing_record_model(
+                record, source=source, namespaces=ns
+            )
+            if existing_record:
+                existing_records.append(existing_record)
+
+    return existing_records, query_str, total_records
