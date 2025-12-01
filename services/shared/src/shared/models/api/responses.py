@@ -78,8 +78,8 @@ class SearchAuthorByNameResponse(BaseModel):
     query: str
 
 
-class PaginatedAuthorSearchResponse(BaseModel):
-    """Response model for paginated author search."""
+class PaginatedMARCSearchResponse(BaseModel):
+    """Response model for paginated MARC search."""
 
     records: list[ExistingMarcRecord] = Field(default_factory=list)
     query: str

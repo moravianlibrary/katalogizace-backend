@@ -88,6 +88,23 @@ def get_AUT_zoom_connection():
     return connection
 
 
+def get_SKC_zoom_connection():
+    connection = Connection("aleph.nkp.cz", 9991)
+    connection.databaseName = "SKC"
+    # Configure UTF-8
+    configure_utf8_connection(connection)
+    return connection
+
+
+def get_LOC_zoom_connection():
+    connection = Connection("lx2.loc.gov", 210)
+    connection.databaseName = "LCDB"
+    connection.elementSetName = "F"
+    # Configure UTF-8
+    configure_utf8_connection(connection)
+    return connection
+
+
 def get_minio_client():
     from shared.storage import MinIOClient
 

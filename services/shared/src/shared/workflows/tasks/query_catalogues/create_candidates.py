@@ -19,7 +19,7 @@ from shared.workflows.helpers import NameConverter
 from .extract_person_info import extract_person_info
 from .query_person_viaf import search_viaf_for_person
 import logging
-from .query_catalogues_AUT import (
+from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
