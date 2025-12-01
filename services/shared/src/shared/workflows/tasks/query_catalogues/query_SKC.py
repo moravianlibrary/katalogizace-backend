@@ -1,6 +1,7 @@
 from PyZ3950 import zoom
 from typing import Optional, Dict, Any, Union
 import logging
+import pymarc
 
 from shared.models.marc.records import ExistingMarcRecord
 from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
@@ -76,7 +77,7 @@ def search_by_isbn(connection: zoom.Connection, isbn: str):
                 record = res[i]
                 raw_data = record.data
                 raw_data = raw_data.encode("latin-1")
-                # record = pymarc.Record(data=raw_data)  # type: ignore
+                record = pymarc.Record(data=raw_data)  # type: ignore
                 record_dict = record.as_dict()
                 record_dicts.append(record_dict)
                 quality_assessment = rda_monograph_quality_dict(record_dict)

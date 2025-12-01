@@ -168,16 +168,25 @@ def build_pqf_title_query(
     )
     words = [w for w in clean_title.split() if len(w) > 2]
 
-    if words:
-        q_title = _pqf_term(4, words[0], structure=structure, truncation=truncation)
-        for word in words[1:]:
-            term = _pqf_term(4, word, structure=structure, truncation=truncation)
-            q_title = f"@and {q_title} {term}"
-        return q_title
-    else:
+    if not words:
         # fallback for very short titles (e.g., "It") where filtering removed all words
         q_title = _pqf_term(4, title, structure=structure, truncation=truncation)
-    return q_title
+        return q_title
+
+    terms = [
+        _pqf_term(4, word, structure=structure, truncation=truncation) for word in words
+    ]
+
+    while len(terms) > 1:
+        new_terms = []
+        for i in range(0, len(terms), 2):
+            if i + 1 < len(terms):
+                new_terms.append(f"@and {terms[i]} {terms[i + 1]}")
+            else:
+                new_terms.append(terms[i])
+        terms = new_terms
+
+    return terms[0]
 
 
 def build_pqf_author_query(
@@ -192,12 +201,19 @@ def build_pqf_author_query(
     if not words:
         return None
 
-    q_author = _pqf_term(
-        use_attribute, words[0], structure=structure, truncation=truncation
-    )
-    for word in words[1:]:
-        term = _pqf_term(
-            use_attribute, word, structure=structure, truncation=truncation
-        )
-        q_author = f"@and {q_author} {term}"
-    return q_author
+    # Build balanced binary tree structure for PQF query
+    terms = [
+        _pqf_term(use_attribute, word, structure=structure, truncation=truncation)
+        for word in words
+    ]
+
+    while len(terms) > 1:
+        new_terms = []
+        for i in range(0, len(terms), 2):
+            if i + 1 < len(terms):
+                new_terms.append(f"@and {terms[i]} {terms[i + 1]}")
+            else:
+                new_terms.append(terms[i])
+        terms = new_terms
+
+    return terms[0]
