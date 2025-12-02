@@ -391,23 +391,22 @@ def assign_f245_title(
     if subtitle:
         b_parts.append(subtitle)
 
-    original_title = None
-
     b_value = None
     if subtitle:
         b_value = subtitle
-        if original_title:
-            b_value += f" = {original_title}"
-    elif original_title:
-        b_value = original_title
+        if normalized_original_title:
+            b_value += f" = {normalized_original_title}"
+    elif normalized_original_title:
+        b_value = normalized_original_title
 
     if b_value:
         subfields.append(MarcSubfield(code="b", value=b_value))
 
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 245 pro název: '{original_title}'.",
+        description=f"Přiřazení MARC pole 245 pro název: '{normalized_title}'.",
     )
+    steps.extend(steps_title_normalization)
     steps.append(step_assignment)
 
     responsibility_statement_subfield = f245_title_responsibility_statement(
