@@ -210,6 +210,9 @@ def search_for_person_AUT(
     connection: zoom.Connection, person_name: str, or_surname: bool = False
 ) -> Tuple[list[ExistingMarcRecord], str]:
     page_num = 1
+    person_name = (
+        person_name.strip().replace(",", "").replace(".", "")
+    )  # remove punctuation for abbreviated names "Náhlovská T." -> "Náhlovská T" -> better matching
     _, query_str, total_results = search_for_person_AUT_paginated(
         connection, person_name, or_surname, page=page_num, limit=0
     )
@@ -245,7 +248,7 @@ def search_for_person_AUT_paginated(
     if or_surname:
         query_str = f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
     else:
-        query_str = f'@attr 1=1003 "{q_person_whole_name}"'
+        query_str = _pqf_term(1003, q_person_whole_name, structure=1, truncation=1)
     query = zoom.Query(
         "PQF",
         query_str,
@@ -288,10 +291,14 @@ def search_for_person_AUT_paginated(
 
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
 # conn.databaseName = "AUT"
+# from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
+#     configure_utf8_connection,
+# )
+
 # configure_utf8_connection(conn)
 
-# res, q = search_for_person_AUT(conn, "Ladislav Kunte")
-
+# res, q = search_for_person_AUT(conn, "Náhlovská T.")
+# print(f"number of records: {len(res)}")
 
 # skc_conn = zoom.Connection("aleph.nkp.cz", 9991)
 # skc_conn.databaseName = "SKC-UTF"
