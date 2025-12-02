@@ -231,7 +231,7 @@ def search_viaf_candidates(person_name_raw: str, inverted_person_name: str):
 
 
 def fetch_aut_from_viaf_records(
-    aut_connection, viaf_records: list[ViafPersonRecord]
+    aut_connection_generator, viaf_records: list[ViafPersonRecord]
 ) -> tuple[list[PersonRecord], Step]:
     """
     For each VIAF record with NKC ID, fetch the corresponding AUT record.
@@ -241,8 +241,8 @@ def fetch_aut_from_viaf_records(
         nkc_id = viaf_record.authority_ids.get("NKC")
         if not nkc_id:
             continue
-
-        person_record = search_aut_by_id(aut_connection, nkc_id)
+        with aut_connection_generator() as aut_connection:
+            person_record = search_aut_by_id(aut_connection, nkc_id)
         if not person_record:
             continue
 
@@ -397,7 +397,7 @@ def add_person_candidates(
 
     # Step 2: Fetch AUT from VIAF
     viaf_aut_candidates, step_viaf_aut = fetch_aut_from_viaf_records(
-        services.get_aut_connection(), viaf_records
+        services.get_aut_connection, viaf_records
     )
 
     # Step 3: Direct AUT search
@@ -449,10 +449,12 @@ def filter_candidates(
 
     filtered_by_name = 0
     filtered_by_date = 0
+    filtered_by_lack_of_name = 0
     passed = 0
 
     for person_record in person_info:
         if person_record.name_field.a is None:
+            filtered_by_lack_of_name += 1
             logger.debug(f"Record {person_record.record_id}: No name field, skipping")
             continue
 
@@ -516,7 +518,7 @@ def filter_candidates(
 
     logger.info(
         f"Filtering results: {passed} passed, {filtered_by_name} filtered by name, "
-        f"{filtered_by_date} filtered by date"
+        f"{filtered_by_date} filtered by date, {filtered_by_lack_of_name} filtered by lack of name"
     )
     return candidates
 

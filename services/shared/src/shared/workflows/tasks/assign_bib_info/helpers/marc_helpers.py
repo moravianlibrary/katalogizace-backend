@@ -415,9 +415,6 @@ def assign_f245_title(
     if responsibility_statement_subfield:
         subfields.append(responsibility_statement_subfield)
 
-    from rich import print
-
-    print(steps)
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,
