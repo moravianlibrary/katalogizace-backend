@@ -297,7 +297,7 @@ def search_for_person_AUT_paginated(
 
 # configure_utf8_connection(conn)
 
-# res, q = search_for_person_AUT(conn, "Náhlovská T.")
+# res, q = search_for_person_AUT(conn, "Henryk Sienkiewicz")
 # print(f"number of records: {len(res)}")
 
 # skc_conn = zoom.Connection("aleph.nkp.cz", 9991)

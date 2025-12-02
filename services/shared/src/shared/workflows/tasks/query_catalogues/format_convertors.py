@@ -52,6 +52,15 @@ def convert_marc_dict_to_existing_record_model(
     return existing_record
 
 
+def get_record_id_from_marc_dict(
+    record_dict: dict[str, Any],
+) -> Optional[str]:
+    for field_dict in record_dict.get("fields", []):
+        if "001" in field_dict:
+            return field_dict["001"]
+    return None
+
+
 def parse_raw_record(
     record_data,
     encoding: str,
@@ -62,13 +71,18 @@ def parse_raw_record(
     raw_data = record_data.encode(encoding)
     record = pymarc.Record(data=raw_data)  # type: ignore
     record_dict = record.as_dict()
+    record_id = get_record_id_from_marc_dict(record_dict)
 
-    record_id = record_dict.get("001", {}).get("data", "")
+    if record_id is None:
+        logger.warning("Record ID (001) not found in MARC record")
+        return None
+
     if record_id and prefixes_to_skip:
         for prefix in prefixes_to_skip:
             if record_id.startswith(prefix):
                 logger.info(f"Skipping record with ID {record_id} due to prefix filter")
                 return None
+
     quality_assessment = None
     if do_quality_assessment:
         quality_assessment = rda_monograph_quality_dict(record_dict)

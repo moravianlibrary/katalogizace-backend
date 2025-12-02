@@ -260,18 +260,20 @@ def fetch_aut_from_viaf_records(
 
 
 def search_aut_candidates(
-    aut_connection, person_name_raw: str, authorized_person_name: str
+    services: Services, person_name_raw: str, authorized_person_name: str
 ) -> tuple[list[PersonRecord], Step]:
     """
     Search AUT directly for both raw and authorized name forms.
     Returns AUT records and provenance step.
     """
-    aut_candidates_raw, _ = search_for_person_AUT(
-        aut_connection, person_name_raw, or_surname=False
-    )
-    aut_candidates_auth, _ = search_for_person_AUT(
-        aut_connection, authorized_person_name, or_surname=False
-    )
+    with services.get_aut_connection() as aut_conn:
+        aut_candidates_raw, _ = search_for_person_AUT(
+            aut_conn, person_name_raw, or_surname=False
+        )
+
+        aut_candidates_auth, _ = search_for_person_AUT(
+            aut_conn, authorized_person_name, or_surname=False
+        )
 
     ids = []
     candidates_marc_records = []
@@ -395,23 +397,25 @@ def add_person_candidates(
 
     # Step 2: Fetch AUT from VIAF
     viaf_aut_candidates, step_viaf_aut = fetch_aut_from_viaf_records(
-        aut_connection, viaf_records
+        services.get_aut_connection(), viaf_records
     )
 
     # Step 3: Direct AUT search
     direct_aut_candidates, step_aut = search_aut_candidates(
-        aut_connection, person_name_raw, inverted_person_name
+        services, person_name_raw, inverted_person_name
     )
-
     # Step 4: Merge and deduplicate
     all_candidates = merge_and_deduplicate_candidates(
         viaf_aut_candidates, direct_aut_candidates
     )
-
+    logger.info(
+        f"Total unique AUT candidates found (pre-filtering): {len(all_candidates)}"
+    )
     # Step 5: Filter candidates
     filtered_candidates = filter_candidates(
         inverted_person_name, extracted_bib_data.year_of_publishing, all_candidates
     )
+    logger.info(f"Total AUT candidates after filtering: {len(filtered_candidates)}")
 
     if not filtered_candidates:
         logger.info(f"No candidates found for {person_name_raw}, skipping")
