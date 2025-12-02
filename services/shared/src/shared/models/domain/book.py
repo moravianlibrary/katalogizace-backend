@@ -16,7 +16,7 @@ class BookRecordInfo(BaseModel):
     modified_at: datetime = Field(
         default_factory=lambda: datetime.now(pytz.timezone("CET"))
     )
-    state: TaskState = Field(default=TaskState.NEW)
+    state: TaskState = Field(default=TaskState.CREATED)
     images: list[BookImage] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None

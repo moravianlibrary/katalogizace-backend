@@ -22,6 +22,8 @@ from shared.models.domain.book import BookRecord
 from shared.models.marc.records import ExistingMarcRecord
 from shared.models.api.responses import (
     PaginatedBooksResponse,
+    BookCreateResponse,
+    BookImageUploadResponse,
     BookStatusResponse,
     BookUploadResponse,
     CandidateProvenanceResponse,
@@ -29,6 +31,7 @@ from shared.models.api.responses import (
 )
 from shared.models.workflow.provenance import Step
 from shared.workflows import digitization_workflow
+from shared.utils import create_uuid
 from .limiter import limiter
 import os
 
@@ -81,6 +84,142 @@ async def list_books(
     )
 
 
+@router.post("/create", response_model=BookCreateResponse)
+async def create_book_record(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    batch_id: Annotated[Optional[str], Query(description="Batch ID")] = None,
+    db=Depends(get_db),
+):
+    """
+    Create an empty book record.
+    """
+    book_uuid = create_uuid()
+    book = BookRecord(
+        book_id=book_uuid,
+        images_bucket="images",
+        state=TaskState.CREATED,
+        batch_id=batch_id,
+    )
+    try:
+        await db.book_records.insert_one(book.model_dump())
+    except Exception as e:
+        logger.error(f"Failed to create book record {book_uuid}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create book record",
+        )
+    logger.info(f"Created book record {book_uuid}")
+    return BookCreateResponse(
+        book_id=book.book_id,
+        state=book.state,
+        batch_id=book.batch_id,
+        created_at=book.created_at,
+    )
+
+
+@router.post("/{book_id}/start-workflow", response_model=BookUploadResponse)
+async def start_book_workflow(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    minio_client=Depends(get_minio_client),
+    db=Depends(get_db),
+):
+    """
+    Start the digitization workflow for an existing book.
+    """
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+    if minio_client.list_book_images(book.images_bucket, book.book_id, "raw") == []:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"No images found for book {book.book_id} in bucket {book.images_bucket}",
+        )
+    try:
+        workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+        book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
+        book.state = TaskState.SCHEDULED
+    except Exception as e:
+        book.state = TaskState.FAILED
+        logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to start workflow: {str(e)}",
+        )
+    finally:
+        await db.book_records.update_one(
+            {"book_id": book.book_id},
+            {
+                "$set": {
+                    "hatchet_workflow_id": book.hatchet_workflow_id,
+                    "state": book.state,
+                }
+            },
+        )
+
+    return BookUploadResponse(
+        book_id=book.book_id,
+        state=book.state,
+        hatchet_workflow_id=book.hatchet_workflow_id,
+        batch_id=book.batch_id,
+        images=book.images,
+        created_at=book.created_at,
+    )
+
+
+@router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
+async def upload_book_image(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    image_file: UploadFile,
+    minio_client=Depends(get_minio_client),
+    db=Depends(get_db),
+):
+    """
+    Upload a single image for an existing book.
+    """
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    try:
+        upload_result = await upload_image(image_file, book.book_id, minio_client)
+        if upload_result["status"] != "uploaded":
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload image: {upload_result.get('error', 'Unknown error')}",
+            )
+        else:
+            book.images.append(BookImage(image_id=upload_result["filename"]))
+            await db.book_records.update_one(
+                {"book_id": book.book_id},
+                {"$set": {"images": [img.model_dump() for img in book.images]}},
+            )
+
+            return BookImageUploadResponse(
+                book_id=book.book_id, image_id=upload_result["filename"]
+            )
+    except ClientError as e:
+        logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to upload image: {str(e)}",
+        )
+
+
 @router.get("/{book_id}/status", response_model=BookStatusResponse)
 @limiter.limit("50/minute")
 async def get_book_status(
@@ -113,7 +252,7 @@ async def upload_image(
 ) -> dict:
     content: bytes = await image_file.read()
     image_stream = io.BytesIO(content)
-    image_uuid = minio_client.create_uuid()
+    image_uuid = create_uuid()
     logger.info(
         f"Uploading image {image_file.filename} to object storage as {image_uuid}"
     )
@@ -149,12 +288,11 @@ async def upload_book_images(
     Returns:
         BookUploadResponse with created book information
     """
-    book_uuid = minio_client.create_uuid()
+    book_uuid = create_uuid()
     logger.info(f"Received {len(image_files)} images for new book {book_uuid}")
 
     if not batch_id:
-        batch_id = minio_client.create_uuid()
-
+        batch_id = create_uuid()
     # 1. Create a new BookRecord
     book = BookRecord(
         book_id=book_uuid,

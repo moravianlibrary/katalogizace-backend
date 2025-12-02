@@ -1,5 +1,6 @@
 import io
 import json
+import uuid
 from PIL import Image
 import base64
 import re
@@ -35,3 +36,7 @@ def _default_normalizer(s: str) -> str:
 
 def compare_levenshtein(extracted_name: str, authority_name: str):
     return Levenshtein.ratio(extracted_name, authority_name)
+
+
+def create_uuid() -> str:
+    return str(uuid.uuid4())

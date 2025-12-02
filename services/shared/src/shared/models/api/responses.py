@@ -17,6 +17,22 @@ class BookStatusResponse(BookRecordInfo):
     image_classification: Optional[list[BookImage]] = None
 
 
+class BookCreateResponse(BaseModel):
+    """Response model for book creation."""
+
+    book_id: str
+    state: TaskState
+    batch_id: Optional[str] = None
+    created_at: datetime
+
+
+class BookImageUploadResponse(BaseModel):
+    """Response model for book image upload."""
+
+    book_id: str
+    image_id: str
+
+
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 

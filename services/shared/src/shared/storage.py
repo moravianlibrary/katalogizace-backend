@@ -1,7 +1,6 @@
 import boto3
 from typing import Optional
 import io
-import uuid
 from botocore.exceptions import ClientError
 from PIL import Image
 import logging
@@ -108,9 +107,6 @@ class MinIOClient:
     def download_image(self, bucket: str, key: str) -> Optional[Image.Image]:
         img_bytes = self.download_file(bucket, key)
         return self.load_image_from_bytes(img_bytes)
-
-    def create_uuid(self) -> str:
-        return str(uuid.uuid4())
 
     def load_image_from_bytes(self, data: Optional[bytes]) -> Optional[Image.Image]:
         if data is None:
