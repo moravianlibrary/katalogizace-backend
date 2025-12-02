@@ -415,6 +415,9 @@ def assign_f245_title(
     if responsibility_statement_subfield:
         subfields.append(responsibility_statement_subfield)
 
+    from rich import print
+
+    print(steps)
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,
@@ -788,7 +791,8 @@ def normalize_title(
         normalized_title, step_normalization = get_normalized_title(
             title, llm_client, text_model
         )
-        steps.append(step_normalization)
+        if step_normalization:
+            steps.append(step_normalization)
         workflow_ctx.normalized_title = normalized_title
 
     subtitle = workflow_ctx.raw_extracted_bibliography.subtitle
@@ -798,7 +802,8 @@ def normalize_title(
             normalized_subtitle, step_normalization = get_normalized_title(
                 subtitle, llm_client, text_model
             )
-            steps.append(step_normalization)
+            if step_normalization:
+                steps.append(step_normalization)
             workflow_ctx.normalized_subtitle = normalized_subtitle
 
     if workflow_ctx.raw_extracted_bibliography.original_title:
@@ -807,7 +812,8 @@ def normalize_title(
             normalized_original_title, step_normalization = get_normalized_title(
                 original_title, llm_client, text_model
             )
-            steps.append(step_normalization)
+            if step_normalization:
+                steps.append(step_normalization)
             workflow_ctx.normalized_original_title = normalized_original_title
 
     return steps
