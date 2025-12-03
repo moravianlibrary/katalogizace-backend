@@ -5,6 +5,10 @@ from shared.models.catalogues.authority import Role
 from shared.models.workflow.context import WorkflowContext
 from shared.models.marc.records import ExistingMarcRecord
 import logging
+
+from shared.workflows.tasks.query_catalogues.query_SUDOC import (
+    search_for_existing_records_SUDOC,
+)
 from .query_SKC import search_for_existing_records_SKC
 from .query_LOC import search_for_existing_records_LOC
 from .query_DNB import (
@@ -92,6 +96,20 @@ def search_multiple_catalogues(
         logger.info(f"Found {len(dnb_records)} records in DNB")
         all_existing_records.extend(dnb_records)
 
+    def search_sudoc():
+        with services.get_sudoc_connection() as conn:
+            return search_for_existing_records_SUDOC(
+                conn, title, authors, year, source="SUDOC"
+            )
+
+    sudoc_records = services.with_z3950_retry(
+        search_sudoc,
+        max_retries=3,
+        operation_name=f"SUDOC search for '{title}'",
+    )
+    if sudoc_records:
+        logger.info(f"Found {len(sudoc_records)} records in SUDOC")
+        all_existing_records.extend(sudoc_records)
     logger.info(
         f"Found {len(all_existing_records)} total existing book records across all catalogs"
     )

@@ -105,6 +105,14 @@ def get_LOC_zoom_connection():
     return connection
 
 
+def get_SUDOC_zoom_connection():
+    connection = Connection("carmin.sudoc.abes.fr", 210)
+    connection.databaseName = "abes-z39-public"
+    connection.elementSetName = "F"
+    configure_utf8_connection(connection)
+    return connection
+
+
 def get_minio_client():
     from shared.storage import MinIOClient
 

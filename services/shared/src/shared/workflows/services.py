@@ -71,6 +71,12 @@ class Services:
         """Get LOC connection from pool"""
         return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")
 
+    def get_sudoc_connection(self):
+        """Get SUDOC connection from pool"""
+        return self.connection_pool.get_connection(
+            "carmin.sudoc.abes.fr", 210, "abes-z39-public"
+        )
+
     def with_z3950_retry(
         self,
         operation: Callable[[], T],

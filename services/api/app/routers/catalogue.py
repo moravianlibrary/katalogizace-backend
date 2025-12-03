@@ -24,10 +24,14 @@ from shared.workflows.tasks.query_catalogues.query_SKC import (
 from shared.workflows.tasks.query_catalogues.query_DNB import (
     search_for_existing_records_DNB_paginated,
 )
+from shared.workflows.tasks.query_catalogues.query_SUDOC import (
+    search_for_existing_records_SUDOC_paginated,
+)
 from app.deps import (
     get_AUT_zoom_connection,
     get_LOC_zoom_connection,
     get_SKC_zoom_connection,
+    get_SUDOC_zoom_connection,
     get_api_key,
 )
 from shared.models.catalogues.z3950 import AUTAttribute
@@ -474,6 +478,66 @@ def search_DNB_records(
     has_prev = page > 1
     logger.info(
         f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in DNB catalogue"
+    )
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/SUDOC/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_SUDOC_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    SUDOC_connection: Annotated[Connection, Depends(get_SUDOC_zoom_connection)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in SUDOC catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_SUDOC_paginated(
+        SUDOC_connection,
+        title=title,
+        authors=authors,
+        year=year,
+        page=page,
+        limit=limit,
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in SUDOC catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in SUDOC catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in SUDOC catalogue"
     )
     return {
         "records": records,

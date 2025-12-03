@@ -118,6 +118,52 @@ async def create_book_record(
     )
 
 
+@router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
+async def upload_book_image(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    image_file: UploadFile,
+    minio_client=Depends(get_minio_client),
+    db=Depends(get_db),
+):
+    """
+    Upload a single image for an existing book.
+    """
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    try:
+        upload_result = await upload_image(image_file, book.book_id, minio_client)
+        if upload_result["status"] != "uploaded":
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload image: {upload_result.get('error', 'Unknown error')}",
+            )
+        else:
+            book.images.append(BookImage(image_id=upload_result["filename"]))
+            await db.book_records.update_one(
+                {"book_id": book.book_id},
+                {"$set": {"images": [img.model_dump() for img in book.images]}},
+            )
+
+            return BookImageUploadResponse(
+                book_id=book.book_id, image_id=upload_result["filename"]
+            )
+    except ClientError as e:
+        logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to upload image: {str(e)}",
+        )
+
+
 @router.post("/{book_id}/start-workflow", response_model=BookUploadResponse)
 async def start_book_workflow(
     request: Request,
@@ -172,52 +218,6 @@ async def start_book_workflow(
         images=book.images,
         created_at=book.created_at,
     )
-
-
-@router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
-async def upload_book_image(
-    request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
-    book_id: Annotated[str, Path(description="The UUID of the book")],
-    image_file: UploadFile,
-    minio_client=Depends(get_minio_client),
-    db=Depends(get_db),
-):
-    """
-    Upload a single image for an existing book.
-    """
-    service = DBBookService(db)
-    book = await service.get_book_by_id(book_id)
-
-    if not book:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Book with id {book_id} not found",
-        )
-
-    try:
-        upload_result = await upload_image(image_file, book.book_id, minio_client)
-        if upload_result["status"] != "uploaded":
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to upload image: {upload_result.get('error', 'Unknown error')}",
-            )
-        else:
-            book.images.append(BookImage(image_id=upload_result["filename"]))
-            await db.book_records.update_one(
-                {"book_id": book.book_id},
-                {"$set": {"images": [img.model_dump() for img in book.images]}},
-            )
-
-            return BookImageUploadResponse(
-                book_id=book.book_id, image_id=upload_result["filename"]
-            )
-    except ClientError as e:
-        logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to upload image: {str(e)}",
-        )
 
 
 @router.get("/{book_id}/status", response_model=BookStatusResponse)

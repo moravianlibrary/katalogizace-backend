@@ -24,6 +24,35 @@ FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
 
 
+def build_query_str_SKC(
+    title: Optional[str] = None,
+    authors: Optional[list[str]] = None,
+    year: Optional[int] = None,
+) -> str:
+    query_parts = []
+    if title:
+        q_title = build_pqf_title_query(title, structure=2, truncation=1)
+        if q_title:
+            query_parts.append(q_title)
+    if authors and any(authors):
+        q_author = build_pqf_author_query(authors, 1003, structure=6, truncation=1)
+        query_parts.append(q_author)
+
+    if year:
+        q_year = _pqf_term(31, str(year), structure=None)
+        query_parts.append(q_year)
+
+    if not query_parts:
+        logger.warning("No search criteria available")
+        return ""
+
+    query_str = query_parts[0]
+    for part in query_parts[1:]:
+        query_str = f"@and {query_str} {part}"
+
+    return query_str
+
+
 def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
     """
     Validate ISBN by searching the NKC catalog.
@@ -124,26 +153,7 @@ def search_for_existing_records_SKC(
             )
             return records
 
-    query_parts = []
-    if title:
-        q_title = build_pqf_title_query(title, structure=2, truncation=1)
-        if q_title:
-            query_parts.append(q_title)
-    if authors and any(authors):
-        q_author = build_pqf_author_query(authors, 1003, structure=6, truncation=1)
-        query_parts.append(q_author)
-
-    if year:
-        q_year = _pqf_term(31, str(year), structure=None)
-        query_parts.append(q_year)
-
-    if not query_parts:
-        logger.warning("No search criteria available")
-        return []
-
-    query_str = query_parts[0]
-    for part in query_parts[1:]:
-        query_str = f"@and {query_str} {part}"
+    query_str = build_query_str_SKC(title, authors, year)
 
     query = zoom.Query("PQF", query_str)
     logger.info("PQF query (SKC): %s", query_str)
@@ -175,34 +185,15 @@ def search_for_existing_records_SKC_paginated(
 ) -> tuple[list[ExistingMarcRecord], str, int]:
     # - fetch records for the requested page
     # - return records, query_str, total_results
-    query_parts = []
-    if title:
-        q_title = build_pqf_title_query(title, structure=2, truncation=1)
-        if q_title:
-            query_parts.append(q_title)
-    if authors and any(authors):
-        q_author = build_pqf_author_query(authors, 1003, structure=6, truncation=1)
-        query_parts.append(q_author)
 
-    if year:
-        q_year = _pqf_term(31, str(year), structure=None)
-        query_parts.append(q_year)
-
-    if not query_parts:
-        logger.warning("No search criteria available")
-        return [], "", 0
-
-    query_str = query_parts[0]
-    for part in query_parts[1:]:
-        query_str = f"@and {query_str} {part}"
-
+    query_str = build_query_str_SKC(title, authors, year)
     query = zoom.Query("PQF", query_str)
-    logger.info("PQF query (SKC): %s", query_str)
+    logger.info(f"PQF query ({source}): {query_str}")
     results = []
 
     try:
         res = connection.search(query)
-        logger.info(f"Found: {len(res)} entries in the SKC catalogue")
+        logger.info(f"Found: {len(res)} entries in the {source} catalogue")
         total_results = len(res)
 
         start_idx = (page - 1) * limit
@@ -227,5 +218,5 @@ def search_for_existing_records_SKC_paginated(
         )
         return results, query_str, total_results
     except Exception as e:
-        logger.error(f"Error searching AUT for person: {e}")
+        logger.error(f"Error searching {source} for person: {e}")
         return [], query_str, 0

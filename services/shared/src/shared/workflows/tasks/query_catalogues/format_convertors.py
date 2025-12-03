@@ -69,8 +69,26 @@ def parse_raw_record(
     prefixes_to_skip: Optional[List[str]] = None,
 ) -> Optional[ExistingMarcRecord]:
     raw_data = record_data.encode(encoding)
-    record = pymarc.Record(data=raw_data)  # type: ignore
-    record_dict = record.as_dict()
+    if encoding.lower() in ("utf-8", "utf8"):
+        try:
+            record = pymarc.Record(
+                data=raw_data, to_unicode=True, force_utf8=True, hide_utf8_warnings=True
+            )  # type: ignore
+        except UnicodeDecodeError:
+            # If UTF-8 decoding fails, skip this record
+            logger.warning("Failed to decode record as UTF-8, skipping")
+            return None
+    else:
+        record = pymarc.Record(data=raw_data)  # type: ignore
+
+    try:
+        record_dict = record.as_dict()
+    except UnicodeDecodeError as e:
+        # Some SUDOC records have encoding issues that can't be handled by pymarc
+        # Skip these records rather than failing the entire search
+        logger.warning(f"Failed to convert record to dict due to encoding issue: {e}")
+        return None
+
     record_id = get_record_id_from_marc_dict(record_dict)
 
     if record_id is None:
