@@ -350,6 +350,68 @@ def f245_title_responsibility_statement(
     return None
 
 
+def _apply_f245_punctuation(subfields: list[MarcSubfield]) -> None:
+    """Apply proper punctuation to MARC 245 subfields according to RDA rules.
+
+
+    **Podpole $a** končí **tečkou**, pokud následuje číslo části ($n) nebo název části ($p).
+    **Podpole $a** končí **rovnítkem** (před rovnítkem je jedna mezera), pokud následuje souběžný název ($b).
+    **Podpole $a** končí **dvojtečkou** (před dvojtečkou je jedna mezera), pokud následuje další názvová informace ($b).
+    **Podpole $a** končí **středníkem** (před středníkem je jedna mezera), pokud následuje název dalšího díla téhož autora ($b).
+    **Podpole $a** končí **lomítkem** (před lomítkem je jedna mezera), pokud následuje první údaj o odpovědnosti ($c).
+
+    **Podpole $b** končí **tečkou**, pokud následuje číslo části ($n) nebo název části ($p).
+    **Podpole $b** končí **lomítkem** (před lomítkem je jedna mezera), pokud následuje první údaj o odpovědnosti ($c).
+    **Podpole $b** není opakovatelné, proto se opakované údaje od sebe oddělují předepsanou interpunkcí v rámci podpole - souběžné názvy rovnítkem s oboustrannou mezerou, další následující názvy středníkem s oboustrannou mezerou, další názvové informace dvojtečkou s oboustrannou mezerou.
+    **Podpole $c** není opakovatelné, proto se opakované údaje od sebe oddělují předepsanou interpunkcí v rámci podpole - souběžné údaje o odpovědnosti rovnítkem, opakované další údaje o odpovědnosti středníkem, další název díla jiného autora od prvního údaje o odpovědnosti tečkou a dvěma mezerami.
+
+    Podrobnější (alternativní) číslování se uvádí v jednom podpoli **$n**.
+    **Podpole $n** končí **čárkou**, pokud za ním následuje název části/sekce díla ($p).
+    **Podpole $p** končí **lomítkem**, pokud za ním následuje podpole $c.
+    **Podpole $n a $p** jsou opakovatelná, pokud následují za podpolem $a, $b, $n nebo $p.
+
+    Obecně platí, že podpole nekončí interpunkcí, pokud nenásleduje žádné další podpole.
+
+    Args:
+        subfields: List of MarcSubfield objects to punctuate in place
+    """
+    for i in range(len(subfields)):
+        current = subfields[i]
+
+        value = current.value.rstrip()
+        while value and value[-1] in ".,;:=/":
+            value = value.rstrip(".,;:=/").rstrip()
+
+        next_subfield = subfields[i + 1] if i + 1 < len(subfields) else None
+        next_code = next_subfield.code if next_subfield else None
+
+        if current.code == "a":
+            if next_code in ["n", "p"]:
+                value = value + "."
+            elif next_code == "b":
+                value = value + " :"
+            elif next_code == "c":
+                value = value + " /"
+
+        elif current.code == "b":
+            if next_code in ["n", "p"]:
+                value = value + "."
+            elif next_code == "c":
+                value = value + " /"
+
+        elif current.code == "n":
+            if next_code == "p":
+                value = value + ","
+
+        elif current.code == "p":
+            if next_code in ["n", "p"]:
+                value = value + "."
+            elif next_code == "c":
+                value = value + " /"
+
+        current.value = value
+
+
 def assign_f245_title(
     extracted_bib_data: BibliographyRecord,
     normalized_title: Optional[str],
@@ -387,10 +449,6 @@ def assign_f245_title(
 
     subfields.append(MarcSubfield(code="a", value=title))
 
-    b_parts = []
-    if subtitle:
-        b_parts.append(subtitle)
-
     b_value = None
     if subtitle:
         b_value = subtitle
@@ -414,6 +472,8 @@ def assign_f245_title(
     )
     if responsibility_statement_subfield:
         subfields.append(responsibility_statement_subfield)
+
+    _apply_f245_punctuation(subfields)
 
     candidate = MARCFieldCandidate(
         provenance=steps,
