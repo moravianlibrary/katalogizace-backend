@@ -1,3 +1,3 @@
 #!/bin/sh
 
-kubectl port-forward service/myminio-tenant-hl 9000:9000
+kubectl port-forward service/myminio-tenant-hl -n katalogizace 9000:9000

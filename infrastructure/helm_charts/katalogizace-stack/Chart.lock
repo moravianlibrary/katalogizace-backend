@@ -1,7 +1,7 @@
 dependencies:
 - name: katalogizace-fastapi
   repository: oci://ghcr.io/vojtam
-  version: 0.1.6
+  version: 0.1.11
 - name: katalogizace-workers
   repository: oci://ghcr.io/vojtam
   version: 0.1.7
@@ -11,5 +11,8 @@ dependencies:
 - name: tenant
   repository: https://operator.min.io
   version: 7.1.1
-digest: sha256:35fc028c0305758b01bf6abad6fae1b0cfbf98998a572f709efdc69a5b278bff
-generated: "2025-10-20T10:46:06.614651+02:00"
+- name: mongodb
+  repository: https://charts.bitnami.com/bitnami
+  version: 18.1.1
+digest: sha256:31078be9933207acb38685c765c26234705a0c965481648e60bfc265cffab2d6
+generated: "2025-11-03T13:13:27.416044+01:00"

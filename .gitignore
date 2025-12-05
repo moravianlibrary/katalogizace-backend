@@ -8,6 +8,8 @@ secrets.yaml
 *-unsealed.yaml
 sealed-secrets-key-backup.yaml
 
+data/Koskova
+
 # Temporary files
 *.tmp
 *.bak
