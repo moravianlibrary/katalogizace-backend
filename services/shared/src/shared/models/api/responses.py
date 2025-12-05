@@ -1,26 +1,43 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import Optional
 from shared.models.domain.book import BookRecord, BookRecordInfo
 from shared.models.marc.records import ExistingMarcRecord
 from shared.models.workflow.state import (
     TaskState,
 )
 from shared.models.workflow.provenance import Step
+from shared.models.workflow.image import BookImage
+from typing import Annotated
 
 
 class BookStatusResponse(BookRecordInfo):
     """Response model for book status queries."""
 
-    pass
+    image_classification: Optional[list[BookImage]] = None
+
+
+class BookCreateResponse(BaseModel):
+    """Response model for book creation."""
+
+    book_id: str
+    state: TaskState
+    batch_id: Optional[str] = None
+    created_at: datetime
+
+
+class BookImageUploadResponse(BaseModel):
+    """Response model for book image upload."""
+
+    book_id: str
+    image_id: str
 
 
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 
     # # Exclude this field from response
-    # provenance: Annotated[dict[str, list[Step]], Field(exclude=True)] = Field(
-    #     default_factory=dict
-    # )
+    images_bucket: Annotated[str, Field(exclude=True)]
 
 
 class BookUploadResponse(BaseModel):
@@ -30,7 +47,7 @@ class BookUploadResponse(BaseModel):
     state: TaskState
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None
-    image_ids: list[str] = Field(default_factory=list)
+    images: list[BookImage] = Field(default_factory=list)
     created_at: datetime
 
 
@@ -77,8 +94,8 @@ class SearchAuthorByNameResponse(BaseModel):
     query: str
 
 
-class PaginatedAuthorSearchResponse(BaseModel):
-    """Response model for paginated author search."""
+class PaginatedMARCSearchResponse(BaseModel):
+    """Response model for paginated MARC search."""
 
     records: list[ExistingMarcRecord] = Field(default_factory=list)
     query: str

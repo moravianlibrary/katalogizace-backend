@@ -1,0 +1,6 @@
+mongodb:
+  replicas: 3
+  username: katalogizace-user
+  dbName: katalogizace
+  passwordSecretName: mongodb-katalogizace-user-password
+  scramCredentialsSecretName: my-scram

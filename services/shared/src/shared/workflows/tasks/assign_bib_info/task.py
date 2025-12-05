@@ -2,13 +2,14 @@ import logging
 from hatchet_sdk import Context
 from datetime import timedelta
 
-from shared.workflows.services import Services, LLMAdapter
+from shared.workflows.services import Services
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.context import WorkflowContext
-from .prompt import get_extraction_prompt, get_cleaning_prompt
+from .prompt import get_extraction_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
-from .helpers.llm_helpers import extract_bib_info, clean_record
-from .helpers.marc_helpers import assign_fields, assign_name_roles
+from .helpers.llm_helpers import extract_bib_info
+from .helpers.marc_helpers import assign_fields
+from .helpers.people_fields import assign_name_roles
 
 logger = logging.getLogger(__name__)
 
@@ -41,30 +42,56 @@ def register(workflow, services: Services, parents=None):
         except Exception as e:
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
             raise e
-        processed_image_names = services.storage.list_book_images(
-            "images", input.book_id, "processed"
-        )
+
+        images_for_extraction = [
+            f"{input.book_id}/processed/{img.image_id}.jpg"
+            for img in workflow_ctx.images
+            if img.page_type == "Impressum"
+            or img.page_type == "TitlePage"
+            or img.page_type == "Unknown"
+        ]
+        if not images_for_extraction:
+            images_for_extraction = services.storage.list_book_images(
+                input.images_bucket, input.book_id, "processed"
+            )
         logger.info(
-            f"Found {len(processed_image_names)} processed images for book {input.book_id}"
+            f"Found {len(images_for_extraction)} processed images for book {input.book_id}"
         )
-        llm_client = LLMAdapter(services.llm_api)
+        llm_client = services.llm_api
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
-            images = download_images(services.storage, processed_image_names)
+            images = download_images(
+                services.storage, images_for_extraction, input.images_bucket
+            )
             base64_images = get_images_for_extraction(images)
             extracted_bibliography_data = extract_bib_info(
                 llm_client, services.vision_model, extraction_prompt, base64_images
             )
-            cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
-            extracted_bibliography_data = clean_record(
-                llm_client, "gemini-2.5-flash", cleaning_prompt
-            )
+            # cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
+            # print(
+            #     "Extracted bibliography data before cleaning:",
+            #     extracted_bibliography_data,
+            # )
+            # extracted_bibliography_data = clean_record(
+            #     llm_client, services.text_model, cleaning_prompt
+            # )
+            # print(
+            #     "Extracted bibliography data after cleaning:",
+            #     extracted_bibliography_data,
+            # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             workflow_ctx.responsible_persons = assign_name_roles(
-                extracted_bibliography_data
+                extracted_bibliography_data,
+                udpipe_service_url=services.udpipe_service_url,
             )
             with services.get_skc_connection() as SKC_connection:
-                assign_fields(workflow_ctx, SKC_connection, processed_image_names)
+                assign_fields(
+                    workflow_ctx,
+                    SKC_connection,
+                    text_model=services.text_model,
+                    udpipe_service_url=services.udpipe_service_url,
+                    llm_client=llm_client,
+                )
 
             logger.info(
                 f"Successfully completed assign_bib_info task for book: {input.book_id}"

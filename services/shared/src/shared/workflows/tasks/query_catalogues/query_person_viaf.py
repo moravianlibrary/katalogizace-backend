@@ -21,37 +21,14 @@ RecordDict = Dict[str, Any]
 
 year_pattern = r"\d{4}"
 
-_HONORIFICS = {
-    "dr.",
-    "doc.",
-    "mgr.",
-    "ing.",
-    "prof.",
-    "phdr.",
-    "ph.d.",
-    "thdr.",
-    "rndr.",
-}
-
-
-def _strip_honorifics(name: str) -> str:
-    parts = [
-        p
-        for p in name.replace(",", " ").split()
-        if p.lower().strip(".") not in _HONORIFICS
-    ]
-    return " ".join(parts).strip()
-
 
 def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], str]:
-    clean_name = _strip_honorifics(person_name)
-
     try:
-        results = viaf.find_person(clean_name)
+        results = viaf.find_person(person_name)
 
         if not results:
             logger.info("No results returned from VIAF")
-            return [], f"VIAF API search for '{clean_name}' - no results"
+            return [], f"VIAF API search for '{person_name}' - no results"
 
         raw_person_records = []
         for result in results:  # type: ignore
@@ -70,13 +47,13 @@ def search_viaf_for_person(person_name: str) -> tuple[list[ViafPersonRecord], st
                 logger.warning(f"Error processing VIAF result: {e}")
                 continue
 
-        query_description = f"VIAF API search for '{clean_name}'"
+        query_description = f"VIAF API search for '{person_name}'"
 
         return raw_person_records, query_description
 
     except Exception as e:
         logger.error(f"VIAF search failed: {e}")
-        return [], f"VIAF search failed for '{clean_name}'"
+        return [], f"VIAF search failed for '{person_name}'"
 
 
 def parse_viaf_record(viaf_cluster: dict) -> Optional[ViafPersonRecord]:

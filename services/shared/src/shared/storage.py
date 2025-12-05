@@ -1,7 +1,6 @@
 import boto3
 from typing import Optional
 import io
-import uuid
 from botocore.exceptions import ClientError
 from PIL import Image
 import logging
@@ -27,7 +26,6 @@ class MinIOClient:
             error_code = int(e.response["Error"]["Code"])
             if error_code == 404:
                 self.client.create_bucket(Bucket=bucket_name)
-                print(f"Created bucket: {bucket_name}")
             else:
                 raise e
 
@@ -83,11 +81,9 @@ class MinIOClient:
                 ContentType="text/plain",
             )
 
-            print(f"Successfully uploaded {object_name} to {bucket_name}")
             return object_name
 
         except ClientError as e:
-            print(f"Error uploading {file_name} for book id: {book_id}: {e}")
             raise e
 
     def list_book_images(
@@ -105,22 +101,17 @@ class MinIOClient:
         try:
             response = self.client.get_object(Bucket=bucket, Key=key)
             return response["Body"].read()
-        except Exception as e:
-            print(f"download failed: {e}")
+        except Exception:
             return None
 
     def download_image(self, bucket: str, key: str) -> Optional[Image.Image]:
         img_bytes = self.download_file(bucket, key)
         return self.load_image_from_bytes(img_bytes)
 
-    def create_uuid(self) -> str:
-        return str(uuid.uuid4())
-
     def load_image_from_bytes(self, data: Optional[bytes]) -> Optional[Image.Image]:
         if data is None:
             return None
         try:
             return Image.open(io.BytesIO(data)).convert("RGB")
-        except Exception as e:
-            print(f"could not load image: {e}")
+        except Exception:
             return None

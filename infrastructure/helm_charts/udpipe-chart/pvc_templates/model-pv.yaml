@@ -1,0 +1,17 @@
+# apiVersion: v1
+# kind: PersistentVolume
+# metadata:
+#   name: udpipe2-models-pv
+#   labels:
+#     app: udpipe2
+#     component: models
+# spec:
+#   storageClassName: manual
+#   capacity:
+#     storage: {{ .Values.storage.size }}
+#   accessModes:
+#     - ReadWriteOnce
+#   hostPath:
+#     path: {{ .Values.storage.hostPath }}
+#     type: DirectoryOrCreate
+#   persistentVolumeReclaimPolicy: Retain

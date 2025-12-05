@@ -90,7 +90,8 @@ def extract_name_field(record: ExistingMarcRecord) -> Dict[str, Optional[str]]:
     Returns dict with keys: a (name), q (fuller form), d (dates),
     c (titles/qualifiers), 0 (authority ID), 7 (control number)
     """
-    field_100 = get_first_normal_field(record, "100")
+    field_100 = filter(lambda f: f.tag == "100", record.normal_fields)
+    field_100 = next(field_100, None)
     if not field_100:
         logger.warning("No 100 field found in authority record")
         return {"a": None, "q": None, "d": None, "c": None, "0": None, "7": None}

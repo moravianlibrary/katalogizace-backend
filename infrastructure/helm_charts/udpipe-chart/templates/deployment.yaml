@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: udpipe2
+  labels:
+    app: udpipe2
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: udpipe2
+  template:
+    metadata:
+      labels:
+        app: udpipe2
+    spec:
+      imagePullSecrets:
+      - name: {{ .Values.image.pullSecret }}
+      containers:
+      - name: udpipe2
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "2048Mi"
+          limits:
+            cpu: "1"
+            memory: "2048Mi"     
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: IfNotPresent
+        command:
+          - python3
+          - udpipe2_server.py
+          - "{{ .Values.service.port }}"
+          - --threads
+          - "{{ .Values.threads }}"
+          - --batch_size
+          - "{{ .Values.batchSize }}"
+          - "{{ .Values.defaultModel }}"
+          {{- range .Values.models }}
+          - "{{ .names }}"
+          - "{{ .path }}"
+          - "{{ .variant }}"
+          - "{{ .acknowledgements }}"
+          {{- end }}
+        ports:
+        - name: http
+          containerPort: {{ .Values.service.port }}
+      #   volumeMounts:
+      #   - name: models
+      #     mountPath: /app/models
+      #     readOnly: true
+      # volumes:
+      # - name: models
+      #   persistentVolumeClaim:
+      #     claimName: udpipe2-models-pvc

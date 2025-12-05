@@ -19,7 +19,7 @@ from shared.workflows.helpers import NameConverter
 from .extract_person_info import extract_person_info
 from .query_person_viaf import search_viaf_for_person
 import logging
-from .query_catalogues_helpers import (
+from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
@@ -75,7 +75,7 @@ def process_people(
                     aut_conn,
                     services,
                     extracted_bib_data,
-                    first_author.name,
+                    first_author.lemmatized_name,
                     f100_field,
                     first_author.roles,
                     extracted_candidate_steps,
@@ -110,7 +110,7 @@ def process_people(
                             aut_conn,
                             services,
                             extracted_bib_data,
-                            person.name,
+                            person.lemmatized_name,
                             person_field,
                             person.roles,
                             extracted_candidate_steps,
@@ -139,7 +139,7 @@ def process_people(
                             aut_conn,
                             services,
                             extracted_bib_data,
-                            person.name,
+                            person.lemmatized_name,
                             person_field,
                             person.roles,
                         )
@@ -231,7 +231,7 @@ def search_viaf_candidates(person_name_raw: str, inverted_person_name: str):
 
 
 def fetch_aut_from_viaf_records(
-    aut_connection, viaf_records: list[ViafPersonRecord]
+    aut_connection_generator, viaf_records: list[ViafPersonRecord]
 ) -> tuple[list[PersonRecord], Step]:
     """
     For each VIAF record with NKC ID, fetch the corresponding AUT record.
@@ -241,8 +241,8 @@ def fetch_aut_from_viaf_records(
         nkc_id = viaf_record.authority_ids.get("NKC")
         if not nkc_id:
             continue
-
-        person_record = search_aut_by_id(aut_connection, nkc_id)
+        with aut_connection_generator() as aut_connection:
+            person_record = search_aut_by_id(aut_connection, nkc_id)
         if not person_record:
             continue
 
@@ -251,6 +251,7 @@ def fetch_aut_from_viaf_records(
         person_record.authority_ids = viaf_record.authority_ids
         candidates.append(person_record)
 
+    logger.info(f"Fetched {len(candidates)} AUT records based on NKC IDs from VIAF")
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
         description=f"Vyhledávání v AUT podle NKC ID získaných z VIAF. Nalezeno {len(candidates)} záznamů.",
@@ -259,28 +260,36 @@ def fetch_aut_from_viaf_records(
 
 
 def search_aut_candidates(
-    aut_connection, person_name_raw: str, authorized_person_name: str
+    services: Services, person_name_raw: str, authorized_person_name: str
 ) -> tuple[list[PersonRecord], Step]:
     """
     Search AUT directly for both raw and authorized name forms.
     Returns AUT records and provenance step.
     """
-    aut_candidates_raw, _ = search_for_person_AUT(
-        aut_connection, person_name_raw, or_surname=False
-    )
-    aut_candidates_auth, _ = search_for_person_AUT(
-        aut_connection, authorized_person_name, or_surname=False
-    )
+    with services.get_aut_connection() as aut_conn:
+        aut_candidates_raw, _ = search_for_person_AUT(
+            aut_conn, person_name_raw, or_surname=False
+        )
 
-    candidates = [
-        extract_person_info(record, "AUT") for record in aut_candidates_raw
-    ] + [extract_person_info(record, "AUT") for record in aut_candidates_auth]
+        aut_candidates_auth, _ = search_for_person_AUT(
+            aut_conn, authorized_person_name, or_surname=False
+        )
+
+    ids = []
+    candidates_marc_records = []
+    candidates_info = []
+    for candidate_marc in aut_candidates_raw + aut_candidates_auth:
+        if candidate_marc.record_id not in ids:
+            ids.append(candidate_marc.record_id)
+            candidate_info = extract_person_info(candidate_marc, "AUT")
+            candidates_marc_records.append(candidate_marc)
+            candidates_info.append(candidate_info)
 
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
-        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates)} záznamů.",
+        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates_info)} záznamů.",
     )
-    return candidates, step
+    return candidates_info, step
 
 
 def merge_and_deduplicate_candidates(
@@ -290,7 +299,7 @@ def merge_and_deduplicate_candidates(
     Merge candidates from VIAF and direct AUT search, removing duplicates.
     VIAF candidates take precedence (they have more metadata).
     """
-    merged = list(viaf_aut_candidates)
+    merged = viaf_aut_candidates
     viaf_ids = {c.record_id for c in viaf_aut_candidates if c.record_id}
 
     added_count = 0
@@ -328,13 +337,22 @@ def disambiguate_and_attach_candidates(
         )
         batch_candidates = candidates[i : i + 15]
         disambiguation_result = disambiguate_LLM(
-            services, batch_candidates, extracted_bib_data, roles
+            services.llm_api,
+            services.text_model,
+            batch_candidates,
+            extracted_bib_data,
+            roles,
         )
         record_assessments_results.extend(disambiguation_result.record_assessments)
 
+    candidate_str = "kandidát"
+    if len(record_assessments_results) > 1 and len(record_assessments_results) < 5:
+        candidate_str = "kandidáty"
+    elif len(record_assessments_results) >= 5:
+        candidate_str = "kandidátů"
     step_disambiguation = Step(
         kind=StepKind.DISAMBIGUATION,
-        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} kandidátů pomocí LLM.",
+        description=f"Přiřazení pravděpodobností shody pro {len(record_assessments_results)} {candidate_str} pomocí LLM.",
     )
 
     all_steps = steps_so_far + [step_disambiguation]
@@ -379,23 +397,25 @@ def add_person_candidates(
 
     # Step 2: Fetch AUT from VIAF
     viaf_aut_candidates, step_viaf_aut = fetch_aut_from_viaf_records(
-        aut_connection, viaf_records
+        services.get_aut_connection, viaf_records
     )
 
     # Step 3: Direct AUT search
     direct_aut_candidates, step_aut = search_aut_candidates(
-        aut_connection, person_name_raw, inverted_person_name
+        services, person_name_raw, inverted_person_name
     )
-
     # Step 4: Merge and deduplicate
     all_candidates = merge_and_deduplicate_candidates(
         viaf_aut_candidates, direct_aut_candidates
     )
-
+    logger.info(
+        f"Total unique AUT candidates found (pre-filtering): {len(all_candidates)}"
+    )
     # Step 5: Filter candidates
     filtered_candidates = filter_candidates(
         inverted_person_name, extracted_bib_data.year_of_publishing, all_candidates
     )
+    logger.info(f"Total AUT candidates after filtering: {len(filtered_candidates)}")
 
     if not filtered_candidates:
         logger.info(f"No candidates found for {person_name_raw}, skipping")
@@ -429,10 +449,12 @@ def filter_candidates(
 
     filtered_by_name = 0
     filtered_by_date = 0
+    filtered_by_lack_of_name = 0
     passed = 0
 
     for person_record in person_info:
         if person_record.name_field.a is None:
+            filtered_by_lack_of_name += 1
             logger.debug(f"Record {person_record.record_id}: No name field, skipping")
             continue
 
@@ -496,7 +518,7 @@ def filter_candidates(
 
     logger.info(
         f"Filtering results: {passed} passed, {filtered_by_name} filtered by name, "
-        f"{filtered_by_date} filtered by date"
+        f"{filtered_by_date} filtered by date, {filtered_by_lack_of_name} filtered by lack of name"
     )
     return candidates
 
@@ -535,7 +557,7 @@ def _candidate_from_person(
             "disambiguation_score": FeatureValue(value=match_probability),
         },
         provenance=steps,
-        score=float(match_probability + levenshtein_name_sim) / 2,
+        score=match_probability,
     )
 
 
@@ -590,7 +612,15 @@ def create_marc_person_candidates(
             f"combined_score={(assessment.match_probability + levenshtein_name_sim) / 2:.3f}"
         )
 
-        steps = steps_search + []
+        step_disambiguation = Step(
+            kind=StepKind.DISAMBIGUATION,
+            description=(
+                f"Kandidát {assessment.record_id}: "
+                f"Přiřazená pravděpodobnost: {assessment.match_probability:.3f}, "
+                f"Zdůvodnění: {assessment.reasoning}"
+            ),
+        )
+        steps = steps_search + [step_disambiguation]
         marc_candidate = _candidate_from_person(
             person_record,
             assessment.match_probability,

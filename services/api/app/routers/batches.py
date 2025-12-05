@@ -45,7 +45,7 @@ async def get_batch_books(
             modified_at=book.modified_at,
             hatchet_workflow_id=book.hatchet_workflow_id,
             batch_id=book.batch_id,
-            image_ids=book.image_ids,
+            images=book.images,
             error_message=book.error_message,
         )
         for book in books

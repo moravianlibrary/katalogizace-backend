@@ -2,7 +2,7 @@ from enum import Enum
 
 
 class TaskState(str, Enum):
-    NEW = "new"
+    CREATED = "created"
     SCHEDULED = "scheduled"
     IN_PROGRESS = "in_progress"
     READY = "ready"

@@ -1,0 +1,27 @@
+replicaCount: 1
+env: dev
+image:
+  repository: ghcr.io/vojtam/katalogizace-fastapi
+  tag: "0.1.33"
+imagePullSecret: ghcr-login-secret
+service:
+  port: 8000
+  targetPort: 8000
+selectorLabels:
+  app: backend
+ingress:
+  enabled: true
+  host: ai-katalogizace-api.trinera.cloud
+  tlsSecretName: ai-katalogizace-api.trinera.cloud-tls
+
+mongodb:
+  secretName: mongodb-secret
+apiAuth:
+  secretName: api-secret
+minio:
+  endpoint: "https://minio.katalogizace.svc.cluster.local:443"
+  secretName: minio-credentials-secret
+hatchet:
+  tlsStrategy: none
+  tokenSecretName: hatchet-secret
+  host: "hatchet-dev-engine.katalogizace.svc.cluster.local:7070"

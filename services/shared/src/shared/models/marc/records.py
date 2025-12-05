@@ -19,6 +19,7 @@ class ExistingMarcRecordSpecialField(BaseModel):
 class ExistingMarcRecord(BaseModel):
     record_id: str
     leader: str
+    source: str
     quality_assessment: Optional[QualityScore] = None
     special_fields: list[ExistingMarcRecordSpecialField] = Field(default_factory=list)
     normal_fields: list[ExistingMarcRecordNormalField] = Field(default_factory=list)

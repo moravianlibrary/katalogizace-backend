@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 async def upload_image_to_storage(
     services: Services,
     book_id: str,
+    bucket: str,
     image: Image.Image,
     image_name: str,
     folder: str,
@@ -27,7 +28,7 @@ async def upload_image_to_storage(
     byte_io = get_image_bytes_io(image)
     try:
         services.storage.upload_image(
-            "images",
+            bucket,
             book_id,
             image_name,
             folder,

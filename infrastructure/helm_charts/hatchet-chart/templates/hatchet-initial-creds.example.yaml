@@ -1,0 +1,12 @@
+
+{{- if eq (index .Values "hatchet" "env") "dev" -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: hatchet-admin-creds
+  namespace: katalogizace
+type: Opaque
+stringData:
+  ADMIN_EMAIL: vojtech.macala@trinera.cz
+  ADMIN_PASSWORD: Katalogizace-books99
+{{- end -}}

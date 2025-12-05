@@ -3,12 +3,20 @@ from typing import List, Dict, Optional
 from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.marc.fields import MarcField, Marc008Field
 from shared.models.catalogues.authority import ResponsiblePerson
+from shared.models.workflow.image import BookImage
+from shared.models.workflow.physical_description import PhysicalDescription
 
 
 class WorkflowContext(BaseModel):
     book_id: str
-    image_refs: List[str]
+    images: List[BookImage] = Field(default_factory=list)
 
+    normalized_title: Optional[str] = None
+    normalized_subtitle: Optional[str] = None
+    normalized_original_title: Optional[str] = None
+
+    physical_description: Optional[PhysicalDescription] = None
+    library_sigla: Optional[str] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)
     raw_ocr_text: str = ""
     raw_extracted_bibliography: BibliographyRecord

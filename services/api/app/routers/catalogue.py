@@ -14,9 +14,28 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from PyZ3950.zoom import Connection
-from app.deps import get_AUT_zoom_connection, get_api_key
+from shared.workflows.tasks.query_catalogues.query_LOC import (
+    search_for_existing_records_LOC_paginated,
+)
+from shared.workflows.tasks.query_catalogues.query_SKC import (
+    search_for_existing_records_SKC_paginated,
+)
+
+from shared.workflows.tasks.query_catalogues.query_DNB import (
+    search_for_existing_records_DNB_paginated,
+)
+from shared.workflows.tasks.query_catalogues.query_SUDOC import (
+    search_for_existing_records_SUDOC_paginated,
+)
+from app.deps import (
+    get_AUT_zoom_connection,
+    get_LOC_zoom_connection,
+    get_SKC_zoom_connection,
+    get_SUDOC_zoom_connection,
+    get_api_key,
+)
 from shared.models.catalogues.z3950 import AUTAttribute
-from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
+from shared.workflows.tasks.query_catalogues.query_AUT import (
     search_for_person_AUT_paginated,
     filter_people_records_100_a,
     search_aut_by_id,
@@ -25,7 +44,7 @@ from shared.workflows.tasks.query_catalogues.query_catalogues_helpers import (
 
 from shared.models.api.responses import (
     GetAuthorByIdResponse,
-    PaginatedAuthorSearchResponse,
+    PaginatedMARCSearchResponse,
 )
 import os
 from .limiter import limiter
@@ -54,7 +73,7 @@ class AUTMultiSearchRequest(BaseModel):
     )
 
 
-@router.get("/AUT/person/{person_name}", response_model=PaginatedAuthorSearchResponse)
+@router.get("/AUT/person/{person_name}", response_model=PaginatedMARCSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_person(
     request: Request,
@@ -78,6 +97,8 @@ async def search_AUT_person(
 ):
     """
     Search for people (AUT) by name.
+    You can optionally filter results based on the similarity of the 100$a field to the searched name.
+
         Pagination parameters:
         - `page`: Page number (1-indexed, default: 1)
         - `limit`: Records per page (1-100, default: 10)
@@ -145,8 +166,7 @@ async def get_AUT_record_by_id(
     return {"record": record}
 
 
-# TODO: pagination - when there are too many results, the whole call takes too long
-@router.post("/AUT/search", response_model=PaginatedAuthorSearchResponse)
+@router.post("/AUT/search", response_model=PaginatedMARCSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_multi(
     request: Request,
@@ -167,12 +187,7 @@ async def search_AUT_multi(
     ] = 10,
 ):
     """
-        Advanced search in the AUT catalogue with multiple attributes combined with AND logic.
-
-        This endpoint supports pagination for handling large result sets efficiently.
-
-        This endpoint is for searching with multiple attribute-value pairs,
-        where all conditions must be satisfied (AND).
+        Search in the AUT catalogue with multiple attributes combined with AND.
 
         Example: Find a person named "Čapek" born in "1890":
         ```json
@@ -256,7 +271,7 @@ async def search_AUT_multi(
     }
 
 
-@router.get("/AUT/all_fields", response_model=PaginatedAuthorSearchResponse)
+@router.get("/AUT/all_fields", response_model=PaginatedMARCSearchResponse)
 @limiter.limit("30/minute")
 async def search_AUT_all_fields(
     request: Request,
@@ -265,7 +280,7 @@ async def search_AUT_all_fields(
     query: Annotated[
         str,
         Query(
-            description="The search term to look for in any field (Anywhere / 1035 attribute).",
+            description="The search term to look for in any field (1035 attribute == anywhere).",
         ),
     ],
     page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
@@ -274,7 +289,12 @@ async def search_AUT_all_fields(
     ] = 10,
 ):
     """
-    Search AUT by a generic query in all fields (Anywhere / 1035 attribute).
+    Search AUT by a generic query in all fields (1035 attribute == anywhere).
+    Pagination parameters:
+
+        - `page`: Page number (1-indexed, default: 1)
+        - `limit`: Records per page (1-100, default: 10)
+
     """
     records, query_str, total = search_aut_generic(
         AUT_connection, queries=[(AUTAttribute.ANYWHERE, query)], page=page, limit=limit
@@ -295,6 +315,230 @@ async def search_AUT_all_fields(
         f"Found {len(records)} records on page {page}/{total_pages} (total: {total}) for anywhere search '{query}'"
     )
 
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/SKC/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_SKC_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in SKC catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_SKC_paginated(
+        SKC_connection, title=title, authors=authors, year=year, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in SKC catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in SKC catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in SKC catalogue"
+    )
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/LOC/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_LOC_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    LOC_connection: Annotated[Connection, Depends(get_LOC_zoom_connection)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in LOC catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_LOC_paginated(
+        LOC_connection, title=title, authors=authors, year=year, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in LOC catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in LOC catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in LOC catalogue"
+    )
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/DNB/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_DNB_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in DNB (Deutsche Nationalbibliothek) catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_DNB_paginated(
+        title=title, authors=authors, year=year, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in DNB catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in DNB catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in DNB catalogue"
+    )
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/SUDOC/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_SUDOC_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    SUDOC_connection: Annotated[Connection, Depends(get_SUDOC_zoom_connection)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in SUDOC catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_SUDOC_paginated(
+        SUDOC_connection,
+        title=title,
+        authors=authors,
+        year=year,
+        page=page,
+        limit=limit,
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in SUDOC catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in SUDOC catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in SUDOC catalogue"
+    )
     return {
         "records": records,
         "query": query_str,

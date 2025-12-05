@@ -9,7 +9,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
     3. **original title**: The original title of the book if it is a translation
     4. **original subtitle**: The original subtitle of the book if it is a translation
     3. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Do not add prefixes like "by" or "written by"
-    4. **places of publishing**: City names only (not full address) exactly as they appear.
+    4. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze").
     5. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
     6. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
     7. **series**: The book series.
@@ -20,9 +20,10 @@ def get_extraction_prompt(OCR_text: str) -> str:
     12. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
     13. **printers**: The names of the printers / print house, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "printed by"
     14. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    15. **language**: The language of the book.
-    16. **translated_from**: The original language of the book. Only applicable if the book is translated.
-    17. **isbn**: ISBN identifier if present.
+    15. **bibliographic antecedents**: Any bibliographic antecedents mentioned, e.g. authors of previous editions or related works.
+    16. **language**: The language of the book.
+    17. **translated_from**: The original language of the book. Only applicable if the book is translated.
+    18. **isbn**: ISBN identifier if present.
 
     A single person can have multiple roles.
 
@@ -47,7 +48,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
         "original title": null,
         "original subtitle": null,
         "authors": ["John Doe"],
-        "places_of_publishing": ["PRAHA"],
+        "places_of_publishing": ["V Brně"],
         "year_of_publishing": 1971,
         "edition": "druhé přepracované vydání",
         "series": null,
@@ -58,6 +59,7 @@ def get_extraction_prompt(OCR_text: str) -> str:
         "editors": null,
         "printers": null,
         "compilers": ["Lubomír Novák"],
+        "bibliographic_antecedents": ["Anna Nováková", "Luděk Novotný"],
         "language": "cze",
         "translated_from": "eng",
         "isbn": null
@@ -71,14 +73,14 @@ def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
     Clean up the given bibliography record extracted from book title page so that it can be turned into MARC record later.
     
     rules: 
-    - All names (of both people and corporations) should be in nominative. e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
+    - Everything should be in nominative case e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
     - Fix spelling mistakes in names.
     - Keep the casing.
     - There should not be any prefixes or roles in front of the names (such as "translated by"). 
     - The places of publishing should be kept as they are.
 
     return the processed record in the same json format as it is on the input, following this schema, do not include any other text:
-    {BibliographyRecord.model_json_schema()}
+
     
     {extracted_bibliography.model_dump_json(indent=2)}
     """

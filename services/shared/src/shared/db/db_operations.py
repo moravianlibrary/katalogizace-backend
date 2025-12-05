@@ -9,6 +9,7 @@ from shared.models.domain.book import BookRecord, BookRecordInfo
 from shared.models.marc.records import ExistingMarcRecord
 from shared.models.workflow.provenance import Step
 import logging
+from shared.models.workflow.image import BookImage
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class DBBookService:
             "created_at": 1,
             "modified_at": 1,
             "state": 1,
-            "image_ids": 1,
+            "images": 1,
             "hatchet_workflow_id": 1,
             "batch_id": 1,
             "error_message": 1,
@@ -88,6 +89,7 @@ class DBBookService:
             "book_id": 1,
             "created_at": 1,
             "modified_at": 1,
+            "images": 1,
             "state": 1,
             "image_ids": 1,
             "hatchet_workflow_id": 1,
@@ -121,6 +123,21 @@ class DBBookService:
         result = await self.collection.update_one(
             {"book_id": book_id},
             {"$set": update_doc},
+        )
+        return result.modified_count > 0
+
+    async def update_book_page_types(
+        self, book_id: str, image_types: list[BookImage]
+    ) -> bool:
+        """Update the book record with page type classifications."""
+        result = await self.collection.update_one(
+            {"book_id": book_id},
+            {
+                "$set": {
+                    "images": [image_type.model_dump() for image_type in image_types],
+                    "modified_at": datetime.now(pytz.timezone("CET")),
+                }
+            },
         )
         return result.modified_count > 0
 

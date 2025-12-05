@@ -7,10 +7,11 @@ from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
 from shared.db.db_operations import DBBookService
-from dotenv import load_dotenv
 from shared.workflows.connection_pool import Z3950ConnectionPool
 from PyZ3950 import zoom
 import time
+from pydantic import BaseModel
+from dotenv import load_dotenv
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
@@ -23,19 +24,20 @@ class Services:
     def __init__(self):
         self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
         self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
+        self.udpipe_service_url = os.getenv(
+            "UDPIPE_SERVICE_URL", "http://localhost:8001"
+        )
         self.storage = MinIOClient(
             endpoint_url=os.getenv("MINIO_ENDPOINT"),
             access_key=os.getenv("MINIO_ACCESS_KEY"),
             secret_key=os.getenv("MINIO_SECRET_KEY"),
         )
-        self.llm = OpenAI(
-            base_url=os.getenv("OPENAI_BASE_URL", "http://localhost:1234/v1"),
-            api_key=os.getenv("OPENAI_API_KEY", "lm-studio"),
-        )
 
-        self.llm_api = OpenAI(
-            base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
-            api_key=os.getenv("API_KEY", "lm-studio"),
+        self.llm_api = LLMAdapter(
+            OpenAI(
+                base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
+                api_key=os.getenv("API_KEY", "lm-studio"),
+            )
         )
 
         mongodb_uri = os.getenv(
@@ -64,6 +66,16 @@ class Services:
     def get_skc_connection(self):
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
+
+    def get_loc_connection(self):
+        """Get LOC connection from pool"""
+        return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")
+
+    def get_sudoc_connection(self):
+        """Get SUDOC connection from pool"""
+        return self.connection_pool.get_connection(
+            "carmin.sudoc.abes.fr", 210, "abes-z39-public"
+        )
 
     def with_z3950_retry(
         self,
@@ -134,4 +146,39 @@ class LLMAdapter:
             return completion.choices[0].message.content
         except Exception as e:
             logger.error(f"LLM API call failed: {e}", exc_info=True)
+            raise
+
+    def chat_completion_structured_output(
+        self,
+        model: str,
+        messages: Iterable[ChatCompletionMessageParam],
+        response_format: type[BaseModel],  # Accepts the Pydantic Class
+        temperature: float = 0.1,
+    ) -> BaseModel:
+        logger.info(f"Calling LLM API with model: {model}")
+
+        try:
+            completion = self.client.beta.chat.completions.parse(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                response_format=response_format,
+            )
+
+            usage = getattr(completion.usage, "total_tokens", "unknown")
+            logger.info(f"Structured LLM call successful. Tokens used: {usage}")
+
+            parsed_response = completion.choices[0].message.parsed
+
+            if not parsed_response:
+                if completion.choices[0].message.refusal:
+                    raise ValueError(
+                        f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                    )
+                raise ValueError("LLM failed to parse structure")
+
+            return parsed_response
+
+        except Exception as e:
+            logger.error(f"Structured LLM call failed: {e}", exc_info=True)
             raise

@@ -66,10 +66,12 @@ class Role(str, Enum):
     EDITOR = "edt"
     ILLUSTRATOR = "ill"
     PRINTER = "prt"
+    ANTECEDENT = "ant"
 
 
 class ResponsiblePerson(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     authority_id: Optional[str] = None
     name: str
+    lemmatized_name: str
     roles: list[Role] = Field(default_factory=list)
