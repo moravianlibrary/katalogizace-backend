@@ -1,4 +1,3 @@
-import certifi
 from pydantic_settings import BaseSettings
 from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
@@ -10,10 +9,10 @@ from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
 )
 
 from PyZ3950.zoom import Connection
-from dotenv import load_dotenv
 import secrets
 
-load_dotenv("../../.env_local")
+# from dotenv import load_dotenv
+# load_dotenv("../../.env_local")
 
 
 class Settings(BaseSettings):
@@ -58,9 +57,9 @@ async def lifespan(app):
         settings.mongodb_uri,
         serverSelectionTimeoutMS=5000,
         uuidRepresentation="standard",
-        tls=True,
-        tlsAllowInvalidCertificates=False,
-        tlsCAFile=certifi.where(),
+        # tls=True,
+        # tlsAllowInvalidCertificates=False,
+        # tlsCAFile=certifi.where(),
     )
     await client.admin.command("ping")
 

@@ -19,6 +19,8 @@ spec:
           db: admin
         - name: userAdminAnyDatabase
           db: admin
+        - name: readWrite
+          db: {{ .Values.mongodb.dbName }}
       scramCredentialsSecretName: {{ .Values.mongodb.scramCredentialsSecretName }}
   additionalMongodConfig:
     storage.wiredTiger.engineConfig.journalCompressor: zlib

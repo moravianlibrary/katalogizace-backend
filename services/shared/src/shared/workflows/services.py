@@ -1,5 +1,4 @@
 import os
-import certifi
 from openai import OpenAI
 from shared import MinIOClient
 from pymongo import AsyncMongoClient
@@ -48,9 +47,9 @@ class Services:
             mongodb_uri,
             serverSelectionTimeoutMS=5000,
             uuidRepresentation="standard",
-            tls=True,
-            tlsAllowInvalidCertificates=False,
-            tlsCAFile=certifi.where(),
+            # tls=True,
+            # tlsAllowInvalidCertificates=False,
+            # tlsCAFile=certifi.where(),
         )
 
         mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")

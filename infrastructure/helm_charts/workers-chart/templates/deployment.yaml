@@ -62,13 +62,10 @@ spec:
           valueFrom:
             secretKeyRef:
               name: {{ .Values.mongodb.secretName }}
-              key: uri
+              key: connectionString.standard
         - name: MONGODB_DB
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.mongodb.secretName }}
-              key: database
-              optional: true
+          value: {{ .Values.mongodb.dbName | quote }}
+  
         - name: API_KEY
           valueFrom:
             secretKeyRef:

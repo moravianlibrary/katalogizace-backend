@@ -7,7 +7,7 @@ appVersion: "1.0.0"
 
 dependencies:
   - name: katalogizace-fastapi
-    version: "0.1.11"
+    version: "0.1.6"
     repository: "oci://ghcr.io/vojtam"
     condition: katalogizace-fastapi.enabled
     tags:
@@ -35,5 +35,10 @@ dependencies:
     alias: minio-tenant
     tags:
       - storage
-# helm repo add mongodb https://mongodb.github.io/helm-charts
-# helm install community-operator mongodb/community-operator
+
+  # - name: mongodb
+  #   version: "15.0.0"
+  #   repository: "https://charts.bitnami.com/bitnami"
+  #   condition: mongodb.enabled
+  #   tags:
+  #     - database
