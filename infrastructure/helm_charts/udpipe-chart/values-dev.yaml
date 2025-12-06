@@ -1,0 +1,26 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/vojtam/udpipe2
+  tag: 0.2
+  pullSecret: ghcr-login-secret
+
+service:
+  port: 8001
+
+# # Storage configuration
+# storage:
+#   hostPath: /mnt/udpipe-models
+#   size: 10Gi
+
+# UDPipe server configuration
+defaultModel: czech
+threads: 4
+batchSize: 32
+
+# Model configuration: names, path, variant, acknowledgements
+models:
+  - names: czech-pdt-ud-2.15-241121:cs_pdt-ud-2.15-241121:cs:ces:cze
+    path: models/cs_all-ud-2.15-241121.model
+    variant: cs_pdt
+    acknowledgements: https://ufal.mff.cuni.cz/udpipe/2/models
