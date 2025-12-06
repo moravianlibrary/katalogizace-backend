@@ -15,7 +15,7 @@ ingress:
   tlsSecretName: ai-katalogizace-api.trinera.cloud-tls
 
 mongodb:
-  secretName: mongodb-secret
+  secretName: mongodb-replica-set-katalogizace-katalogizace-user
   dbName: katalogizace
 apiAuth:
   secretName: api-secret
@@ -25,4 +25,4 @@ minio:
 hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
-  host: "hatchet-dev-engine.katalogizace.svc.cluster.local:7070"
+  host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
