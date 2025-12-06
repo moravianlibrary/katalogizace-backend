@@ -17,7 +17,6 @@ spec:
     helm:
       valueFiles:
         - values-dev.yaml
-  sources: []
   project: default
   syncPolicy:
     syncOptions:
