@@ -106,7 +106,7 @@ class PaginatedMARCSearchResponse(BaseModel):
     has_prev: bool
 
 
-class GetAuthorByIdResponse(BaseModel):
-    """Response model for getting author by ID."""
+class GetRecordByIdResponse(BaseModel):
+    """Response model for getting record by ID."""
 
     record: ExistingMarcRecord

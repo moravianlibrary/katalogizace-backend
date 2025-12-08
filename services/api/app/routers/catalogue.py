@@ -17,8 +17,13 @@ from PyZ3950.zoom import Connection
 from shared.workflows.tasks.query_catalogues.query_LOC import (
     search_for_existing_records_LOC_paginated,
 )
+from shared.workflows.tasks.query_catalogues.query_NKC import (
+    search_for_existing_records_NKC_paginated,
+    search_NKC_by_record_id,
+)
 from shared.workflows.tasks.query_catalogues.query_SKC import (
     search_for_existing_records_SKC_paginated,
+    search_SKC_by_SYS,
 )
 
 from shared.workflows.tasks.query_catalogues.query_DNB import (
@@ -31,6 +36,7 @@ from app.deps import (
     get_AUT_zoom_connection,
     get_LOC_zoom_connection,
     get_SKC_zoom_connection,
+    get_NKC_zoom_connection,
     get_SUDOC_zoom_connection,
     get_api_key,
 )
@@ -43,7 +49,7 @@ from shared.workflows.tasks.query_catalogues.query_AUT import (
 )
 
 from shared.models.api.responses import (
-    GetAuthorByIdResponse,
+    GetRecordByIdResponse,
     PaginatedMARCSearchResponse,
 )
 import os
@@ -144,7 +150,7 @@ async def search_AUT_person(
     }
 
 
-@router.get("/AUT/record/{record_id}", response_model=GetAuthorByIdResponse)
+@router.get("/AUT/record/{record_id}", response_model=GetRecordByIdResponse)
 @limiter.limit("30/minute")
 async def get_AUT_record_by_id(
     request: Request,
@@ -326,6 +332,31 @@ async def search_AUT_all_fields(
     }
 
 
+@router.get("/SKC/record/{SYS}", response_model=GetRecordByIdResponse)
+@limiter.limit("30/minute")
+async def get_SKC_record_by_SYS(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
+    SYS: Annotated[
+        str,
+        Path(description="The system number (SYS - 998) of the AUT record to retrieve"),
+    ],
+):
+    """
+    Retrieve a specific SKC record by its system number (SYS - 998).
+    """
+    record = search_SKC_by_SYS(SKC_connection, SYS)
+    if not record:
+        logger.error(f"SKC record with SYS '{SYS}' not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"SKC record with SYS '{SYS}' not found",
+        )
+
+    return {"record": record}
+
+
 @router.get("/SKC/search", response_model=PaginatedMARCSearchResponse)
 @limiter.limit("30/minute")
 def search_SKC_records(
@@ -379,6 +410,83 @@ def search_SKC_records(
         "has_next": has_next,
         "has_prev": has_prev,
     }
+
+
+@router.get("/NKC/search", response_model=PaginatedMARCSearchResponse)
+@limiter.limit("30/minute")
+def search_NKC_records(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
+    title: Annotated[
+        str | None,
+        Query(
+            description="Title of the book to search for in NKC catalogue",
+        ),
+    ] = None,
+    authors: Annotated[
+        list[str] | None,
+        Query(
+            description="List of authors of the searched book",
+        ),
+    ] = None,
+    year: Annotated[
+        int | None,
+        Query(
+            description="Publication year of the searched book",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    records, query_str, total = search_for_existing_records_NKC_paginated(
+        NKC_connection, title=title, authors=authors, year=year, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error("No records found matching the given criteria in NKC catalogue")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No records found matching the given criteria in NKC catalogue",
+        )
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+    logger.info(
+        f"Found {len(records)} records matching the given criteria on page {page}/{total_pages} (total: {total}) in NKC catalogue"
+    )
+    return {
+        "records": records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
+
+
+@router.get("/NKC/record/{record_id}", response_model=GetRecordByIdResponse)
+@limiter.limit("30/minute")
+async def get_NKC_record_by_id(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
+    record_id: Annotated[str, Path(description="The ID of the NKC record to retrieve")],
+):
+    """
+    Retrieve a specific NKC record by its ID.
+    """
+    record = search_NKC_by_record_id(NKC_connection, record_id)
+    if not record:
+        logger.error(f"NKC record with ID '{record_id}' not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"NKC record with ID '{record_id}' not found",
+        )
+
+    return {"record": record}
 
 
 @router.get("/LOC/search", response_model=PaginatedMARCSearchResponse)

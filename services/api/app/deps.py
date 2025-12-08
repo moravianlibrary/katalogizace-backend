@@ -87,6 +87,14 @@ def get_AUT_zoom_connection():
     return connection
 
 
+def get_NKC_zoom_connection():
+    connection = Connection("aleph.nkp.cz", 9991)
+    connection.databaseName = "NKC"
+    # Configure UTF-8
+    configure_utf8_connection(connection)
+    return connection
+
+
 def get_SKC_zoom_connection():
     connection = Connection("aleph.nkp.cz", 9991)
     connection.databaseName = "SKC"
