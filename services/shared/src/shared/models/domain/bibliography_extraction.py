@@ -19,7 +19,6 @@ class BibliographyRecord(BaseModel):
     translators: Optional[list[str]] = None
     illustrators: Optional[list[str]] = None
     editors: Optional[list[str]] = None
-    printers: Optional[list[str]] = None
     compilers: Optional[list[str]] = None
     bibliographic_antecedents: Optional[list[str]] = None
 

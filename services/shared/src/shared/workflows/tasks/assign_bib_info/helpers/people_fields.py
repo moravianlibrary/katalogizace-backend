@@ -34,7 +34,6 @@ def assign_name_roles(
         "translators": Role.TRANSLATOR,
         "editors": Role.EDITOR,
         "illustrators": Role.ILLUSTRATOR,
-        "printers": Role.PRINTER,
         "bibliographic_antecedents": Role.ANTECEDENT,
     }
 
@@ -61,15 +60,6 @@ def assign_name_roles(
     for name, roles in by_name.items():
         raw_name = NameConverter._strip_honorifics(name)
         lemmatized_names = [raw_name]
-        if Role.PRINTER in roles:
-            people.append(
-                ResponsiblePerson(
-                    name=name,
-                    lemmatized_name=raw_name,
-                    roles=list(roles),
-                )
-            )
-            continue
         try:
             is_name_proper_noun = is_proper_noun(name, udpipe_service_url)
             if not is_name_proper_noun:
@@ -132,7 +122,7 @@ def add_person_field(
         NameConverter.to_inverted_form(lemmatized_name) if lemmatized_name else None
     )
     name = person_name or ""
-    if inverted_name and Role.PRINTER not in roles:
+    if inverted_name:
         name = inverted_name
         step_name_conversion = Step(
             kind=StepKind.NORMALIZATION,
