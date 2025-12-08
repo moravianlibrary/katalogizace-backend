@@ -93,6 +93,24 @@ class MinIOClient:
         response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
         return [item["Key"] for item in response.get("Contents", [])]
 
+    def delete_book(self, bucket_name: str, book_id: str):
+        prefix = f"{book_id}/"
+        response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
+        objects_to_delete = [
+            {"Key": item["Key"]} for item in response.get("Contents", [])
+        ]
+
+        if objects_to_delete:
+            try:
+                self.client.delete_objects(
+                    Bucket=bucket_name, Delete={"Objects": objects_to_delete}
+                )
+            except ClientError as e:
+                logger.error(
+                    f"Error deleting book {book_id} from bucket {bucket_name}: {e}"
+                )
+                raise e
+
     def list_books(self, bucket_name: str) -> list[str]:
         response = self.client.list_objects_v2(Bucket=bucket_name)
         return [item["Key"].split("/")[0] for item in response.get("Contents", [])]

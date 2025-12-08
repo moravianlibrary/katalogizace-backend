@@ -345,6 +345,49 @@ async def upload_book_images(
     )
 
 
+@router.delete("/{book_id}", status_code=status.HTTP_200_OK)
+@limiter.limit("10/minute")
+async def delete_book_record(
+    request: Request,
+    api_key: Annotated[str, Depends(get_api_key)],
+    book_id: Annotated[str, Path(description="The UUID of the book")],
+    db=Depends(get_db),
+    minio_client=Depends(get_minio_client),
+):
+    """
+    Delete a book record by its UUID.
+    """
+    service = DBBookService(db)
+    book = await service.get_book_by_id(book_id)
+
+    if not book:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Book with id {book_id} not found",
+        )
+
+    try:
+        await db.book_records.delete_one({"book_id": book_id})
+    except Exception as e:
+        logger.error(f"Failed to delete book record {book_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete book record",
+        )
+
+    try:
+        logger.info(f"Deleting images for book {book_id} from object storage")
+        minio_client.delete_book(book.images_bucket, book_id)
+    except ClientError as e:
+        logger.error(f"Failed to delete images for book {book_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete book images: {str(e)}",
+        )
+    logger.info(f"Deleted book record {book_id}")
+    return {"result": f"Book with id {book_id} deleted successfully"}
+
+
 @router.post("/{book_id}/revision", response_model=BookUploadResponse)
 @limiter.limit("10/minute")
 async def submit_book_revision(
