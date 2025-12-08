@@ -2,7 +2,7 @@ import boto3
 from typing import Optional
 import io
 from botocore.exceptions import ClientError
-from PIL import Image
+from PIL import Image, ImageOps
 import logging
 
 logger = logging.getLogger(__name__)
@@ -112,6 +112,9 @@ class MinIOClient:
         if data is None:
             return None
         try:
-            return Image.open(io.BytesIO(data)).convert("RGB")
+            image = Image.open(io.BytesIO(data))
+            # Apply EXIF orientation to ensure images are rotated correctly
+            image = ImageOps.exif_transpose(image)
+            return image.convert("RGB")
         except Exception:
             return None
