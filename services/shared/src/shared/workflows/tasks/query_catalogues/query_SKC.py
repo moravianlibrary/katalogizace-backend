@@ -55,7 +55,7 @@ def build_query_str_SKC(
 
 def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
     """
-    Validate ISBN by searching the NKC catalog.
+    Validate ISBN by searching the SKC catalog.
 
     Makes a Z39.50 API call to the SKC catalog to verify the ISBN exists.
 
@@ -220,3 +220,48 @@ def search_for_existing_records_SKC_paginated(
     except Exception as e:
         logger.error(f"Error searching {source} for person: {e}")
         return [], query_str, 0
+
+
+def search_SKC_by_SYS(
+    connection: zoom.Connection, record_SYS: str
+) -> Optional[ExistingMarcRecord]:
+    """Search SKC catalog by record SYS (998).
+    SKC does not support searching by record ID (001).
+    """
+    query_str = (
+        f"@attr 1=1032 {record_SYS}"  # 1=1032 is for system control number SYS (998)
+    )
+    query = zoom.Query("PQF", query_str)
+    logger.info(f"PQF query (SKC by record SYS): {query_str}")
+    print(query_str)
+
+    try:
+        res = connection.search(query)
+        logger.info(
+            f"Found {len(res)} entries in SKC catalogue for record SYS {record_SYS}"
+        )
+
+        if len(res) > 0:
+            record = res[0]
+            raw_data = record.data
+            existing_marc_record = parse_raw_record(raw_data, "latin-1", source="SKC")
+            return existing_marc_record
+
+        return None
+
+    except Exception as e:
+        logger.error(f"Error searching by record SYS {record_SYS}: {e}")
+        return None
+
+
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "SKC"
+
+# from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
+#     configure_utf8_connection,
+# )
+
+# configure_utf8_connection(conn)
+
+# record = search_SKC_by_SYS(conn, "003889800")
+# print(record)
