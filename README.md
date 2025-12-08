@@ -1,6 +1,6 @@
 # Deployment of katalogizace backend
 
-## Deployment with Helm (only)
+## Deployment with Helm 
 
 
 > [!IMPORTANT]
@@ -251,3 +251,68 @@ helm install workers workers-chart --namespace katalogizace --values workers-cha
 ```
 
 
+
+## Deployment with argoCD
+
+`infrastructure/argocd` contains manifests for deploying the whole katalogizace backend stack with argoCD.
+
+### 1. Install argoCD
+
+follow the instructions at [https://argo-cd.readthedocs.io/en/stable/getting_started/](https://argo-cd.readthedocs.io/en/stable/getting_started/)
+
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+```
+
+
+### 2. log into argoCD UI
+
+First, port-forward the argoCD server:
+
+```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+```
+Then navigate to https://localhost:8080
+
+The default username is `admin`. The password can be retrieved with:
+
+```bash
+kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath="{.data.password}" | base64 --decode
+```
+
+### Add the repository to argoCD
+
+In the argoCD UI, navigate to Settings -> Repositories and add the katalogizace backend repository.
+
+You will need to provide access credentials (key).
+
+### 3. Apply the application manifests
+Navigate to `infrastructure/argocd` and apply the manifests with:
+
+```bash
+kubectl apply -f [directory]
+``` 
+
+Prerequisites: You need to have the following secrets created in the `katalogizace` namespace before applying the manifests:
+- `llm-api` - secret for LLM API credentials. Must contain the following keys:
+    - `API_KEY` - API key for the LLM service
+    - `API_BASE_URL` - base URL for the LLM service
+- `ghcr-login-secret` - secret for GitHub Container Registry credentials
+
+Plus all the secrets required for minio, mongodb, hatchet and the FastAPI backend as described in the Helm deployment section.
+
+There are separate manifests for each component of the stack:
+- `minio-operator.yaml` - minio operator deployment
+- `minio-tenant.yaml` - minio tenant deployment
+
+- `mongodb-operator.yaml` - mongodb community operator deployment
+- `mongodb.yaml` - mongodb replica set deployment
+
+- `hatchet.yaml` - hatchet application deployment
+- `udpipe2.yaml` - udpipe2 application deployment
+
+- `katalogizace-api.yaml` - FastAPI backend deployment
+- `katalogizace-workers.yaml` - background workers deployment
+
+After the `hatchet` application is deployed, remember to generate an API token and create the `hatchet-secret` as described in step 3.1 of the Helm deployment section. Put this secret into the `katalogizace` namespace.
