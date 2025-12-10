@@ -60,6 +60,20 @@ def render_MARC_json_candidates(
 ) -> Dict[str, List[Dict]]:
     fields = dict()
 
+    # 1. render special fields
+    for MARC_code, MARC_special_fields in workflow_ctx.special_fields.items():
+        code_fields = []
+        for field in MARC_special_fields:
+            code_fields.append(
+                {
+                    # "id": field.id,
+                    "value": field.value,
+                }
+            )
+
+        fields[MARC_code] = code_fields
+
+    # 2. render normal fields with candidates
     for MARC_code, MARC_fields in workflow_ctx.fields.items():
         code_fields = []
         for field in MARC_fields:

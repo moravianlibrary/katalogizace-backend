@@ -1,7 +1,7 @@
 from PIL import Image
 import logging
 from shared.workflows.services import Services
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState
 from .image_utils import get_image_bytes_io
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,6 @@ async def upload_image_to_storage(
     except Exception as e:
         logger.error(f"Error uploading image {image_name} for book {book_id}: {e}")
         await services.db_service.update_book_state(
-            book_id, TaskState.FAILED, error_message=str(e)
+            book_id, ProcessState.FAILED, error_message=str(e)
         )
         raise e

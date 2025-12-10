@@ -33,6 +33,35 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
         return name
 
 
+def normalize_publishing_place_llm(
+    place: str, llm_client: LLMClient, model: str
+) -> str:
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "system",
+            "content": "Jsi pomocník pro normalizaci názvů míst vydání. Tvým úkolem je převést zadaný název do správné podoby (odstranění předložek, správná kapitalizace). Odpovídej pouze normalizovaným názvem, nic jiného.",
+        },
+        {
+            "role": "user",
+            "content": f"Převeď název místa vydání '{place}' do správné podoby (odstranění předložek, správná kapitalizace). Pokud je již ve správné podobě, vrať jej beze změny.",
+        },
+        {
+            "role": "user",
+            "content": "Příklady:\n'V Praze' -> 'Praha'\n'Město Brno' -> 'Brno'\n'v Novém Jičíně' -> 'Nový Jičín' \n'In Brünn' -> 'Brünn'",
+        },
+    ]
+    try:
+        normalized_place = llm_client.chat_completion(
+            model=model,
+            messages=messages,
+            temperature=0.1,
+        )
+        return normalized_place.strip()
+    except Exception as e:
+        logger.error(f"LLM normalization failed for {place}: {e}")
+        return place
+
+
 def normalize_title_llm(title: str, llm_client: LLMClient, model: str) -> str:
     messages: list[ChatCompletionMessageParam] = [
         {

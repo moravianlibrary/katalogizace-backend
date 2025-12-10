@@ -6,7 +6,7 @@ from shared.models.domain.bibliography_extraction import BibliographyRecord
 from shared.models.domain.book import BookRecord
 from shared.models.workflow.image import BookImage, BookImagesClassificationList
 from shared.workflows.services import Services
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
 from .classify_pages import classify_images, assign_page_types
@@ -99,7 +99,6 @@ def register(workflow, services: Services):
         workflow_ctx = WorkflowContext(
             book_id=input.book_id,
             images=page_types,
-            library_sigla=input.library_sigla,
             physical_description=physical_description,
             raw_ocr_text="",
             raw_extracted_bibliography=BibliographyRecord(),
@@ -108,7 +107,7 @@ def register(workflow, services: Services):
 
         # Update book state and save page type classifications
         await services.db_service.update_book_state(
-            input.book_id, TaskState.IN_PROGRESS
+            input.book_id, ProcessState.IN_PROGRESS
         )
         await services.db_service.update_book_page_types(input.book_id, page_types)
 
