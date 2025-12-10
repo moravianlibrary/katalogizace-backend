@@ -11,6 +11,9 @@ from PyZ3950 import zoom
 import time
 from pydantic import BaseModel
 from dotenv import load_dotenv
+from .config import LibraryConfig
+import polars as pl
+from pathlib import Path
 
 load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
 
@@ -21,8 +24,10 @@ T = TypeVar("T")
 
 class Services:
     def __init__(self):
+        self._cities_MARC_lookup = None  # lazy loaded when first accessed
         self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
         self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
+        self.library_config = LibraryConfig()
         self.udpipe_service_url = os.getenv(
             "UDPIPE_SERVICE_URL", "http://localhost:8001"
         )
@@ -57,6 +62,21 @@ class Services:
         self.db_service = DBBookService(db)
 
         self.connection_pool = Z3950ConnectionPool()
+
+    @property
+    def cities_MARC_lookup(self) -> pl.DataFrame:
+        """Lazy-loaded cities MARC lookup DataFrame"""
+        if self._cities_MARC_lookup is None:
+            import polars as pl
+
+            static_data_path = (
+                Path(__file__).parent.parent.parent.parent
+                / "static_data"
+                / "cities_MARC_lookup_expanded.csv"
+            )
+            print(f"Loading cities MARC lookup from {static_data_path}")
+            self._cities_MARC_lookup = pl.read_csv(static_data_path)
+        return self._cities_MARC_lookup
 
     def get_aut_connection(self):
         """Get AUT connection from pool"""
