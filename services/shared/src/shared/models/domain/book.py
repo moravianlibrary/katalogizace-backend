@@ -26,7 +26,6 @@ class BookRecordInfo(BaseModel):
 
 class BookRecord(BookRecordInfo):
     extracted_MARC_record: dict[str, Any] | None = None
-    library_sigla: Optional[str] = None
     images_bucket: str
     existing_MARC_records: list[ExistingMARCRecord] = Field(default_factory=list)
     last_edited_record: Optional[ExistingMARCRecord] = None
