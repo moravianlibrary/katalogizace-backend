@@ -72,7 +72,7 @@ class Services:
             static_data_path = (
                 Path(__file__).parent.parent.parent.parent
                 / "static_data"
-                / "cities_MARC_lookup_expanded.csv"
+                / "cities_marc_lookup_expanded.csv"
             )
             print(f"Loading cities MARC lookup from {static_data_path}")
             self._cities_MARC_lookup = pl.read_csv(static_data_path)
