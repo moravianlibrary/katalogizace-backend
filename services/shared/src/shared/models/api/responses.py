@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
 from shared.models.domain.book import BookRecord, BookRecordInfo
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.workflow.state import (
     TaskState,
 )
@@ -90,14 +90,14 @@ class CandidateProvenanceResponse(BaseModel):
 class SearchAuthorByNameResponse(BaseModel):
     """Response model for author search by name."""
 
-    records: list[ExistingMarcRecord] = Field(default_factory=list)
+    records: list[ExistingMARCRecord] = Field(default_factory=list)
     query: str
 
 
 class PaginatedMARCSearchResponse(BaseModel):
     """Response model for paginated MARC search."""
 
-    records: list[ExistingMarcRecord] = Field(default_factory=list)
+    records: list[ExistingMARCRecord] = Field(default_factory=list)
     query: str
     total: int
     page: int
@@ -109,4 +109,4 @@ class PaginatedMARCSearchResponse(BaseModel):
 class GetRecordByIdResponse(BaseModel):
     """Response model for getting record by ID."""
 
-    record: ExistingMarcRecord
+    record: ExistingMARCRecord

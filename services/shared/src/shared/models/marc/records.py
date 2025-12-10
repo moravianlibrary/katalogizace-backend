@@ -1,25 +1,25 @@
 from pydantic import BaseModel, Field
 from typing import Optional
 from shared.models.catalogues.quality import QualityScore
-from shared.models.marc.fields import MarcSubfield
+from shared.models.MARC.fields import MARCSubfield
 
 
-class ExistingMarcRecordNormalField(BaseModel):
+class ExistingMARCRecordNormalField(BaseModel):
     tag: str
     ind1: str
     ind2: str
-    subfields: list[MarcSubfield] = Field(default_factory=list)
+    subfields: list[MARCSubfield] = Field(default_factory=list)
 
 
-class ExistingMarcRecordSpecialField(BaseModel):
+class ExistingMARCRecordSpecialField(BaseModel):
     tag: str
     value: str
 
 
-class ExistingMarcRecord(BaseModel):
+class ExistingMARCRecord(BaseModel):
     record_id: str
     leader: str
     source: str
     quality_assessment: Optional[QualityScore] = None
-    special_fields: list[ExistingMarcRecordSpecialField] = Field(default_factory=list)
-    normal_fields: list[ExistingMarcRecordNormalField] = Field(default_factory=list)
+    special_fields: list[ExistingMARCRecordSpecialField] = Field(default_factory=list)
+    normal_fields: list[ExistingMARCRecordNormalField] = Field(default_factory=list)

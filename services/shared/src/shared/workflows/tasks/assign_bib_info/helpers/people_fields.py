@@ -1,10 +1,10 @@
 import logging
 from typing import Callable, Optional
 from shared.models.domain.bibliography_extraction import BibliographyRecord
-from shared.models.marc.fields import (
-    MarcField,
-    MarcSubfield,
-    MarcFieldValue,
+from shared.models.MARC.fields import (
+    MARCField,
+    MARCSubfield,
+    MARCFieldValue,
     MARCFieldCandidate,
 )
 from shared.models.workflow.context import WorkflowContext
@@ -99,7 +99,7 @@ def add_person_field(
     authority_id: str | None = None,
 ):
     steps = []
-    marc_code = "100" if is_main else "700"
+    MARC_code = "100" if is_main else "700"
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
         description=f"Jméno {person_name} extrahováno z fotografií pomocí vLLM. Přiřazení rolí: {', '.join([role.value for role in roles])}.",
@@ -114,7 +114,7 @@ def add_person_field(
 
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole {marc_code} pro osobu {lemmatized_name} s rolemi: {', '.join([role.value for role in roles])}.",
+        description=f"Přiřazení MARC pole {MARC_code} pro osobu {lemmatized_name} s rolemi: {', '.join([role.value for role in roles])}.",
     )
     steps.append(step_assignment)
 
@@ -131,33 +131,33 @@ def add_person_field(
         steps.append(step_name_conversion)
 
     subfields = [
-        MarcSubfield(
+        MARCSubfield(
             code="a",
             value=name,
         ),
     ]
     if authority_id:
-        subfields.append(MarcSubfield(code="7", value=authority_id))
+        subfields.append(MARCSubfield(code="7", value=authority_id))
 
     for role in roles:
-        subfields.append(MarcSubfield(code="4", value=role.value))
+        subfields.append(MARCSubfield(code="4", value=role.value))
 
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,
         score=0.75,
-        marc_representation=MarcFieldValue(ind1=None, ind2=None, subfields=subfields),
+        MARC_representation=MARCFieldValue(ind1=None, ind2=None, subfields=subfields),
     )
 
-    field = MarcField(
+    field = MARCField(
         id=field_id,
-        marc_code=marc_code,
-        repeatable=(marc_code == "700"),
+        MARC_code=MARC_code,
+        repeatable=(MARC_code == "700"),
         stage=Stage.DRAFT,
         candidates=[candidate],
     )
 
-    workflow_ctx.fields.setdefault(marc_code, []).append(field)
+    workflow_ctx.fields.setdefault(MARC_code, []).append(field)
 
 
 def process_people(workflow_ctx: WorkflowContext) -> None:

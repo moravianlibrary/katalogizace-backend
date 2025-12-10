@@ -1,11 +1,11 @@
 from typing import Dict, Any, Optional, Union
 import logging
 import unicodedata
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 import requests
 import xml.etree.ElementTree as ET
 from shared.workflows.tasks.query_catalogues.format_convertors import (
-    convert_marcxml_to_existing_record_model,
+    convert_MARCxml_to_existing_record_model,
 )
 
 
@@ -78,7 +78,7 @@ def search_for_existing_records_all_DNB(
     root = ET.fromstring(response.content)
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
-        "marc": "http://www.loc.gov/MARC21/slim",
+        "MARC": "http://www.loc.gov/MARC21/slim",
     }
     num_records_elem = root.find(".//sru:numberOfRecords", ns)
     if num_records_elem is None or num_records_elem.text is None:
@@ -98,7 +98,7 @@ def search_for_existing_records_DNB(
     base_url: str = "https://services.dnb.de/sru/dnb",
     source: str = "DNB",
     maximum_records: int = 20,
-) -> list[ExistingMarcRecord]:
+) -> list[ExistingMARCRecord]:
     existing_records = []
 
     params = {
@@ -122,16 +122,16 @@ def search_for_existing_records_DNB(
 
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
-        "marc": "http://www.loc.gov/MARC21/slim",
+        "MARC": "http://www.loc.gov/MARC21/slim",
     }
 
-    records = root.findall(".//marc:record", ns)
+    records = root.findall(".//MARC:record", ns)
 
     logger.info(f"Found {len(records)} entries in the {source} catalogue")
 
     if records:
         for record in records:
-            existing_record = convert_marcxml_to_existing_record_model(
+            existing_record = convert_MARCxml_to_existing_record_model(
                 record, source=source, namespaces=ns
             )
             if existing_record:
@@ -148,7 +148,7 @@ def search_for_existing_records_DNB_paginated(
     source: str = "DNB",
     page: int = 1,
     limit: int = 10,
-) -> tuple[list[ExistingMarcRecord], str, int]:
+) -> tuple[list[ExistingMARCRecord], str, int]:
     query_str = build_query_str_DNB(title, authors, year)
     if not query_str:
         return [], "", 0
@@ -176,7 +176,7 @@ def search_for_existing_records_DNB_paginated(
     root = ET.fromstring(response.content)
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
-        "marc": "http://www.loc.gov/MARC21/slim",
+        "MARC": "http://www.loc.gov/MARC21/slim",
     }
 
     num_records_elem = root.find(".//sru:numberOfRecords", ns)
@@ -188,12 +188,12 @@ def search_for_existing_records_DNB_paginated(
 
     logger.info(f"Found {total_records} total entries in the {source} catalogue")
 
-    records = root.findall(".//marc:record", ns)
+    records = root.findall(".//MARC:record", ns)
     existing_records = []
 
     if records:
         for record in records:
-            existing_record = convert_marcxml_to_existing_record_model(
+            existing_record = convert_MARCxml_to_existing_record_model(
                 record, source=source, namespaces=ns
             )
             if existing_record:

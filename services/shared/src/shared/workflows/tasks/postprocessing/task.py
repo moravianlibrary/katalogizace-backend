@@ -38,12 +38,12 @@ def register(workflow, services: Services, parents=None):
 
         select_best_candidates(workflow_ctx)
 
-        marc_candidate_json = render_MARC_json_candidates(workflow_ctx)
-        marc_record = render_MARC_json(workflow_ctx)
-        marc_text = render_MARC_text(marc_record)
+        MARC_candidate_json = render_MARC_json_candidates(workflow_ctx)
+        MARC_record = render_MARC_json(workflow_ctx)
+        MARC_text = render_MARC_text(MARC_record)
         try:
             upload_to_object_storage(
-                services, workflow_ctx, marc_text, marc_record, marc_candidate_json
+                services, workflow_ctx, MARC_text, MARC_record, MARC_candidate_json
             )
         except Exception as e:
             logger.error(f"Failed to upload files to storage: {e}", exc_info=True)
@@ -55,7 +55,7 @@ def register(workflow, services: Services, parents=None):
         logger.info(f"Updating database record for book: {workflow_ctx.book_id}")
         try:
             await services.db_service.update_book_result(
-                workflow_ctx.book_id, marc_candidate_json, TaskState.COMPLETED
+                workflow_ctx.book_id, MARC_candidate_json, TaskState.COMPLETED
             )
             logger.info(
                 f"Database updated successfully for book: {workflow_ctx.book_id}"

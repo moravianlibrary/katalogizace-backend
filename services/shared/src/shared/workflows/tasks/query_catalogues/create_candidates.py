@@ -1,10 +1,10 @@
 from shared.models.workflow.context import WorkflowContext
-from shared.models.marc.fields import (
-    MarcField,
+from shared.models.MARC.fields import (
+    MARCField,
     MARCFieldCandidate,
     FeatureValue,
-    MarcFieldValue,
-    MarcSubfield,
+    MARCFieldValue,
+    MARCSubfield,
 )
 from shared.models.workflow.provenance import Step, StepKind
 from shared.models.catalogues.authority import PersonRecord, ResponsiblePerson
@@ -40,7 +40,7 @@ def process_people(
 ):
     logger.info("Starting person authority lookup and disambiguation")
 
-    def find_field_by_person_id(field: MarcField, person_id):
+    def find_field_by_person_id(field: MARCField, person_id):
         return field.id == person_id
 
     extracted_bib_data = workflow_ctx.raw_extracted_bibliography
@@ -52,12 +52,12 @@ def process_people(
 
     def process_with_aut_connection():
         with services.get_aut_connection() as aut_conn:
-            f700_fields: list[MarcField] = workflow_ctx.fields.get("700", [])
+            f700_fields: list[MARCField] = workflow_ctx.fields.get("700", [])
             if direct_creators:
                 first_author = direct_creators[0]
                 logger.info(f"Processing main author (100 field): {first_author.name}")
 
-                f100_field: MarcField = workflow_ctx.fields.get("100", [])[0]
+                f100_field: MARCField = workflow_ctx.fields.get("100", [])[0]
                 if not f100_field:
                     logger.warning(
                         f"No 100 field found for first author {first_author.name}"
@@ -276,13 +276,13 @@ def search_aut_candidates(
         )
 
     ids = []
-    candidates_marc_records = []
+    candidates_MARC_records = []
     candidates_info = []
-    for candidate_marc in aut_candidates_raw + aut_candidates_auth:
-        if candidate_marc.record_id not in ids:
-            ids.append(candidate_marc.record_id)
-            candidate_info = extract_person_info(candidate_marc, "AUT")
-            candidates_marc_records.append(candidate_marc)
+    for candidate_MARC in aut_candidates_raw + aut_candidates_auth:
+        if candidate_MARC.record_id not in ids:
+            ids.append(candidate_MARC.record_id)
+            candidate_info = extract_person_info(candidate_MARC, "AUT")
+            candidates_MARC_records.append(candidate_MARC)
             candidates_info.append(candidate_info)
 
     step = Step(
@@ -319,7 +319,7 @@ def disambiguate_and_attach_candidates(
     candidates: list[PersonRecord],
     extracted_bib_data: BibliographyRecord,
     roles: list[Role],
-    field: MarcField,
+    field: MARCField,
     steps_so_far: list[Step],
     authorized_person_name: str,
 ) -> None:
@@ -356,7 +356,7 @@ def disambiguate_and_attach_candidates(
     )
 
     all_steps = steps_so_far + [step_disambiguation]
-    marc_candidates = create_marc_person_candidates(
+    MARC_candidates = create_MARC_person_candidates(
         candidates,
         record_assessments_results,
         authorized_person_name,
@@ -365,9 +365,9 @@ def disambiguate_and_attach_candidates(
     )
 
     logger.info(
-        f"Added {len(marc_candidates)} MARC candidates to field {field.marc_code}"
+        f"Added {len(MARC_candidates)} MARC candidates to field {field.MARC_code}"
     )
-    field.candidates.extend(marc_candidates)
+    field.candidates.extend(MARC_candidates)
 
 
 def add_person_candidates(
@@ -375,7 +375,7 @@ def add_person_candidates(
     services,
     extracted_bib_data: BibliographyRecord,
     person_name_raw: str,
-    field: MarcField,
+    field: MARCField,
     roles: list[Role],
     steps_so_far: list[Step] = [],
 ):
@@ -523,17 +523,17 @@ def filter_candidates(
     return candidates
 
 
-def _subfields_for_100(ar: PersonRecord, roles: list[Role]) -> list[MarcSubfield]:
-    subfields: list[MarcSubfield] = []
+def _subfields_for_100(ar: PersonRecord, roles: list[Role]) -> list[MARCSubfield]:
+    subfields: list[MARCSubfield] = []
     if ar.name_field.a:
-        subfields.append(MarcSubfield(code="a", value=ar.name_field.a))
+        subfields.append(MARCSubfield(code="a", value=ar.name_field.a))
     if ar.name_field.d:
-        subfields.append(MarcSubfield(code="d", value=ar.name_field.d))
+        subfields.append(MARCSubfield(code="d", value=ar.name_field.d))
     if ar.record_id:
-        subfields.append(MarcSubfield(code="7", value=ar.record_id))
+        subfields.append(MARCSubfield(code="7", value=ar.record_id))
 
     for role in roles:
-        subfields.append(MarcSubfield(code="4", value=role.value))
+        subfields.append(MARCSubfield(code="4", value=role.value))
     return subfields
 
 
@@ -551,7 +551,7 @@ def _candidate_from_person(
     if first_indicator is not None:
         ind1 = first_indicator
     return MARCFieldCandidate(
-        marc_representation=MarcFieldValue(ind1=ind1, ind2="", subfields=subfields),
+        MARC_representation=MARCFieldValue(ind1=ind1, ind2="", subfields=subfields),
         scoring_features={
             "levenshtein_name": FeatureValue(value=levenshtein_name_sim),
             "disambiguation_score": FeatureValue(value=match_probability),
@@ -561,7 +561,7 @@ def _candidate_from_person(
     )
 
 
-def create_marc_person_candidates(
+def create_MARC_person_candidates(
     person_candidates: list[PersonRecord],
     record_assessments: list[PersonDisambiguationRecordOutput],
     extracted_person_name: str,
@@ -621,7 +621,7 @@ def create_marc_person_candidates(
             ),
         )
         steps = steps_search + [step_disambiguation]
-        marc_candidate = _candidate_from_person(
+        MARC_candidate = _candidate_from_person(
             person_record,
             assessment.match_probability,
             levenshtein_name_sim,
@@ -629,7 +629,7 @@ def create_marc_person_candidates(
             assessment.MARC_first_indicator,
             roles,
         )
-        candidates.append(marc_candidate)
+        candidates.append(MARC_candidate)
 
     logger.info(
         f"Created {len(candidates)} MARC candidates. Skipped: {low_probability_count} (low probability), "

@@ -2,7 +2,7 @@ from PyZ3950 import zoom
 from typing import Optional, Dict, Any, Union
 import logging
 
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
     build_pqf_author_query,
@@ -54,7 +54,7 @@ def search_for_existing_records_SUDOC(
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
     source: str = "SUDOC",
-) -> list[ExistingMarcRecord]:
+) -> list[ExistingMARCRecord]:
     query_str = build_query_str_SUDOC(title, authors, year)
 
     existing_records = []
@@ -71,9 +71,9 @@ def search_for_existing_records_SUDOC(
         for i in range(len(res)):
             record = res[i]
             raw_data = record.data
-            existing_marc_record = parse_raw_record(raw_data, "utf-8", source=source)
-            if existing_marc_record:
-                existing_records.append(existing_marc_record)
+            existing_MARC_record = parse_raw_record(raw_data, "utf-8", source=source)
+            if existing_MARC_record:
+                existing_records.append(existing_MARC_record)
 
     return existing_records
 
@@ -86,7 +86,7 @@ def search_for_existing_records_SUDOC_paginated(
     source: str = "SUDOC",
     page: int = 1,
     limit: int = 10,
-) -> tuple[list[ExistingMarcRecord], str, int]:
+) -> tuple[list[ExistingMARCRecord], str, int]:
     query_str = build_query_str_SUDOC(title, authors, year)
 
     query = zoom.Query("PQF", query_str)
@@ -109,11 +109,11 @@ def search_for_existing_records_SUDOC_paginated(
             for i in range(start_idx, min(end_idx, total_results)):
                 record = res[i]
                 raw_data = record.data
-                existing_marc_record = parse_raw_record(
+                existing_MARC_record = parse_raw_record(
                     raw_data, "utf-8", source=source
                 )
-                if existing_marc_record:
-                    results.append(existing_marc_record)
+                if existing_MARC_record:
+                    results.append(existing_MARC_record)
 
         logger.info(
             f"Returning page {page} with {len(results)} records (total: {total_results})"

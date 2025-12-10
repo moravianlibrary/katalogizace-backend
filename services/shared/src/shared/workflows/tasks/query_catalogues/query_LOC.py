@@ -2,7 +2,7 @@ from PyZ3950 import zoom
 from typing import Dict, Any, Optional, Union
 import logging
 import unicodedata
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
     build_pqf_author_query,
@@ -67,7 +67,7 @@ def search_for_existing_records_LOC(
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
     source: str = "Library of Congress (LCDB)",
-) -> list[ExistingMarcRecord]:
+) -> list[ExistingMARCRecord]:
     # Remove diacritics for LC searches - LC Z39.50 requires ASCII queries
 
     query_str = build_query_str_LOC(title, authors, year)
@@ -86,9 +86,9 @@ def search_for_existing_records_LOC(
         for i in range(len(res)):
             record = res[i]
             raw_data = record.data
-            existing_marc_record = parse_raw_record(raw_data, "latin-1", source=source)
-            if existing_marc_record:
-                existing_records.append(existing_marc_record)
+            existing_MARC_record = parse_raw_record(raw_data, "latin-1", source=source)
+            if existing_MARC_record:
+                existing_records.append(existing_MARC_record)
 
     return existing_records
 
@@ -101,7 +101,7 @@ def search_for_existing_records_LOC_paginated(
     source: str = "Library of Congress (LCDB)",
     page: int = 1,
     limit: int = 10,
-) -> tuple[list[ExistingMarcRecord], str, int]:
+) -> tuple[list[ExistingMARCRecord], str, int]:
     # - fetch records for the requested page
     # - return records, query_str, total_results
 

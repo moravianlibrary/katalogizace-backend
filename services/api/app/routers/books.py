@@ -19,7 +19,7 @@ from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from shared.storage import MinIOClient
 from shared.models.domain.book import BookRecord
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.api.responses import (
     PaginatedBooksResponse,
     BookCreateResponse,
@@ -394,7 +394,7 @@ async def submit_book_revision(
     request: Request,
     api_key: Annotated[str, Depends(get_api_key)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
-    revised_record: ExistingMarcRecord,
+    revised_record: ExistingMARCRecord,
     db=Depends(get_db),
 ):
     service = DBBookService(db)
@@ -549,8 +549,8 @@ async def get_book_result(
         provenance=book.provenance,
         images=book.images,
         images_bucket=book.images_bucket,
-        extracted_marc_record=book.extracted_marc_record,
-        existing_marc_records=book.existing_marc_records,
+        extracted_MARC_record=book.extracted_MARC_record,
+        existing_MARC_records=book.existing_MARC_records,
         last_edited_record=book.last_edited_record,
         created_at=book.created_at,
         modified_at=book.modified_at,

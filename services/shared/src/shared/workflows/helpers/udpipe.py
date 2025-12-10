@@ -217,3 +217,26 @@ def normalize_name_udpipe(name: str, service_url: str) -> str:
             normalized_name_parts.append(form)
 
     return " ".join(normalized_name_parts).strip()
+
+
+def normalize_publishing_place_udpipe(place: str, service_url: str) -> str:
+    """
+    V Praze -> Praha
+    Město Brno -> Brno
+    Nový Jičín -> Nový Jičín
+    """
+    try:
+        response = process(service_url, place)
+    except Exception as e:
+        logger.error(f"Error processing place '{place}' for normalization: {e}")
+        raise e
+    records = parse_response(response)
+    normalized_place_parts = []
+    for record in records:
+        upos = record["upos"]
+        lemma = record["lemma"]
+
+        if upos in ["PROPN", "NOUN", "ADJ"]:
+            normalized_place_parts.append(lemma)
+
+    return " ".join(normalized_place_parts).strip()

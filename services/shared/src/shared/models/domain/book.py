@@ -4,7 +4,7 @@ from typing import Any, Optional
 import pytz
 from shared.models.workflow.state import TaskState
 from shared.models.workflow.provenance import Step
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.workflow.image import BookImage
 
 
@@ -24,9 +24,9 @@ class BookRecordInfo(BaseModel):
 
 
 class BookRecord(BookRecordInfo):
-    extracted_marc_record: dict[str, Any] | None = None
+    extracted_MARC_record: dict[str, Any] | None = None
     library_sigla: Optional[str] = None
     images_bucket: str
-    existing_marc_records: list[ExistingMarcRecord] = Field(default_factory=list)
-    last_edited_record: Optional[ExistingMarcRecord] = None
+    existing_MARC_records: list[ExistingMARCRecord] = Field(default_factory=list)
+    last_edited_record: Optional[ExistingMARCRecord] = None
     provenance: dict[str, list[Step]] = Field(default_factory=dict)

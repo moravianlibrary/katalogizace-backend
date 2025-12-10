@@ -10,9 +10,9 @@ logger = logging.getLogger(__name__)
 def upload_to_object_storage(
     services: Services,
     workflow_ctx: WorkflowContext,
-    marc_text: str,
-    marc_json: Dict[str, List[Dict]],
-    marc_candidate_json: Dict[str, List[Dict]],
+    MARC_text: str,
+    MARC_json: Dict[str, List[Dict]],
+    MARC_candidate_json: Dict[str, List[Dict]],
 ):
     """
     Uploads MARC text, MARC JSON, and workflow context dump to object storage.
@@ -20,30 +20,30 @@ def upload_to_object_storage(
     Args:
         services: Services instance for storage operations
         workflow_ctx: The workflow context containing book_id
-        marc_text: The MARC21 text representation
-        marc_json: The MARC JSON representation
+        MARC_text: The MARC21 text representation
+        MARC_json: The MARC JSON representation
     """
     logger.info("Uploading files to storage")
     try:
         services.storage.upload_text_file(
-            "images", workflow_ctx.book_id, "record_marc.txt", data=marc_text
+            "images", workflow_ctx.book_id, "record_MARC.txt", data=MARC_text
         )
-        logger.debug(f"Uploaded record_marc.txt ({len(marc_text)} bytes)")
+        logger.debug(f"Uploaded record_MARC.txt ({len(MARC_text)} bytes)")
     except Exception as e:
-        logger.error(f"Failed to upload record_marc.txt: {e}", exc_info=True)
+        logger.error(f"Failed to upload record_MARC.txt: {e}", exc_info=True)
         raise
 
     try:
-        marc_json_str = json.dumps(marc_json, indent=2, ensure_ascii=False)
+        MARC_json_str = json.dumps(MARC_json, indent=2, ensure_ascii=False)
         services.storage.upload_text_file(
             "images",
             workflow_ctx.book_id,
-            "record_marc_selected.json",
-            data=marc_json_str,
+            "record_MARC_selected.json",
+            data=MARC_json_str,
         )
-        logger.debug(f"Uploaded record_marc_selected.json ({len(marc_json_str)} bytes)")
+        logger.debug(f"Uploaded record_MARC_selected.json ({len(MARC_json_str)} bytes)")
     except Exception as e:
-        logger.error(f"Failed to upload record_marc_selected.json: {e}", exc_info=True)
+        logger.error(f"Failed to upload record_MARC_selected.json: {e}", exc_info=True)
         raise
 
     try:
@@ -62,21 +62,21 @@ def upload_to_object_storage(
         raise
 
     try:
-        marc_candidate_json_str = json.dumps(
-            marc_candidate_json, indent=2, ensure_ascii=False
+        MARC_candidate_json_str = json.dumps(
+            MARC_candidate_json, indent=2, ensure_ascii=False
         )
         services.storage.upload_text_file(
             "images",
             workflow_ctx.book_id,
-            "record_marc_candidates.json",
-            data=marc_candidate_json_str,
+            "record_MARC_candidates.json",
+            data=MARC_candidate_json_str,
         )
         logger.debug(
-            f"Uploaded record_marc_candidates.json ({len(marc_candidate_json_str)} bytes)"
+            f"Uploaded record_MARC_candidates.json ({len(MARC_candidate_json_str)} bytes)"
         )
     except Exception as e:
         logger.error(
-            f"Failed to upload record_marc_candidates.json: {e}", exc_info=True
+            f"Failed to upload record_MARC_candidates.json: {e}", exc_info=True
         )
         raise
     logger.info("All files uploaded successfully to storage")

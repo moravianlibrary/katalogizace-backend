@@ -1,7 +1,7 @@
 from typing import Dict, List
 import logging
 from shared.models.workflow.provenance import Step
-from shared.models.marc.fields import MarcField
+from shared.models.MARC.fields import MARCField
 from shared.models.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
@@ -14,17 +14,17 @@ def select_best_candidates(workflow_ctx: WorkflowContext):
     fields_with_candidates = 0
     fields_selected = 0
 
-    for marc_code, marc_code_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_code_fields in workflow_ctx.fields.items():
         logger.debug(
-            f"Processing {len(marc_code_fields)} field(s) for MARC code {marc_code}"
+            f"Processing {len(MARC_code_fields)} field(s) for MARC code {MARC_code}"
         )
 
-        for field in marc_code_fields:
+        for field in MARC_code_fields:
             total_fields += 1
 
             if not field.candidates or len(field.candidates) == 0:
                 logger.debug(
-                    f"Field {marc_code} (id: {field.id}): No candidates available"
+                    f"Field {MARC_code} (id: {field.id}): No candidates available"
                 )
                 continue
 
@@ -41,12 +41,12 @@ def select_best_candidates(workflow_ctx: WorkflowContext):
                 field.selected_candidate_id = top_candidate.id
                 fields_selected += 1
                 logger.debug(
-                    f"Field {marc_code} (id: {field.id}): Selected candidate {top_candidate.id} "
+                    f"Field {MARC_code} (id: {field.id}): Selected candidate {top_candidate.id} "
                     f"with score {field_max_score:.3f} from {len(field.candidates)} candidates"
                 )
             else:
                 logger.warning(
-                    f"Field {marc_code} (id: {field.id}): No valid candidate found"
+                    f"Field {MARC_code} (id: {field.id}): No valid candidate found"
                 )
 
     logger.info(
@@ -60,23 +60,23 @@ def render_MARC_json_candidates(
 ) -> Dict[str, List[Dict]]:
     fields = dict()
 
-    for marc_code, marc_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_fields in workflow_ctx.fields.items():
         code_fields = []
-        for field in marc_fields:
+        for field in MARC_fields:
             candidate_reprs = []
             for candidate in field.candidates:
-                marc_representation = candidate.marc_representation
+                MARC_representation = candidate.MARC_representation
                 subfields = []
-                for subfield in marc_representation.subfields:
+                for subfield in MARC_representation.subfields:
                     subfields.append({"code": subfield.code, "value": subfield.value})
 
                 candidate_reprs.append(
                     {
                         "id": candidate.id,
                         "score": candidate.score,
-                        "marc_representation": {
-                            "ind1": marc_representation.ind1,
-                            "ind2": marc_representation.ind2,
+                        "MARC_representation": {
+                            "ind1": MARC_representation.ind1,
+                            "ind2": MARC_representation.ind2,
                             "subfields": subfields,
                         },
                     }
@@ -90,7 +90,7 @@ def render_MARC_json_candidates(
                 }
             )
 
-        fields[marc_code] = code_fields
+        fields[MARC_code] = code_fields
 
     return fields
 
@@ -107,12 +107,12 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
         - value: For control fields like 008 (direct string value)
     """
     logger.info("Starting MARC JSON rendering")
-    marc_record = {}
+    MARC_record = {}
 
     if workflow_ctx.field_008 is not None:
         logger.debug("Rendering 008 control field")
         field_008_value = workflow_ctx.field_008.build_008_string()
-        marc_record["008"] = [
+        MARC_record["008"] = [
             {
                 "tag": "008",
                 "ind1": None,
@@ -128,14 +128,14 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
     fields_rendered = 0
     fields_skipped = 0
 
-    for marc_code, marc_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_fields in workflow_ctx.fields.items():
         rendered_fields = []
 
-        for field in marc_fields:
+        for field in MARC_fields:
             if field.selected_candidate_id is None:
                 fields_skipped += 1
                 logger.debug(
-                    f"Field {marc_code} (id: {field.id}): No selected candidate, skipping"
+                    f"Field {MARC_code} (id: {field.id}): No selected candidate, skipping"
                 )
                 continue
 
@@ -148,21 +148,21 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
             if selected_candidate is None:
                 fields_skipped += 1
                 logger.warning(
-                    f"Field {marc_code} (id: {field.id}): Selected candidate {field.selected_candidate_id} "
+                    f"Field {MARC_code} (id: {field.id}): Selected candidate {field.selected_candidate_id} "
                     f"not found in candidates list"
                 )
                 continue
 
-            marc_representation = selected_candidate.marc_representation
+            MARC_representation = selected_candidate.MARC_representation
 
             rendered_field = {
-                "tag": marc_code,
-                "ind1": marc_representation.ind1,
-                "ind2": marc_representation.ind2,
+                "tag": MARC_code,
+                "ind1": MARC_representation.ind1,
+                "ind2": MARC_representation.ind2,
                 "subfields": [],
             }
 
-            for subfield in marc_representation.subfields:
+            for subfield in MARC_representation.subfields:
                 rendered_field["subfields"].append(
                     {"code": subfield.code, "value": subfield.value}
                 )
@@ -174,21 +174,21 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
                 [f"${sf['code']}" for sf in rendered_field["subfields"]]
             )
             logger.debug(
-                f"Rendered field {marc_code} (ind1={marc_representation.ind1}, "
-                f"ind2={marc_representation.ind2}): {subfield_summary}"
+                f"Rendered field {MARC_code} (ind1={MARC_representation.ind1}, "
+                f"ind2={MARC_representation.ind2}): {subfield_summary}"
             )
 
         if rendered_fields:
-            marc_record[marc_code] = rendered_fields
+            MARC_record[MARC_code] = rendered_fields
 
     logger.info(
         f"MARC JSON rendering complete: {fields_rendered} fields rendered, "
-        f"{fields_skipped} fields skipped, {len(marc_record)} unique MARC codes"
+        f"{fields_skipped} fields skipped, {len(MARC_record)} unique MARC codes"
     )
-    return marc_record
+    return MARC_record
 
 
-def get_candidates_provenance_dict(fields: list[MarcField]) -> dict[str, list[Step]]:
+def get_candidates_provenance_dict(fields: list[MARCField]) -> dict[str, list[Step]]:
     provenance_dict = {}
 
     for field in fields:
@@ -198,26 +198,26 @@ def get_candidates_provenance_dict(fields: list[MarcField]) -> dict[str, list[St
     return provenance_dict
 
 
-def render_MARC_text(marc_json: Dict[str, List[Dict]]) -> str:
+def render_MARC_text(MARC_json: Dict[str, List[Dict]]) -> str:
     """
     Converts MARC JSON format to MARC21 text format.
 
     Args:
-        marc_json: Dictionary mapping MARC field codes to lists of field representations
+        MARC_json: Dictionary mapping MARC field codes to lists of field representations
 
     Returns:
         String in MARC21 text format
     """
     logger.info(
-        f"Converting MARC JSON to text format ({len(marc_json)} unique field codes)"
+        f"Converting MARC JSON to text format ({len(MARC_json)} unique field codes)"
     )
     lines = []
 
-    sorted_tags = sorted(marc_json.keys(), key=lambda x: (len(x), x))
+    sorted_tags = sorted(MARC_json.keys(), key=lambda x: (len(x), x))
     logger.debug(f"Sorted MARC tags: {', '.join(sorted_tags)}")
 
     for tag in sorted_tags:
-        fields = marc_json[tag]
+        fields = MARC_json[tag]
 
         for field in fields:
             tag_code = field["tag"]

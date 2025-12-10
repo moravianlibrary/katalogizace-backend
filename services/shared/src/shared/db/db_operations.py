@@ -6,7 +6,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 import pytz
 from shared.models.workflow.state import TaskState
 from shared.models.domain.book import BookRecord, BookRecordInfo
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.workflow.provenance import Step
 import logging
 from shared.models.workflow.image import BookImage
@@ -22,18 +22,18 @@ class DBBookService:
         self.collection = db.book_records
 
     async def get_book_by_id(
-        self, book_id: str, include_marc_record: bool = True
+        self, book_id: str, include_MARC_record: bool = True
     ) -> Optional[BookRecord]:
         """a
         Retrieve a book record by ID.
 
         Args:
             book_id: The book UUID
-            include_marc_record: whether to include marc data in the response
+            include_MARC_record: whether to include MARC data in the response
         """
         projection = None
-        if not include_marc_record:
-            projection = {"extracted_marc_record": 0}
+        if not include_MARC_record:
+            projection = {"extracted_MARC_record": 0}
 
         result = await self.collection.find_one({"book_id": book_id}, projection)
         if not result:
@@ -54,7 +54,7 @@ class DBBookService:
             "hatchet_workflow_id": 1,
             "batch_id": 1,
             "error_message": 1,
-            # extracted_marc_record
+            # extracted_MARC_record
         }
 
         cursor = self.collection.find({"batch_id": batch_id}, projection)
@@ -144,7 +144,7 @@ class DBBookService:
     async def update_book_result(
         self,
         book_id: str,
-        extracted_marc_record: dict,
+        extracted_MARC_record: dict,
         state: TaskState = TaskState.COMPLETED,
     ) -> bool:
         """Update the book record with the final MARC result."""
@@ -152,7 +152,7 @@ class DBBookService:
             {"book_id": book_id},
             {
                 "$set": {
-                    "extracted_marc_record": extracted_marc_record,
+                    "extracted_MARC_record": extracted_MARC_record,
                     "state": state,
                     "modified_at": datetime.now(pytz.timezone("CET")),
                 }
@@ -178,14 +178,14 @@ class DBBookService:
         return result.modified_count > 0
 
     async def upload_existing_records(
-        self, book_id: str, existing_records: list[ExistingMarcRecord]
+        self, book_id: str, existing_records: list[ExistingMARCRecord]
     ) -> None:
         """Upload existing MARC records associated with a book."""
         result = await self.collection.update_one(
             {"book_id": book_id},
             {
                 "$set": {
-                    "existing_marc_records": [
+                    "existing_MARC_records": [
                         record.model_dump() for record in existing_records
                     ]
                 }

@@ -14,15 +14,15 @@ class PolicyFlag(str, Enum):
     NON_LATIN_NEEDS_TRANSLITERATION = "NON_LATIN_NEEDS_TRANSLITERATION"
 
 
-class MarcSubfield(BaseModel):
+class MARCSubfield(BaseModel):
     code: str
     value: str
 
 
-class MarcFieldValue(BaseModel):
+class MARCFieldValue(BaseModel):
     ind1: Optional[str] = None
     ind2: Optional[str] = None
-    subfields: List[MarcSubfield] = Field(default_factory=list)
+    subfields: List[MARCSubfield] = Field(default_factory=list)
 
 
 class FeatureValue(BaseModel):
@@ -32,13 +32,13 @@ class FeatureValue(BaseModel):
 class MARCFieldCandidate(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     is_extracted: bool = False
-    marc_representation: MarcFieldValue
+    MARC_representation: MARCFieldValue
     scoring_features: Dict[str, FeatureValue] = Field(default_factory=dict)
     provenance: List[Step]
     score: float
 
 
-class Marc008Field(BaseModel):
+class MARC008Field(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
 
     # Positions 00-05: Date entered (YYMMDD) - usually auto-generated
@@ -129,7 +129,7 @@ class Marc008Field(BaseModel):
     cataloging_source: Optional[str] = None
 
     # Full 40-character string for complete control (alternative to individual fields)
-    raw_008: Optional[str] = None
+    value_008: Optional[str] = None
 
     # Provenance tracking
     provenance: List[Step] = Field(default_factory=list)
@@ -137,8 +137,8 @@ class Marc008Field(BaseModel):
 
     def build_008_string(self) -> str:
         """Build the complete 40-character 008 field string according to MARC 21 rules."""
-        if self.raw_008 and len(self.raw_008) == 40:
-            return self.raw_008
+        if self.value_008 and len(self.value_008) == 40:
+            return self.value_008
 
         # Start with spaces as default
         field_008 = [" "] * 40
@@ -231,9 +231,16 @@ class Marc008Field(BaseModel):
         return "".join(field_008)
 
 
-class MarcField(BaseModel):
+class MARCSpecialField(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    marc_code: str
+    MARC_code: str
+    value: str
+    stage: Stage
+
+
+class MARCField(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    MARC_code: str
     repeatable: bool
     stage: Stage
     candidates: List[MARCFieldCandidate]

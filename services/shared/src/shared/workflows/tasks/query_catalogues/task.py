@@ -3,7 +3,7 @@ from hatchet_sdk import Context
 from datetime import timedelta
 from shared.models.catalogues.authority import Role
 from shared.models.workflow.context import WorkflowContext
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 import logging
 
 from shared.workflows.tasks.query_catalogues.query_SUDOC import (
@@ -46,7 +46,7 @@ def search_multiple_catalogues(
     authors: list[str],
     year: Optional[int],
     isbn: Optional[str],
-) -> list[ExistingMarcRecord]:
+) -> list[ExistingMARCRecord]:
     """
     Search for existing records across multiple library catalogs.
 
@@ -60,7 +60,7 @@ def search_multiple_catalogues(
     Returns:
         List of all matching records from all catalogs
     """
-    all_existing_records: list[ExistingMarcRecord] = []
+    all_existing_records: list[ExistingMARCRecord] = []
 
     def search_skc():
         with services.get_skc_connection() as conn:

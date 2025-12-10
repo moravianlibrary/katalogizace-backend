@@ -2,9 +2,9 @@ import re
 import logging
 from typing import Optional, List, Dict, Any, Tuple
 from shared.models.catalogues.authority import PersonRecord
-from shared.models.marc.records import (
-    ExistingMarcRecord,
-    ExistingMarcRecordNormalField,
+from shared.models.MARC.records import (
+    ExistingMARCRecord,
+    ExistingMARCRecordNormalField,
 )
 
 logger = logging.getLogger(__name__)
@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 YEAR_PATTERN = re.compile(r"\d{4}")
 
 
-def get_special_field(record: ExistingMarcRecord, tag: str) -> Optional[str]:
+def get_special_field(record: ExistingMARCRecord, tag: str) -> Optional[str]:
     """Get value from a special (control) field."""
     for field in record.special_fields:
         if field.tag == tag:
@@ -21,27 +21,27 @@ def get_special_field(record: ExistingMarcRecord, tag: str) -> Optional[str]:
 
 
 def get_normal_fields(
-    record: ExistingMarcRecord, tag: str
-) -> List[ExistingMarcRecordNormalField]:
+    record: ExistingMARCRecord, tag: str
+) -> List[ExistingMARCRecordNormalField]:
     """Get all normal (data) fields matching a tag."""
     return [field for field in record.normal_fields if field.tag == tag]
 
 
 def get_first_normal_field(
-    record: ExistingMarcRecord, tag: str
-) -> Optional[ExistingMarcRecordNormalField]:
+    record: ExistingMARCRecord, tag: str
+) -> Optional[ExistingMARCRecordNormalField]:
     """Get the first normal field matching a tag."""
     fields = get_normal_fields(record, tag)
     return fields[0] if fields else None
 
 
-def get_subfield_values(field: ExistingMarcRecordNormalField, code: str) -> List[str]:
+def get_subfield_values(field: ExistingMARCRecordNormalField, code: str) -> List[str]:
     """Extract all subfield values for a given code."""
     return [sf.value for sf in field.subfields if sf.code == code]
 
 
 def get_first_subfield(
-    field: ExistingMarcRecordNormalField, code: str
+    field: ExistingMARCRecordNormalField, code: str
 ) -> Optional[str]:
     """Get the first subfield value for a given code."""
     values = get_subfield_values(field, code)
@@ -55,7 +55,7 @@ def extract_year_from_string(text: str) -> Optional[str]:
 
 
 def extract_identity_fields(
-    record: ExistingMarcRecord,
+    record: ExistingMARCRecord,
 ) -> Tuple[str, str, List[Dict[str, str]]]:
     """
     Extract basic identity fields: 001, 003, 024, 035.
@@ -83,7 +83,7 @@ def extract_identity_fields(
     return record_id, record_source, other_ids
 
 
-def extract_name_field(record: ExistingMarcRecord) -> Dict[str, Optional[str]]:
+def extract_name_field(record: ExistingMARCRecord) -> Dict[str, Optional[str]]:
     """
     Extract name from field 100.
 
@@ -110,7 +110,7 @@ def extract_name_field(record: ExistingMarcRecord) -> Dict[str, Optional[str]]:
 
 
 def extract_dates(
-    record: ExistingMarcRecord, inverted_name_d: Optional[str]
+    record: ExistingMARCRecord, inverted_name_d: Optional[str]
 ) -> Dict[str, Optional[str]]:
     """
     Extract birth and death dates from field 046, with fallback to 100$d.
@@ -146,7 +146,7 @@ def extract_dates(
     return {"birth": birth, "death": death}
 
 
-def extract_places(record: ExistingMarcRecord) -> Dict[str, Any]:
+def extract_places(record: ExistingMARCRecord) -> Dict[str, Any]:
     """
     Extract place information from field 370.
 
@@ -180,7 +180,7 @@ def extract_places(record: ExistingMarcRecord) -> Dict[str, Any]:
     return places
 
 
-def extract_demographics(record: ExistingMarcRecord) -> Dict[str, Any]:
+def extract_demographics(record: ExistingMARCRecord) -> Dict[str, Any]:
     """
     Extract demographic information: occupation, field of activity, languages, gender.
 
@@ -220,7 +220,7 @@ def extract_demographics(record: ExistingMarcRecord) -> Dict[str, Any]:
 
 
 def extract_name_bundle(
-    field: ExistingMarcRecordNormalField,
+    field: ExistingMARCRecordNormalField,
 ) -> Dict[str, Optional[str]]:
     """
     Extract common name subfields from a field (used for 400, 500).
@@ -236,7 +236,7 @@ def extract_name_bundle(
     }
 
 
-def extract_name_variants(record: ExistingMarcRecord) -> List[Dict[str, Optional[str]]]:
+def extract_name_variants(record: ExistingMARCRecord) -> List[Dict[str, Optional[str]]]:
     """
     Extract name variants from field 400.
     """
@@ -248,7 +248,7 @@ def extract_name_variants(record: ExistingMarcRecord) -> List[Dict[str, Optional
 
 
 def extract_related_identities(
-    record: ExistingMarcRecord,
+    record: ExistingMARCRecord,
 ) -> List[Dict[str, Optional[str]]]:
     """
     Extract related identities from field 500.
@@ -260,7 +260,7 @@ def extract_related_identities(
     return related
 
 
-def extract_biographical_notes(record: ExistingMarcRecord) -> List[str]:
+def extract_biographical_notes(record: ExistingMARCRecord) -> List[str]:
     """
     Extract biographical notes from field 678.
     """
@@ -271,7 +271,7 @@ def extract_biographical_notes(record: ExistingMarcRecord) -> List[str]:
     return notes
 
 
-def extract_sources(record: ExistingMarcRecord) -> List[str]:
+def extract_sources(record: ExistingMARCRecord) -> List[str]:
     """
     Extract source information from field 670.
 
@@ -292,7 +292,7 @@ def extract_sources(record: ExistingMarcRecord) -> List[str]:
     return sources
 
 
-def extract_external_links(record: ExistingMarcRecord) -> List[str]:
+def extract_external_links(record: ExistingMARCRecord) -> List[str]:
     """
     Extract external URLs from field 856.
     """
@@ -304,38 +304,38 @@ def extract_external_links(record: ExistingMarcRecord) -> List[str]:
 
 
 def extract_person_info(
-    marc_record: ExistingMarcRecord, record_source: str
+    MARC_record: ExistingMARCRecord, record_source: str
 ) -> PersonRecord:
     """
     Extract useful info about a person from a MARC authority record.
 
     Args:
-        marc_record: The authority record in ExistingMarcRecord format
+        MARC_record: The authority record in ExistingMARCRecord format
         record_source: Source identifier (e.g., "AUT", "LC")
 
     Returns:
         PersonRecord with all extracted information
 
     Example:
-        >>> record = ExistingMarcRecord(...)
+        >>> record = ExistingMARCRecord(...)
         >>> person = extract_person_info(record, "AUT")
         >>> print(person.name_field.a)
         'Dickens, Charles,'
     """
     logger.info(
-        f"Extracting person info from {record_source} record: {marc_record.record_id}"
+        f"Extracting person info from {record_source} record: {MARC_record.record_id}"
     )
 
-    record_id, _, other_ids = extract_identity_fields(marc_record)
-    name_field = extract_name_field(marc_record)
-    dates = extract_dates(marc_record, name_field.get("d"))
-    places = extract_places(marc_record)
-    demographics = extract_demographics(marc_record)
-    variants = extract_name_variants(marc_record)
-    related_identities = extract_related_identities(marc_record)
-    notes_bio = extract_biographical_notes(marc_record)
-    sources = extract_sources(marc_record)
-    external_links = extract_external_links(marc_record)
+    record_id, _, other_ids = extract_identity_fields(MARC_record)
+    name_field = extract_name_field(MARC_record)
+    dates = extract_dates(MARC_record, name_field.get("d"))
+    places = extract_places(MARC_record)
+    demographics = extract_demographics(MARC_record)
+    variants = extract_name_variants(MARC_record)
+    related_identities = extract_related_identities(MARC_record)
+    notes_bio = extract_biographical_notes(MARC_record)
+    sources = extract_sources(MARC_record)
+    external_links = extract_external_links(MARC_record)
 
     person_dict = {
         "record_id": record_id,

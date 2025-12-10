@@ -4,7 +4,7 @@ import logging
 from shared.models.catalogues.z3950 import AUTAttribute
 
 import Levenshtein
-from shared.models.marc.records import ExistingMarcRecord
+from shared.models.MARC.records import ExistingMARCRecord
 from shared.workflows.helpers.name_converter import NameConverter
 from shared.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
@@ -48,11 +48,11 @@ def _strip_honorifics(name: str) -> str:
 
 
 def filter_people_records_100_a(
-    records: list[ExistingMarcRecord],
+    records: list[ExistingMARCRecord],
     query: str,
     min_levenshtein_sim: float = 0.75,
     use_inverted_name: bool = True,
-) -> list[ExistingMarcRecord]:
+) -> list[ExistingMARCRecord]:
     passing_records = []
     for record in records:
         if min_levenshtein_sim <= 0.0:
@@ -79,7 +79,7 @@ def filter_people_records_100_a(
 
 def search_aut_by_id(
     connection: zoom.Connection, record_id: str, source: str = "AUT"
-) -> Optional[ExistingMarcRecord]:
+) -> Optional[ExistingMARCRecord]:
     q_id = _pqf_term(12, record_id)
     query = zoom.Query("PQF", q_id)
 
@@ -115,7 +115,7 @@ def search_aut_generic(
     page: int = 1,
     limit: int = 100,
     source: str = "AUT",
-) -> Tuple[List[ExistingMarcRecord], str, int]:
+) -> Tuple[List[ExistingMARCRecord], str, int]:
     """
     Generic search in the AUT catalogue using Z39.50 attributes.
 
@@ -208,7 +208,7 @@ def search_aut_generic(
 
 def search_for_person_AUT(
     connection: zoom.Connection, person_name: str, or_surname: bool = False
-) -> Tuple[list[ExistingMarcRecord], str]:
+) -> Tuple[list[ExistingMARCRecord], str]:
     page_num = 1
     person_name = (
         person_name.strip().replace(",", "").replace(".", "")
@@ -239,7 +239,7 @@ def search_for_person_AUT_paginated(
     limit: int = 100,
     id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
     source: str = "AUT",
-) -> Tuple[List[ExistingMarcRecord], str, int]:
+) -> Tuple[List[ExistingMARCRecord], str, int]:
     results = []
     query_str = None
 
