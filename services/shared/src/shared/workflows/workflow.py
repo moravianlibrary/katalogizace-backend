@@ -6,7 +6,7 @@ from .tasks.preprocess_images.task import register as register_preprocess
 from .tasks.assign_bib_info.task import register as register_bib_assign
 from .tasks.query_catalogues.task import register as register_query_catalogues
 from .tasks.postprocessing.task import register as register_postprocessing
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState
 from hatchet_sdk.exceptions import TaskRunError
 
 logging.basicConfig(level=logging.INFO)
@@ -76,7 +76,7 @@ async def handle_workflow_failure(input, ctx: Context) -> dict:
     if book_id:
         try:
             await services.db_service.update_book_state(
-                book_id, TaskState.FAILED, error_message
+                book_id, ProcessState.FAILED, error_message
             )
             logger.info(f"Successfully updated book {book_id} state to FAILED")
         except Exception as e:

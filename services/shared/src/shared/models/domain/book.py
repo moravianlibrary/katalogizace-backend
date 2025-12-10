@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Any, Optional
 import pytz
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState, RecordState
 from shared.models.workflow.provenance import Step
 from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.workflow.image import BookImage
@@ -16,7 +16,8 @@ class BookRecordInfo(BaseModel):
     modified_at: datetime = Field(
         default_factory=lambda: datetime.now(pytz.timezone("CET"))
     )
-    state: TaskState = Field(default=TaskState.CREATED)
+    process_state: ProcessState = Field(default=ProcessState.CREATED)
+    record_state: RecordState = Field(default=RecordState.NEW)
     images: list[BookImage] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None

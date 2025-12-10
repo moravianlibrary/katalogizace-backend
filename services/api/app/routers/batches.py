@@ -40,7 +40,8 @@ async def get_batch_books(
     book_responses = [
         BookStatusResponse(
             book_id=book.book_id,
-            state=book.state,
+            record_state=book.record_state,
+            process_state=book.process_state,
             created_at=book.created_at,
             modified_at=book.modified_at,
             hatchet_workflow_id=book.hatchet_workflow_id,

@@ -3,9 +3,7 @@ from datetime import datetime
 from typing import Optional
 from shared.models.domain.book import BookRecord, BookRecordInfo
 from shared.models.MARC.records import ExistingMARCRecord
-from shared.models.workflow.state import (
-    TaskState,
-)
+from shared.models.workflow.state import ProcessState, RecordState
 from shared.models.workflow.provenance import Step
 from shared.models.workflow.image import BookImage
 from typing import Annotated
@@ -21,7 +19,8 @@ class BookCreateResponse(BaseModel):
     """Response model for book creation."""
 
     book_id: str
-    state: TaskState
+    process_state: ProcessState
+    record_state: RecordState
     batch_id: Optional[str] = None
     created_at: datetime
 
@@ -44,7 +43,8 @@ class BookUploadResponse(BaseModel):
     """Response model for image upload."""
 
     book_id: str
-    state: TaskState
+    process_state: ProcessState
+    record_state: RecordState
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None
     images: list[BookImage] = Field(default_factory=list)

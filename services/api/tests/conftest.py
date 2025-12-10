@@ -83,13 +83,16 @@ def test_client(mock_mongo_client, mock_minio_client):
 def sample_book_record():
     """Sample book record for testing."""
     from shared.models.domain.book import BookRecord
-    from shared.models.workflow.state import TaskState
+    from shared.models.workflow.state import ProcessState, RecordState
     from datetime import datetime
 
     return BookRecord(
         book_id="test-book-123",
         batch_id="test-batch-456",
-        state=TaskState.SCHEDULED,
+        process_state=ProcessState.SCHEDULED,
+        record_state=RecordState.NEW,
+        images=[],
+        images_bucket="test-bucket",
         created_at=datetime.now(),
         modified_at=datetime.now(),
     )

@@ -16,12 +16,12 @@ class WorkflowContext(BaseModel):
     normalized_original_title: Optional[str] = None
 
     physical_description: Optional[PhysicalDescription] = None
-    library_sigla: Optional[str] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)
     raw_ocr_text: str = ""
     raw_extracted_bibliography: BibliographyRecord
 
-    fields: Dict[str, list[MARCField | MARCSpecialField]] = Field(default_factory=dict)
+    special_fields: Dict[str, list[MARCSpecialField]] = Field(default_factory=dict)
+    fields: Dict[str, list[MARCField]] = Field(default_factory=dict)
     field_008: Optional[MARC008Field] = None
 
     @model_validator(mode="after")

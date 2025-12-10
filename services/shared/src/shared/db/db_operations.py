@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState
 from shared.models.domain.book import BookRecord, BookRecordInfo
 from shared.models.MARC.records import ExistingMARCRecord
 from shared.models.workflow.provenance import Step
@@ -49,7 +49,8 @@ class DBBookService:
             "book_id": 1,
             "created_at": 1,
             "modified_at": 1,
-            "state": 1,
+            "process_state": 1,
+            "record_state": 1,
             "images": 1,
             "hatchet_workflow_id": 1,
             "batch_id": 1,
@@ -67,7 +68,8 @@ class DBBookService:
         self,
         page: int = 1,
         page_size: int = 20,
-        state: Optional[TaskState] = None,
+        process_state: Optional[ProcessState] = None,
+        record_state: Optional[str] = None,
         batch_id: Optional[str] = None,
     ) -> tuple[list[BookRecordInfo], int]:
         """
@@ -76,8 +78,10 @@ class DBBookService:
 
         """
         query: dict[str, Any] = {}
-        if state:
-            query["state"] = state
+        if process_state:
+            query["process_state"] = process_state
+        if record_state:
+            query["record_state"] = record_state
         if batch_id:
             query["batch_id"] = batch_id
 
@@ -90,7 +94,8 @@ class DBBookService:
             "created_at": 1,
             "modified_at": 1,
             "images": 1,
-            "state": 1,
+            "process_state": 1,
+            "record_state": 1,
             "image_ids": 1,
             "hatchet_workflow_id": 1,
             "batch_id": 1,
@@ -110,11 +115,14 @@ class DBBookService:
         return books, total
 
     async def update_book_state(
-        self, book_id: str, state: TaskState, error_message: Optional[str] = None
+        self,
+        book_id: str,
+        process_state: ProcessState,
+        error_message: Optional[str] = None,
     ) -> bool:
         """Update the state of a book record."""
         update_doc: dict[str, Any] = {
-            "state": state,
+            "process_state": process_state,
             "modified_at": datetime.now(pytz.timezone("CET")),
         }
         if error_message:
@@ -145,7 +153,7 @@ class DBBookService:
         self,
         book_id: str,
         extracted_MARC_record: dict,
-        state: TaskState = TaskState.COMPLETED,
+        process_state: ProcessState = ProcessState.COMPLETED,
     ) -> bool:
         """Update the book record with the final MARC result."""
         result = await self.collection.update_one(
@@ -153,7 +161,7 @@ class DBBookService:
             {
                 "$set": {
                     "extracted_MARC_record": extracted_MARC_record,
-                    "state": state,
+                    "process_state": process_state,
                     "modified_at": datetime.now(pytz.timezone("CET")),
                 }
             },
@@ -204,7 +212,7 @@ class DBBookService:
         """Get count of books in each state for a batch."""
         pipeline = [
             {"$match": {"batch_id": batch_id}},
-            {"$group": {"_id": "$state", "count": {"$sum": 1}}},
+            {"$group": {"_id": "$process_state", "count": {"$sum": 1}}},
         ]
 
         counts: dict[str, int] = {}

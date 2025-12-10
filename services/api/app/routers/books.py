@@ -11,7 +11,7 @@ from fastapi import (
 )
 from typing import Optional, Annotated
 from shared.models.workflow.image import BookImage
-from shared.models.workflow.state import TaskState
+from shared.models.workflow.state import ProcessState, RecordState
 from shared.db.db_operations import DBBookService
 from app.deps import get_db, get_minio_client, get_api_key
 import io
@@ -48,8 +48,11 @@ async def list_books(
     api_key: Annotated[str, Depends(get_api_key)],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
-    state: Annotated[
-        Optional[TaskState], Query(description="Filter by task state")
+    process_state: Annotated[
+        Optional[ProcessState], Query(description="Filter by task state")
+    ] = None,
+    record_state: Annotated[
+        Optional[str], Query(description="Filter by record state")
     ] = None,
     batch_id: Annotated[Optional[str], Query(description="Filter by batch ID")] = None,
     db=Depends(get_db),
@@ -66,7 +69,11 @@ async def list_books(
     """
     service = DBBookService(db)
     books, total = await service.get_books_paginated(
-        page=page, page_size=page_size, state=state, batch_id=batch_id
+        page=page,
+        page_size=page_size,
+        process_state=process_state,
+        record_state=record_state,
+        batch_id=batch_id,
     )
 
     has_next = page * page_size < total
@@ -98,7 +105,8 @@ async def create_book_record(
     book = BookRecord(
         book_id=book_uuid,
         images_bucket="images",
-        state=TaskState.CREATED,
+        process_state=ProcessState.CREATED,
+        record_state=RecordState.NEW,
         batch_id=batch_id,
     )
     try:
@@ -112,7 +120,8 @@ async def create_book_record(
     logger.info(f"Created book record {book_uuid}")
     return BookCreateResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         batch_id=book.batch_id,
         created_at=book.created_at,
     )
@@ -191,9 +200,9 @@ async def start_book_workflow(
     try:
         workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
-        book.state = TaskState.SCHEDULED
+        book.process_state = ProcessState.SCHEDULED
     except Exception as e:
-        book.state = TaskState.FAILED
+        book.process_state = ProcessState.FAILED
         logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -205,14 +214,15 @@ async def start_book_workflow(
             {
                 "$set": {
                     "hatchet_workflow_id": book.hatchet_workflow_id,
-                    "state": book.state,
+                    "process_state": book.process_state,
                 }
             },
         )
 
     return BookUploadResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
         images=book.images,
@@ -273,7 +283,6 @@ async def upload_book_images(
     api_key: Annotated[str, Depends(get_api_key)],
     image_files: list[UploadFile],
     batch_id: Optional[str] = None,
-    library_sigla: Optional[str] = None,
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
 ):
@@ -283,7 +292,6 @@ async def upload_book_images(
     Args:
         image_files: List of image files to process
         batch_id: Optional batch ID to group multiple books together
-        library_sigla: Optional library sigla associated with the book (e.g. for field 040)
 
     Returns:
         BookUploadResponse with created book information
@@ -298,7 +306,6 @@ async def upload_book_images(
         book_id=book_uuid,
         images_bucket="images",
         batch_id=batch_id,
-        library_sigla=library_sigla,
     )
 
     # 2. Upload each image and collect their IDs
@@ -317,9 +324,9 @@ async def upload_book_images(
         logger.info(f"Starting digitization workflow for book {book.book_id}")
         workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
-        book.state = TaskState.SCHEDULED
+        book.process_state = ProcessState.SCHEDULED
     except Exception as e:
-        book.state = TaskState.FAILED
+        book.process_state = ProcessState.FAILED
         logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
         book.error_message = f"Failed to start workflow: {str(e)}"
 
@@ -329,7 +336,7 @@ async def upload_book_images(
         {
             "$set": {
                 "hatchet_workflow_id": book.hatchet_workflow_id,
-                "state": book.state,
+                "process_state": book.process_state,
                 "error_message": book.error_message,
             }
         },
@@ -337,7 +344,8 @@ async def upload_book_images(
 
     return BookUploadResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
         images=book.images,
@@ -408,11 +416,17 @@ async def submit_book_revision(
 
     await db.book_records.update_one(
         {"book_id": book_id},
-        {"$set": {"last_edited_record": revised_record.model_dump()}},
+        {
+            "$set": {
+                "last_edited_record": revised_record.model_dump(),
+                "record_state": RecordState.EDITED,
+            }
+        },
     )
     return BookUploadResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
         images=book.images,
@@ -449,10 +463,10 @@ async def rerun_book_workflow(
     try:
         digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
         book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
-        book.state = TaskState.SCHEDULED
+        book.process_state = ProcessState.SCHEDULED
         book.error_message = None
     except Exception as e:
-        book.state = TaskState.FAILED
+        book.process_state = ProcessState.FAILED
         logger.error(f"Failed to restart workflow for book {book.book_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -461,7 +475,8 @@ async def rerun_book_workflow(
 
     return BookUploadResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         hatchet_workflow_id=book.hatchet_workflow_id,
         batch_id=book.batch_id,
         images=book.images,
@@ -496,10 +511,10 @@ async def get_candidate_provenance(
             detail=f"Book with id {book_id} not found",
         )
 
-    if book.state not in [TaskState.COMPLETED, TaskState.READY]:
+    if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Book is in state '{book.state}', provenance not yet available",
+            detail=f"Book is in state '{book.process_state}', provenance not yet available",
         )
     provenance = book.provenance.get(candidate_id)
     if not provenance:
@@ -537,15 +552,16 @@ async def get_book_result(
             detail=f"Book with id {book_id} not found",
         )
 
-    if book.state not in [TaskState.COMPLETED, TaskState.READY]:
+    if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Book is in state '{book.state}', result not yet available",
+            detail=f"Book is in state '{book.process_state}', result not yet available",
         )
 
     return BookResultResponse(
         book_id=book.book_id,
-        state=book.state,
+        process_state=book.process_state,
+        record_state=book.record_state,
         provenance=book.provenance,
         images=book.images,
         images_bucket=book.images_bucket,
