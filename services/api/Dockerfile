@@ -21,7 +21,7 @@ COPY pyproject.toml uv.lock ./
 COPY services/shared services/shared
 COPY services/api services/api
 
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --project services/api
 
 
 ENV PATH="/app/.venv/bin:${PATH}"

@@ -14,7 +14,7 @@ COPY pyproject.toml uv.lock ./
 COPY services/workers/ services/workers/
 COPY services/shared/ services/shared/
 
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --project services/workers
 
 
 ENV PATH="/app/.venv/bin:${PATH}"
