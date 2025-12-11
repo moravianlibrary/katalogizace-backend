@@ -22,5 +22,6 @@ export HATCHET_CLIENT_TLS_STRATEGY=${HATCHET_CLIENT_TLS_STRATEGY:-none}
 export UDPIPE_SERVICE_URL=${UDPIPE_SERVICE_URL:-http://localhost:8001}
 export MINIO_ENDPOINT=${MINIO_ENDPOINT}
 uvx watchfiles --filter python \
-  'uv run -m services.workers.worker' \
-  services/workers services/shared
+  'uv run python -m app.worker'
+   
+
