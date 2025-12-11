@@ -36,7 +36,11 @@ spec:
               key: password
         {{- end }}
         - name: ME_CONFIG_MONGODB_ENABLE_ADMIN
-          value: "true"
+          value: "false"
+        - name: ME_CONFIG_MONGODB_AUTH_DATABASE
+          value: {{ .Values.mongodb.dbName }}
+        - name: ME_CONFIG_SITE_BASEURL
+          value: "/"
         resources:
           requests:
             memory: "128Mi"
