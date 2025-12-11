@@ -8,9 +8,13 @@ dependencies = [
     "boto3>=1.40.6",
     "certifi>=2025.8.3",
     "dnspython>=2.7.0",
+    "elasticsearch>=9.2.0",
+    "fastapi>=0.116.1",
     "hatchet>=1.4.0",
     "lxml>=6.0.1",
     "polars>=1.33.0",
+    "pyarrow>=22.0.0",
+    "pycountry>=24.6.1",
     "pymongo>=4.15.3",
     "viapy>=0.4.0",
 ]
@@ -28,6 +32,7 @@ members = [
     "services/workers",
     "services/api",
     "services/shared",
+    "scripts/geonames",
 ]
 
 

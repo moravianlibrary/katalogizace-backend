@@ -316,3 +316,5 @@ There are separate manifests for each component of the stack:
 - `katalogizace-workers.yaml` - background workers deployment
 
 After the `hatchet` application is deployed, remember to generate an API token and create the `hatchet-secret` as described in step 3.1 of the Helm deployment section. Put this secret into the `katalogizace` namespace.
+
+

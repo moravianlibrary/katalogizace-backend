@@ -3,12 +3,12 @@ Tests for the person_extractor module.
 """
 
 import pytest
-from shared.models.marc.records import (
-    ExistingMarcRecord,
-    ExistingMarcRecordNormalField,
-    ExistingMarcRecordSpecialField,
+from shared.models.MARC.records import (
+    ExistingMARCRecord,
+    ExistingMARCRecordNormalField,
+    ExistingMARCRecordSpecialField,
 )
-from shared.models.marc.fields import MarcSubfield
+from shared.models.MARC.fields import MARCSubfield
 from shared.workflows.tasks.query_catalogues.extract_person_info import (
     extract_person_info,
     get_special_field,
@@ -24,64 +24,64 @@ from shared.workflows.tasks.query_catalogues.extract_person_info import (
 @pytest.fixture
 def sample_person_record():
     """Create a sample MARC authority record for testing."""
-    return ExistingMarcRecord(
+    return ExistingMARCRecord(
         record_id="jn19990001747",
         leader="01420cz  a2200373n  4500",
         special_fields=[
-            ExistingMarcRecordSpecialField(tag="001", value="jn19990001747"),
-            ExistingMarcRecordSpecialField(tag="003", value="CZ PrNK"),
+            ExistingMARCRecordSpecialField(tag="001", value="jn19990001747"),
+            ExistingMARCRecordSpecialField(tag="003", value="CZ PrNK"),
         ],
         normal_fields=[
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="046",
                 ind1=" ",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="f", value="1812"),
-                    MarcSubfield(code="g", value="1870"),
+                    MARCSubfield(code="f", value="1812"),
+                    MARCSubfield(code="g", value="1870"),
                 ],
             ),
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="100",
                 ind1="1",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="Dickens, Charles,"),
-                    MarcSubfield(code="d", value="1812-1870"),
-                    MarcSubfield(code="7", value="jn19990001747"),
+                    MARCSubfield(code="a", value="Dickens, Charles,"),
+                    MARCSubfield(code="d", value="1812-1870"),
+                    MARCSubfield(code="7", value="jn19990001747"),
                 ],
             ),
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="370",
                 ind1=" ",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="Portsmouth"),
-                    MarcSubfield(code="c", value="England"),
+                    MARCSubfield(code="a", value="Portsmouth"),
+                    MARCSubfield(code="c", value="England"),
                 ],
             ),
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="374",
                 ind1=" ",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="novelist"),
+                    MARCSubfield(code="a", value="novelist"),
                 ],
             ),
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="375",
                 ind1=" ",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="male"),
+                    MARCSubfield(code="a", value="male"),
                 ],
             ),
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="678",
                 ind1=" ",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(
+                    MARCSubfield(
                         code="a",
                         value="English novelist, regarded as one of the greatest writers of the Victorian era.",
                     ),
@@ -154,18 +154,18 @@ def test_extract_dates(sample_person_record):
 
 def test_extract_dates_from_100_fallback():
     """Test date extraction falls back to 100$d when 046 is missing."""
-    minimal_record = ExistingMarcRecord(
+    minimal_record = ExistingMARCRecord(
         record_id="test001",
         leader="",
         special_fields=[],
         normal_fields=[
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="100",
                 ind1="1",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="Smith, John,"),
-                    MarcSubfield(code="d", value="1900-1985"),
+                    MARCSubfield(code="a", value="Smith, John,"),
+                    MARCSubfield(code="d", value="1900-1985"),
                 ],
             ),
         ],
@@ -206,19 +206,19 @@ def test_extract_person_info_complete(sample_person_record):
 
 def test_extract_person_info_minimal():
     """Test extraction with minimal fields."""
-    minimal_record = ExistingMarcRecord(
+    minimal_record = ExistingMARCRecord(
         record_id="test001",
         leader="",
         special_fields=[
-            ExistingMarcRecordSpecialField(tag="001", value="test001"),
+            ExistingMARCRecordSpecialField(tag="001", value="test001"),
         ],
         normal_fields=[
-            ExistingMarcRecordNormalField(
+            ExistingMARCRecordNormalField(
                 tag="100",
                 ind1="1",
                 ind2=" ",
                 subfields=[
-                    MarcSubfield(code="a", value="Smith, John,"),
+                    MARCSubfield(code="a", value="Smith, John,"),
                 ],
             ),
         ],

@@ -1,16 +1,16 @@
 import pytest
-from shared.models.marc.fields import MarcSubfield
-from shared.workflows.tasks.assign_bib_info.helpers.marc_helpers import (
+from shared.models.MARC.fields import MARCSubfield
+from shared.workflows.tasks.assign_bib_info.helpers.MARC_helpers import (
     _apply_f245_punctuation,
 )
 
 
-class TestMarc245Punctuation:
+class TestMARC245Punctuation:
     def test_title_with_subtitle(self):
         """Test: Title : subtitle"""
         subfields = [
-            MarcSubfield(code="a", value="Medvídek Pú"),
-            MarcSubfield(code="b", value="příběh"),
+            MARCSubfield(code="a", value="Medvídek Pú"),
+            MARCSubfield(code="b", value="příběh"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -19,9 +19,9 @@ class TestMarc245Punctuation:
 
     def test_title_with_subtitle_and_responsibility(self):
         subfields = [
-            MarcSubfield(code="a", value="Židovské památky Moravy a Slezska"),
-            MarcSubfield(code="b", value="Jewish monuments of Moravia and Silesia"),
-            MarcSubfield(code="c", value="Jaroslav Klenovský"),
+            MARCSubfield(code="a", value="Židovské památky Moravy a Slezska"),
+            MARCSubfield(code="b", value="Jewish monuments of Moravia and Silesia"),
+            MARCSubfield(code="c", value="Jaroslav Klenovský"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -32,8 +32,8 @@ class TestMarc245Punctuation:
     def test_title_with_parallel_title(self):
         """Test: Title : subtitle = Parallel title (combined in single $b)"""
         subfields = [
-            MarcSubfield(code="a", value="Císař"),
-            MarcSubfield(code="b", value="život a dílo = Der Kaiser"),
+            MARCSubfield(code="a", value="Císař"),
+            MARCSubfield(code="b", value="život a dílo = Der Kaiser"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -43,9 +43,9 @@ class TestMarc245Punctuation:
     def test_title_with_parallel_title_and_responsibility(self):
         """Test: Title : subtitle = Parallel / responsibility (single $b)"""
         subfields = [
-            MarcSubfield(code="a", value="Císař"),
-            MarcSubfield(code="b", value="život a dílo = Der Kaiser"),
-            MarcSubfield(code="c", value="sepsal Jan Novák"),
+            MARCSubfield(code="a", value="Císař"),
+            MARCSubfield(code="b", value="život a dílo = Der Kaiser"),
+            MARCSubfield(code="c", value="sepsal Jan Novák"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -56,8 +56,8 @@ class TestMarc245Punctuation:
     def test_title_with_responsibility_only(self):
         """Test: Title / responsibility"""
         subfields = [
-            MarcSubfield(code="a", value="Bratr spánku"),
-            MarcSubfield(code="c", value="Robert Schneider ; přeložil Evžen Turnovský"),
+            MARCSubfield(code="a", value="Bratr spánku"),
+            MARCSubfield(code="c", value="Robert Schneider ; přeložil Evžen Turnovský"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -67,9 +67,9 @@ class TestMarc245Punctuation:
     def test_title_with_part_number_and_name(self):
         """Test: Title. Part number, Part name"""
         subfields = [
-            MarcSubfield(code="a", value="Dějepis pro gymnázia a střední školy"),
-            MarcSubfield(code="n", value="4"),
-            MarcSubfield(code="p", value="Nejnovější dějiny"),
+            MARCSubfield(code="a", value="Dějepis pro gymnázia a střední školy"),
+            MARCSubfield(code="n", value="4"),
+            MARCSubfield(code="p", value="Nejnovější dějiny"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -80,10 +80,10 @@ class TestMarc245Punctuation:
     def test_title_with_part_and_responsibility(self):
         """Test: Title. Part number, Part name / responsibility"""
         subfields = [
-            MarcSubfield(code="a", value="Dějepis pro gymnázia a střední školy"),
-            MarcSubfield(code="n", value="4"),
-            MarcSubfield(code="p", value="Nejnovější dějiny"),
-            MarcSubfield(code="c", value="J.J. Kuklík"),
+            MARCSubfield(code="a", value="Dějepis pro gymnázia a střední školy"),
+            MARCSubfield(code="n", value="4"),
+            MARCSubfield(code="p", value="Nejnovější dějiny"),
+            MARCSubfield(code="c", value="J.J. Kuklík"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -95,10 +95,10 @@ class TestMarc245Punctuation:
     def test_hierarchical_parts(self):
         """Test: Title. Part, Subpart. Subsubpart"""
         subfields = [
-            MarcSubfield(code="a", value="Vlastivěda moravská"),
-            MarcSubfield(code="n", value="II"),
-            MarcSubfield(code="p", value="Místopis"),
-            MarcSubfield(code="p", value="Kroměřížský okres"),
+            MARCSubfield(code="a", value="Vlastivěda moravská"),
+            MARCSubfield(code="n", value="II"),
+            MARCSubfield(code="p", value="Místopis"),
+            MARCSubfield(code="p", value="Kroměřížský okres"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -110,7 +110,7 @@ class TestMarc245Punctuation:
     def test_title_only(self):
         """Test: Title (no punctuation at end)"""
         subfields = [
-            MarcSubfield(code="a", value="Kniha o Redutě"),
+            MARCSubfield(code="a", value="Kniha o Redutě"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -119,10 +119,10 @@ class TestMarc245Punctuation:
     def test_alternative_title(self):
         """Test: Title, aneb, Alternative title / responsibility"""
         subfields = [
-            MarcSubfield(
+            MARCSubfield(
                 code="a", value="Hadi v oblecích, aneb, Psychopat jde do práce"
             ),
-            MarcSubfield(
+            MARCSubfield(
                 code="c",
                 value="Paul Babiak, Robert D. Hare ; z anglického originálu Snakes in suits přeložila Zuzana Gabajová",
             ),
@@ -138,9 +138,9 @@ class TestMarc245Punctuation:
     def test_removes_existing_punctuation(self):
         """Test that existing punctuation is properly replaced"""
         subfields = [
-            MarcSubfield(code="a", value="Medvídek Pú."),
-            MarcSubfield(code="b", value="příběh:"),
-            MarcSubfield(code="c", value="autor"),
+            MARCSubfield(code="a", value="Medvídek Pú."),
+            MARCSubfield(code="b", value="příběh:"),
+            MARCSubfield(code="c", value="autor"),
         ]
         _apply_f245_punctuation(subfields)
 
@@ -151,14 +151,14 @@ class TestMarc245Punctuation:
     def test_complex_example_with_all_elements(self):
         """Test complex example: Title : subtitle = Parallel. Part, Part name / responsibility (single $b)"""
         subfields = [
-            MarcSubfield(code="a", value="Cestami krajánků, aneb, Putování po mlýnech"),
-            MarcSubfield(
+            MARCSubfield(code="a", value="Cestami krajánků, aneb, Putování po mlýnech"),
+            MARCSubfield(
                 code="b",
                 value="levostranné přítoky Mže = Auf der Wegen der Mühlgehilfen",
             ),
-            MarcSubfield(code="n", value="Díl II"),
-            MarcSubfield(code="p", value="Linksseitige Zuflüsse"),
-            MarcSubfield(code="c", value="Zdeněk Procházka ; překlad: Miroslav Vetrák"),
+            MARCSubfield(code="n", value="Díl II"),
+            MARCSubfield(code="p", value="Linksseitige Zuflüsse"),
+            MARCSubfield(code="c", value="Zdeněk Procházka ; překlad: Miroslav Vetrák"),
         ]
         _apply_f245_punctuation(subfields)
 
