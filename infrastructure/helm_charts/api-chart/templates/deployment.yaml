@@ -21,6 +21,7 @@ spec:
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        command: ["/src/.venv/bin/uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
         # resources:
         #   limits:
         #     memory: "512Mi"

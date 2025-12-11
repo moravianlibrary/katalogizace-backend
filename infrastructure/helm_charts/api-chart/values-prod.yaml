@@ -1,8 +1,8 @@
 replicaCount: 1
 env: prod
 image:
-  repository: ghcr.io/vojtam/katalogizace-fastapi
-  tag: "0.1.46"
+  repository: ghcr.io/vojtam/katalogizace-backend
+  tag: "0.2"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
