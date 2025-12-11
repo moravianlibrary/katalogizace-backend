@@ -1,5 +1,5 @@
 """
-Root conftest.py for pytest configuration and shared fixtures.
+Root conftest.py for pytest configuration and app.fixtures.
 
 This file is automatically discovered by pytest and provides fixtures
 that are available across all test files.
@@ -8,8 +8,8 @@ that are available across all test files.
 import pytest
 import os
 from unittest.mock import Mock, MagicMock
-from shared.models.pipelineModels import WorkflowContext
-from shared.models.domain.bibliography_extraction import BibliographyRecord
+from app.models.pipelineModels import WorkflowContext
+from app.models.domain.bibliography_extraction import BibliographyRecord
 
 
 # Set test environment variables
