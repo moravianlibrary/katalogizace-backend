@@ -1,6 +1,7 @@
 __pycache__
 .env*
 test_storage/
+.DS_Store
 
 # Sensitive secrets (never commit unsealed secrets!)
 *.unsealed.yaml
