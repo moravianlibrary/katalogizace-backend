@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 from typing import Any, Optional
 import pytz
@@ -22,6 +22,15 @@ class BookRecordInfo(BaseModel):
     hatchet_workflow_id: str | None = None
     batch_id: str | None = None
     error_message: str | None = None
+
+    @field_validator(
+        "created_at", "modified_at", mode="before"
+    )  # mongo saves datetime as UTC -> convert to CET
+    @classmethod
+    def convert_to_cet(cls, v):
+        if isinstance(v, datetime):
+            return v.astimezone(pytz.timezone("CET"))
+        return v
 
 
 class BookRecord(BookRecordInfo):
