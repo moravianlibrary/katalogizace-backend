@@ -10,6 +10,7 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
+
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
 from app.db.db_operations import DBBookService
@@ -414,15 +415,7 @@ async def submit_book_revision(
             detail=f"Book with id {book_id} not found",
         )
 
-    await db.book_records.update_one(
-        {"book_id": book_id},
-        {
-            "$set": {
-                "last_edited_record": revised_record.model_dump(),
-                "record_state": RecordState.EDITED,
-            }
-        },
-    )
+    await service.update_book_revision(book_id, revised_record.model_dump())
     return BookUploadResponse(
         book_id=book.book_id,
         process_state=book.process_state,

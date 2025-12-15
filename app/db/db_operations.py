@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
-from app.models.workflow.state import ProcessState
+from app.models.workflow.state import ProcessState, RecordState
 from app.models.domain.book import BookRecord, BookRecordInfo
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.workflow.provenance import Step
@@ -168,6 +168,24 @@ class DBBookService:
         )
         return result.modified_count > 0
 
+    async def update_book_revision(
+        self,
+        book_id: str,
+        revised_record: dict,
+    ) -> bool:
+        """Update the book record with the revised MARC record."""
+        result = await self.collection.update_one(
+            {"book_id": book_id},
+            {
+                "$set": {
+                    "last_edited_record": revised_record,
+                    "record_state": RecordState.EDITED,
+                    "modified_at": datetime.now(pytz.timezone("CET")),
+                }
+            },
+        )
+        return result.modified_count > 0
+
     async def update_book_provenance(
         self,
         book_id: str,
@@ -195,7 +213,8 @@ class DBBookService:
                 "$set": {
                     "existing_MARC_records": [
                         record.model_dump() for record in existing_records
-                    ]
+                    ],
+                    "modified_at": datetime.now(pytz.timezone("CET")),
                 }
             },
         )
