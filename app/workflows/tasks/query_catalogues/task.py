@@ -3,6 +3,7 @@ from hatchet_sdk import Context
 from datetime import timedelta
 from app.models.catalogues.authority import Role
 from app.models.workflow.context import WorkflowContext
+from app.workflows.workflow_services import WorkflowServices
 from app.models.MARC.records import ExistingMARCRecord
 import logging
 
@@ -15,7 +16,6 @@ from .query_LOC import search_for_existing_records_LOC
 from .query_DNB import (
     search_for_existing_records_all_DNB as search_for_existing_records_DNB,
 )
-from app.workflows.services import Services
 from .create_candidates import process_people
 
 LEV_MIN = 0.65
@@ -53,7 +53,7 @@ def get_title_for_search(
 
 
 async def search_multiple_catalogues(
-    services: Services,
+    services: WorkflowServices,
     title: Optional[str],
     authors: list[str],
     year: Optional[int],
@@ -63,7 +63,7 @@ async def search_multiple_catalogues(
     Search for existing records across multiple library catalogs concurrently.
 
     Args:
-        services: Services instance with Z39.50 connections
+        services: WorkflowServices instance with Z39.50 connections
         title: Book title to search for
         authors: List of author names
         year: Year of publication
@@ -149,7 +149,7 @@ async def search_multiple_catalogues(
     return all_existing_records
 
 
-def register(workflow, services: Services, parents=None):
+def register(workflow, services: WorkflowServices, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def query_catalogues(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting query_catalogues task for book: {input.book_id}")
@@ -201,7 +201,7 @@ def register(workflow, services: Services, parents=None):
                         services, title_without_subtitle, authors_names, year, isbn
                     )
 
-            if existing_records:
+            if existing_records and isinstance(existing_records, list):
                 await services.db_service.upload_existing_records(
                     input.book_id, existing_records
                 )

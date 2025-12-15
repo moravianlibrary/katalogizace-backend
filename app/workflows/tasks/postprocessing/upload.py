@@ -1,14 +1,14 @@
 from typing import Dict, List
-from app.workflows.services import Services
 import json
 import logging
+from app.workflows.workflow_services import WorkflowServices
 from app.models.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
 
 
 def upload_to_object_storage(
-    services: Services,
+    services: WorkflowServices,
     workflow_ctx: WorkflowContext,
     MARC_text: str,
     MARC_json: Dict[str, List[Dict]],
@@ -18,7 +18,7 @@ def upload_to_object_storage(
     Uploads MARC text, MARC JSON, and workflow context dump to object storage.
 
     Args:
-        services: Services instance for storage operations
+        services: WorkflowServices instance for storage operations
         workflow_ctx: The workflow context containing book_id
         MARC_text: The MARC21 text representation
         MARC_json: The MARC JSON representation

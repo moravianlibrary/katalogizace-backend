@@ -4,8 +4,8 @@ from datetime import timedelta
 from app.models.workflow.context import WorkflowContext
 from app.models.domain.bibliography_extraction import BibliographyRecord
 from app.models.domain.book import BookRecord
+from app.workflows.workflow_services import WorkflowServices
 from app.models.workflow.image import BookImage, BookImagesClassificationList
-from app.workflows.services import Services
 from app.models.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
@@ -24,7 +24,7 @@ def get_last_numbered_page_name(page_types: list[BookImage]) -> Optional[str]:
     return None
 
 
-def register(workflow, services: Services):
+def register(workflow, services: WorkflowServices):
     @workflow.task(execution_timeout=timedelta(minutes=4))
     async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
         """

@@ -1,6 +1,6 @@
 from hatchet_sdk import Hatchet, ClientConfig, Context
 import os
-from .services import Services
+from .workflow_services import WorkflowServices
 import logging
 from .tasks.preprocess_images.task import register as register_preprocess
 from .tasks.assign_bib_info.task import register as register_bib_assign
@@ -17,7 +17,7 @@ hatchet = Hatchet(config=ClientConfig(logger=root_logger))
 
 hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
 
-services = Services()
+services = WorkflowServices()
 
 digitization_workflow = hatchet.workflow(name="DigitizationWorkflowDAG")
 

@@ -6,13 +6,10 @@ from .routers.books import router as books_router
 from .routers.batches import router as batches_router
 from .routers.catalogue import router as catalogue_router
 import urllib3
-from dotenv import load_dotenv
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .routers.limiter import limiter
 import os
-
-load_dotenv("../../.env_local")
 
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)

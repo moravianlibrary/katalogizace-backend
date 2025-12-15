@@ -10,6 +10,7 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
+
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
 from app.db.db_operations import DBBookService
@@ -17,7 +18,7 @@ from app.api.deps import get_db, get_minio_client, require_token
 import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
-from app.storage import MinIOClient
+from app.minio_storage.MinIOClient import MinIOClient
 from app.models.domain.book import BookRecord
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.api.responses import (
@@ -30,7 +31,7 @@ from app.models.api.responses import (
     BookResultResponse,
 )
 from app.models.workflow.provenance import Step
-from app.workflows import digitization_workflow
+from app.workflows.workflow import digitization_workflow
 from app.utils import create_uuid
 from .limiter import limiter
 import os
@@ -414,15 +415,7 @@ async def submit_book_revision(
             detail=f"Book with id {book_id} not found",
         )
 
-    await db.book_records.update_one(
-        {"book_id": book_id},
-        {
-            "$set": {
-                "last_edited_record": revised_record.model_dump(),
-                "record_state": RecordState.EDITED,
-            }
-        },
-    )
+    await service.update_book_revision(book_id, revised_record.model_dump())
     return BookUploadResponse(
         book_id=book.book_id,
         process_state=book.process_state,

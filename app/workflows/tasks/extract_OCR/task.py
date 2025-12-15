@@ -1,16 +1,16 @@
 from hatchet_sdk import Context
 from app.utils import encode_image
 from datetime import timedelta
+from app.workflows.workflow_services import WorkflowServices
 from app.models.domain.book import BookRecord
 from app.models.workflow.context import WorkflowContext
 import logging
-from app.workflows.services import Services
 from .call_ocr_model import extract_image_text
 
 logger = logging.getLogger(__name__)
 
 
-def register(workflow, services: Services, parents=None):
+def register(workflow, services: WorkflowServices, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def extract_OCR(input: BookRecord, ctx: Context) -> WorkflowContext:
         if not parents:

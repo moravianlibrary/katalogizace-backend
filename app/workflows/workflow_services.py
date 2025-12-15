@@ -1,6 +1,6 @@
 import os
 from openai import OpenAI
-from app.storage import MinIOClient
+from app.minio_storage.MinIOClient import MinIOClient
 from pymongo import AsyncMongoClient
 from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
@@ -10,19 +10,25 @@ from app.workflows.connection_pool import Z3950ConnectionPool
 from PyZ3950 import zoom
 import time
 from pydantic import BaseModel
-from dotenv import load_dotenv
 from .config import LibraryConfig
 import polars as pl
 from pathlib import Path
 
-load_dotenv("/Users/vojtechmacala/Dev/katalogizace-backend/.env_local")
+###### Local .env loading ######
+# Load .env_local from project root
+from dotenv import load_dotenv
+
+env_path = Path(__file__).parent.parent.parent / ".env_local"
+if env_path.exists():
+    load_dotenv(env_path)
+##################################
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
 
-class Services:
+class WorkflowServices:
     def __init__(self):
         self._cities_MARC_lookup = None  # lazy loaded when first accessed
         self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")

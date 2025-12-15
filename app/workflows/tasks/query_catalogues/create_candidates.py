@@ -9,6 +9,7 @@ from app.models.MARC.fields import (
 from app.models.workflow.provenance import Step, StepKind
 from app.models.catalogues.authority import PersonRecord, ResponsiblePerson
 from app.models.catalogues.authority import Role
+from app.workflows.workflow_services import WorkflowServices
 from app.models.catalogues.disambiguate import (
     PersonDisambiguationRecordOutput,
 )
@@ -23,7 +24,6 @@ from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
-from app.workflows.services import Services
 from typing import Optional
 from .disambiguate import disambiguate_LLM
 from app.utils import compare_levenshtein
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 def process_people(
     workflow_ctx: WorkflowContext,
-    services: Services,
+    services: WorkflowServices,
 ):
     logger.info("Starting person authority lookup and disambiguation")
 
@@ -260,7 +260,7 @@ def fetch_aut_from_viaf_records(
 
 
 def search_aut_candidates(
-    services: Services, person_name_raw: str, authorized_person_name: str
+    services: WorkflowServices, person_name_raw: str, authorized_person_name: str
 ) -> tuple[list[PersonRecord], Step]:
     """
     Search AUT directly for both raw and authorized name forms.
@@ -315,7 +315,7 @@ def merge_and_deduplicate_candidates(
 
 
 def disambiguate_and_attach_candidates(
-    services: Services,
+    services: WorkflowServices,
     candidates: list[PersonRecord],
     extracted_bib_data: BibliographyRecord,
     roles: list[Role],
