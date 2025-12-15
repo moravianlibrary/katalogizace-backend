@@ -12,15 +12,15 @@ from app.api.auth_operations import (
     authenticate_user,
     create_access_token,
     get_current_user,
-    get_user,
     get_password_hash,
 )
+from app.db.db_operations import DBUserService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.post("/token")
+@router.post("/login")
 async def login_for_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()], db=Depends(get_db)
 ) -> Token:
@@ -54,7 +54,8 @@ async def register_user(user_in: UserCreate, db=Depends(get_db)):
     """
     Register a new user.
     """
-    existing_user = await get_user(db, email=user_in.email)
+    db_service = DBUserService(db)
+    existing_user = await db_service.get_user_by_email(user_in.email)
     if existing_user:
         raise HTTPException(
             status_code=400,
@@ -68,6 +69,5 @@ async def register_user(user_in: UserCreate, db=Depends(get_db)):
         roles=[Role.USER],
         permissions=[Permission.READ],
     )
-
-    await db["users"].insert_one(user_db.model_dump(mode="json"))
+    await db_service.create_user(user_db)
     return user_db

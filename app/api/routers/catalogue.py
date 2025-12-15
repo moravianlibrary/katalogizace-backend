@@ -10,7 +10,8 @@ from fastapi import (
     status,
 )
 from typing import Annotated
-
+from app.models.schemas.user import User
+from app.api.auth_operations import get_current_user
 from pydantic import BaseModel, Field
 
 from PyZ3950.zoom import Connection
@@ -38,7 +39,6 @@ from app.api.deps import (
     get_SKC_zoom_connection,
     get_NKC_zoom_connection,
     get_SUDOC_zoom_connection,
-    require_token,
 )
 from app.models.catalogues.z3950 import AUTAttribute
 from app.workflows.tasks.query_catalogues.query_AUT import (
@@ -83,7 +83,7 @@ class AUTMultiSearchRequest(BaseModel):
 @limiter.limit("30/minute")
 async def search_AUT_person(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     person_name: Annotated[
         str, Path(description="The name of the person to search for in AUT")
@@ -154,7 +154,7 @@ async def search_AUT_person(
 @limiter.limit("30/minute")
 async def get_AUT_record_by_id(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     record_id: Annotated[str, Path(description="The ID of the AUT record to retrieve")],
 ):
@@ -176,7 +176,7 @@ async def get_AUT_record_by_id(
 @limiter.limit("30/minute")
 async def search_AUT_multi(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     search_request: AUTMultiSearchRequest = Body(
         ...,
@@ -281,7 +281,7 @@ async def search_AUT_multi(
 @limiter.limit("30/minute")
 async def search_AUT_all_fields(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     query: Annotated[
         str,
@@ -336,7 +336,7 @@ async def search_AUT_all_fields(
 @limiter.limit("30/minute")
 async def get_SKC_record_by_SYS(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
     SYS: Annotated[
         str,
@@ -361,7 +361,7 @@ async def get_SKC_record_by_SYS(
 @limiter.limit("30/minute")
 def search_SKC_records(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -416,7 +416,7 @@ def search_SKC_records(
 @limiter.limit("30/minute")
 def search_NKC_records(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -471,7 +471,7 @@ def search_NKC_records(
 @limiter.limit("30/minute")
 async def get_NKC_record_by_id(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
     record_id: Annotated[str, Path(description="The ID of the NKC record to retrieve")],
 ):
@@ -493,7 +493,7 @@ async def get_NKC_record_by_id(
 @limiter.limit("30/minute")
 def search_LOC_records(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     LOC_connection: Annotated[Connection, Depends(get_LOC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -548,7 +548,7 @@ def search_LOC_records(
 @limiter.limit("30/minute")
 def search_DNB_records(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     title: Annotated[
         str | None,
         Query(
@@ -602,7 +602,7 @@ def search_DNB_records(
 @limiter.limit("30/minute")
 def search_SUDOC_records(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     SUDOC_connection: Annotated[Connection, Depends(get_SUDOC_zoom_connection)],
     title: Annotated[
         str | None,

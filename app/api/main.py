@@ -1,8 +1,8 @@
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from .deps import get_db, get_minio_client, lifespan
-from .routers.books import router as books_router
-from .routers.batches import router as batches_router
+from .routers.book import router as books_router
+from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
 import urllib3

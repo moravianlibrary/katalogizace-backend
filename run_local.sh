@@ -5,7 +5,7 @@ if [[ "${1:-}" == "--port-forward" ]]; then
 	sh run_local/port_forward_all.sh
 fi
 
-lms server start
+# lms server start
 
 
 

@@ -10,11 +10,12 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-
+from app.models.schemas.user import User
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
-from app.db.db_operations import DBBookService
-from app.api.deps import get_db, get_minio_client, require_token
+from app.db.db_operations import DBBatchService, DBBookService
+from app.api.deps import get_db, get_minio_client
+from app.api.auth_operations import get_current_user
 import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
@@ -46,7 +47,7 @@ router = APIRouter(prefix="/books", tags=["books"])
 @limiter.limit("50/minute")
 async def list_books(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     process_state: Annotated[
@@ -95,13 +96,21 @@ async def list_books(
 @router.post("/create", response_model=BookCreateResponse)
 async def create_book_record(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
-    batch_id: Annotated[Optional[str], Query(description="Batch ID")] = None,
+    current_user: Annotated[User, Depends(get_current_user)],
+    batch_id: Annotated[str, Query(description="Batch ID")],
     db=Depends(get_db),
 ):
     """
     Create an empty book record.
     """
+    batch_service = DBBatchService(db)
+    batch = await batch_service.get_batch_by_id(batch_id)
+    if not batch:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Batch with id {batch_id} not found",
+        )
+
     book_uuid = create_uuid()
     book = BookRecord(
         book_id=book_uuid,
@@ -110,6 +119,14 @@ async def create_book_record(
         record_state=RecordState.NEW,
         batch_id=batch_id,
     )
+    try:
+        await batch_service.add_book_to_batch(batch_id, book_uuid)
+    except Exception as e:
+        logger.error(f"Failed to add book {book_uuid} to batch {batch_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to add book to batch",
+        )
     try:
         await db.book_records.insert_one(book.model_dump())
     except Exception as e:
@@ -131,7 +148,7 @@ async def create_book_record(
 @router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
 async def upload_book_image(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_file: UploadFile,
     minio_client=Depends(get_minio_client),
@@ -177,7 +194,7 @@ async def upload_book_image(
 @router.post("/{book_id}/start-workflow", response_model=BookUploadResponse)
 async def start_book_workflow(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     minio_client=Depends(get_minio_client),
     db=Depends(get_db),
@@ -235,7 +252,7 @@ async def start_book_workflow(
 @limiter.limit("50/minute")
 async def get_book_status(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -281,9 +298,9 @@ async def upload_image(
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     image_files: list[UploadFile],
-    batch_id: Optional[str] = None,
+    batch_id: Annotated[str, Query(description="Batch ID")],
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
 ):
@@ -297,11 +314,17 @@ async def upload_book_images(
     Returns:
         BookUploadResponse with created book information
     """
+    batch_service = DBBatchService(db)
+    batch = await batch_service.get_batch_by_id(batch_id)
+    if not batch:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Batch with id {batch_id} not found",
+        )
+
     book_uuid = create_uuid()
     logger.info(f"Received {len(image_files)} images for new book {book_uuid}")
 
-    if not batch_id:
-        batch_id = create_uuid()
     # 1. Create a new BookRecord
     book = BookRecord(
         book_id=book_uuid,
@@ -309,18 +332,28 @@ async def upload_book_images(
         batch_id=batch_id,
     )
 
-    # 2. Upload each image and collect their IDs
+    # 2. Add book to batch
+    try:
+        await batch_service.add_book_to_batch(batch_id, book_uuid)
+    except Exception as e:
+        logger.error(f"Failed to add book {book_uuid} to batch {batch_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to add book to batch",
+        )
+
+    # 3. Upload each image and collect their IDs
     for image_file in image_files:
         upload_result = await upload_image(image_file, book_uuid, minio_client)
         if upload_result["status"] == "uploaded":
             book.images.append(BookImage(image_id=upload_result["filename"]))
 
-    # 3. Save the record into db
+    # 4. Save the record into db
     result = await db.book_records.insert_one(book.model_dump())
     logger.info(
         f"Created book record {book_uuid} in database with id {result.inserted_id}"
     )
-    # 4. Start the digitization workflow
+    # 5. Start the digitization workflow
     try:
         logger.info(f"Starting digitization workflow for book {book.book_id}")
         workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
@@ -331,7 +364,7 @@ async def upload_book_images(
         logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
         book.error_message = f"Failed to start workflow: {str(e)}"
 
-    # 5. update the record with workflow id and new state
+    # 6. update the record with workflow id and new state
     await db.book_records.update_one(
         {"book_id": book_uuid},
         {
@@ -358,7 +391,7 @@ async def upload_book_images(
 @limiter.limit("10/minute")
 async def delete_book_record(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
@@ -401,7 +434,7 @@ async def delete_book_record(
 @limiter.limit("10/minute")
 async def submit_book_revision(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     revised_record: ExistingMARCRecord,
     db=Depends(get_db),
@@ -431,7 +464,7 @@ async def submit_book_revision(
 @limiter.limit("10/minute")
 async def rerun_book_workflow(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -483,7 +516,7 @@ async def rerun_book_workflow(
 @limiter.limit("50/minute")
 async def get_candidate_provenance(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
     db=Depends(get_db),
@@ -526,7 +559,7 @@ async def get_candidate_provenance(
 @limiter.limit("50/minute")
 async def get_book_result(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -571,7 +604,7 @@ async def get_book_result(
 @limiter.limit("90/minute")
 async def get_book_image(
     request: Request,
-    api_key: Annotated[str, Depends(require_token)],
+    current_user: Annotated[User, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_id: Annotated[str, Path(description="The UUID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,

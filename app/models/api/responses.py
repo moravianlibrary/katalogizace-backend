@@ -7,12 +7,13 @@ from app.models.workflow.state import ProcessState, RecordState
 from app.models.workflow.provenance import Step
 from app.models.workflow.image import BookImage
 from typing import Annotated
+from app.models.schemas.batch import Batch
 
 
 class BookStatusResponse(BookRecordInfo):
     """Response model for book status queries."""
 
-    image_classification: Optional[list[BookImage]] = None
+    ...
 
 
 class BookCreateResponse(BaseModel):
@@ -49,6 +50,19 @@ class BookUploadResponse(BaseModel):
     batch_id: str | None = None
     images: list[BookImage] = Field(default_factory=list)
     created_at: datetime
+
+
+class BatchCreateResponse(Batch):
+    """Response model for batch creation."""
+
+    ...
+
+
+class BatchesResponse(BaseModel):
+    """Response model for multiple batches."""
+
+    batches: list[Batch] = Field(default_factory=list)
+    total_count: int
 
 
 class BatchBooksResponse(BaseModel):

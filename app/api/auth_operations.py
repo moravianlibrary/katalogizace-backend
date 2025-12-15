@@ -5,8 +5,8 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from jwt.exceptions import InvalidTokenError
 from app.api.deps import get_db
-from app.models.schemas.user import UserInDB
 from app.models.api.authz import TokenData
+from app.db.db_operations import DBUserService
 from app.api.deps import password_hash, oauth2_scheme, SECRET_KEY, ALGORITHM
 
 
@@ -18,15 +18,9 @@ def get_password_hash(password):
     return password_hash.hash(password)
 
 
-async def get_user(db, email: str):
-    user_doc = await db["users"].find_one({"email": email})
-    if user_doc:
-        return UserInDB(**user_doc)
-    return None
-
-
 async def authenticate_user(db, email: str, password: str):
-    user = await get_user(db, email=email)
+    db_service = DBUserService(db)
+    user = await db_service.get_user_by_email(email)
     if not user:
         return False
     if not verify_password(password, user.hashed_password):
@@ -48,6 +42,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)], db=Depends(get_db)
 ):
+    db_service = DBUserService(db)
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -63,7 +58,7 @@ async def get_current_user(
         raise credentials_exception
     if token_data.username is None:
         raise credentials_exception
-    user = await get_user(db, email=token_data.username)
+    user = await db_service.get_user_by_email(token_data.username)
     if user is None:
         raise credentials_exception
     return user

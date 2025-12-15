@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
+from app.models.schemas.user import UserInDB
+from app.models.schemas.batch import Batch
 from app.models.workflow.state import ProcessState, RecordState
 from app.models.schemas.book import BookRecord, BookRecordInfo
 from app.models.MARC.records import ExistingMARCRecord
@@ -240,3 +242,64 @@ class DBBookService:
             counts[doc["_id"]] = doc["count"]
 
         return counts
+
+
+class DBBatchService:
+    """Service class for batch-related database operations."""
+
+    def __init__(self, db: AsyncDatabase):
+        self.db = db
+        self.collection = db.batches
+
+    async def create_batch(
+        self, name: str, description: str | None, created_by: str
+    ) -> Batch:
+        """Create a new batch."""
+        from uuid import uuid4
+        from app.models.schemas.batch import Batch
+
+        batch_id = str(uuid4())
+        batch = Batch(
+            batch_id=batch_id, name=name, description=description, created_by=created_by
+        )
+        await self.collection.insert_one(batch.model_dump())
+        logger.info(f"Created new batch with ID {batch_id} by {created_by}")
+        return batch
+
+    async def get_batch_by_id(self, batch_id: str) -> Optional[Batch]:
+        """Retrieve a batch by its ID."""
+        result = await self.collection.find_one({"batch_id": batch_id})
+        if not result:
+            return None
+        return Batch.model_validate(result)
+
+    async def add_book_to_batch(self, batch_id: str, book_id: str) -> None:
+        """Add a book to the batch's book list."""
+        result = await self.collection.update_one(
+            {"batch_id": batch_id},
+            {"$addToSet": {"book_ids": book_id}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Added book {book_id} to batch {batch_id}")
+        else:
+            logger.warning(f"Failed to add book {book_id} to batch {batch_id}")
+
+
+class DBUserService:
+    """Service class for user-related database operations."""
+
+    def __init__(self, db: AsyncDatabase):
+        self.db = db
+        self.collection = db.users
+
+    async def get_user_by_email(self, email: str) -> Optional[UserInDB]:
+        """Retrieve a user by email."""
+        result = await self.collection.find_one({"email": email})
+        if not result:
+            return None
+        return UserInDB.model_validate(result)
+
+    async def create_user(self, user: UserInDB) -> None:
+        """Create a new user."""
+        await self.collection.insert_one(user.model_dump())
+        logger.info(f"Created new user with email {user.email}")
