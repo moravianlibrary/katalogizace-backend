@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 class MinIOClient:
-    def __init__(self, endpoint_url, access_key, secret_key):
+    def __init__(self, endpoint_url, access_key, secret_key, bucket_name):
         self.client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
@@ -18,6 +18,7 @@ class MinIOClient:
             region_name="us-west-2",
             verify=False,
         )
+        self.bucket_name = bucket_name
 
     def _ensure_bucket_exists(self, bucket_name: str):
         try:
@@ -136,3 +137,21 @@ class MinIOClient:
             return image.convert("RGB")
         except Exception:
             return None
+
+    def delete_book_images(self, bucket_name: str, book_id: str):
+        prefix = f"{book_id}/"
+        response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
+        objects_to_delete = [
+            {"Key": item["Key"]} for item in response.get("Contents", [])
+        ]
+
+        if objects_to_delete:
+            try:
+                self.client.delete_objects(
+                    Bucket=bucket_name, Delete={"Objects": objects_to_delete}
+                )
+            except ClientError as e:
+                logger.error(
+                    f"Error deleting images for book {book_id} from bucket {bucket_name}: {e}"
+                )
+                raise e

@@ -275,6 +275,10 @@ class DBBatchService:
 
     async def add_book_to_batch(self, batch_id: str, book_id: str) -> None:
         """Add a book to the batch's book list."""
+        book_exists = await self.db.book_records.find_one({"book_id": book_id})
+        if not book_exists:
+            raise ValueError(f"Book {book_id} does not exist")
+
         result = await self.collection.update_one(
             {"batch_id": batch_id},
             {"$addToSet": {"book_ids": book_id}},
@@ -282,7 +286,82 @@ class DBBatchService:
         if result.modified_count > 0:
             logger.info(f"Added book {book_id} to batch {batch_id}")
         else:
-            logger.warning(f"Failed to add book {book_id} to batch {batch_id}")
+            logger.warning(
+                f"Book {book_id} already in batch {batch_id} or batch not found"
+            )
+
+    async def remove_book_from_batch(self, batch_id: str, book_id: str) -> bool:
+        """Remove a book from the batch's book list."""
+        result = await self.collection.update_one(
+            {"batch_id": batch_id},
+            {"$pull": {"book_ids": book_id}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Removed book {book_id} from batch {batch_id}")
+            return True
+        logger.warning(f"Failed to remove book {book_id} from batch {batch_id}")
+        return False
+
+    async def update_batch(
+        self, batch_id: str, name: str | None = None, description: str | None = None
+    ) -> Optional[Batch]:
+        """Update batch metadata."""
+        update_fields = {}
+        if name is not None:
+            update_fields["name"] = name
+        if description is not None:
+            update_fields["description"] = description
+
+        if not update_fields:
+            return await self.get_batch_by_id(batch_id)
+
+        result = await self.collection.find_one_and_update(
+            {"batch_id": batch_id},
+            {"$set": update_fields},
+            return_document=True,
+        )
+        if result:
+            logger.info(f"Updated batch {batch_id}")
+            return Batch.model_validate(result)
+        return None
+
+    async def delete_batch(self, batch_id: str, cascade: bool = True) -> dict:
+        """Delete a batch with optional cascade to books.
+
+        Args:
+            batch_id: The batch ID to delete
+            cascade: If True, also delete all books in the batch
+
+        Returns:
+            dict with deletion stats
+        """
+        batch = await self.get_batch_by_id(batch_id)
+        if not batch:
+            raise ValueError(f"Batch {batch_id} not found")
+
+        stats = {"batch_deleted": False, "books_deleted": 0, "book_ids": []}
+
+        if cascade and batch.book_ids:
+            # Delete all books in the batch
+            delete_result = await self.db.book_records.delete_many(
+                {"book_id": {"$in": batch.book_ids}}
+            )
+            stats["books_deleted"] = delete_result.deleted_count
+            stats["book_ids"] = batch.book_ids
+            logger.info(
+                f"Cascade deleted {delete_result.deleted_count} books from batch {batch_id}"
+            )
+        elif batch.book_ids:
+            raise ValueError(
+                f"Batch {batch_id} contains {len(batch.book_ids)} books. "
+                "Set cascade=True to delete books or remove them first."
+            )
+
+        # Delete the batch
+        await self.collection.delete_one({"batch_id": batch_id})
+        stats["batch_deleted"] = True
+        logger.info(f"Deleted batch {batch_id}")
+        return stats
 
 
 class DBUserService:

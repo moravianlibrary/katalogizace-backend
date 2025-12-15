@@ -119,14 +119,7 @@ async def create_book_record(
         record_state=RecordState.NEW,
         batch_id=batch_id,
     )
-    try:
-        await batch_service.add_book_to_batch(batch_id, book_uuid)
-    except Exception as e:
-        logger.error(f"Failed to add book {book_uuid} to batch {batch_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to add book to batch",
-        )
+
     try:
         await db.book_records.insert_one(book.model_dump())
     except Exception as e:
@@ -134,6 +127,14 @@ async def create_book_record(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to create book record",
+        )
+    try:
+        await batch_service.add_book_to_batch(batch_id, book_uuid)
+    except Exception as e:
+        logger.error(f"Failed to add book {book_uuid} to batch {batch_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to add book to batch",
         )
     logger.info(f"Created book record {book_uuid}")
     return BookCreateResponse(
@@ -407,6 +408,14 @@ async def delete_book_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Book with id {book_id} not found",
         )
+
+    if book.batch_id:
+        batch_service = DBBatchService(db)
+        try:
+            await batch_service.remove_book_from_batch(book.batch_id, book_id)
+            logger.info(f"Removed book {book_id} from batch {book.batch_id}")
+        except Exception as e:
+            logger.warning(f"Failed to remove book from batch: {e}")
 
     try:
         await db.book_records.delete_one({"book_id": book_id})

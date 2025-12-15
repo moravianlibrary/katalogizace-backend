@@ -41,6 +41,7 @@ class WorkflowServices:
             endpoint_url=os.getenv("MINIO_ENDPOINT"),
             access_key=os.getenv("MINIO_ACCESS_KEY"),
             secret_key=os.getenv("MINIO_SECRET_KEY"),
+            bucket_name=os.getenv("MINIO_BUCKET_NAME", "images"),
         )
 
         self.llm_api = LLMAdapter(

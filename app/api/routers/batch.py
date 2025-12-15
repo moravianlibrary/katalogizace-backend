@@ -8,12 +8,13 @@ from app.models.api.responses import (
     BookStatusResponse,
 )
 from app.db.db_operations import DBBatchService, DBBookService
-from app.api.deps import get_db
+from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import logging
 
 from app.models.schemas.batch import Batch
 from app.models.schemas.user import User
+
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -105,5 +106,79 @@ async def get_batch_books(
     books = []
     for book_id in batch_books_ids:
         logger.info(f"Book ID in batch {batch_id}: {book_id}")
-        books.append(await book_service.get_book_by_id(book_id))
+        book = await book_service.get_book_by_id(book_id)
+        if book:  # Handle case where book was deleted but still in batch.book_ids
+            books.append(book)
+        else:
+            logger.warning(
+                f"Book {book_id} in batch {batch_id} not found - orphaned reference"
+            )
     return books
+
+
+@router.patch("/{batch_id}", response_model=BatchCreateResponse)
+async def update_batch(
+    batch_id: str,
+    current_user: Annotated[User, Depends(get_current_user)],
+    name: str | None = None,
+    description: str | None = None,
+    db=Depends(get_db),
+):
+    """
+    Update a batch's metadata (name and/or description).
+    """
+    service = DBBatchService(db)
+    batch = await service.update_batch(batch_id, name=name, description=description)
+
+    if not batch:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Batch with ID {batch_id} not found.",
+        )
+
+    logger.info(f"Batch {batch_id} updated by {current_user.email}")
+    return batch
+
+
+@router.delete("/{batch_id}", status_code=status.HTTP_200_OK)
+async def delete_batch(
+    batch_id: str,
+    current_user: Annotated[User, Depends(get_current_user)],
+    cascade: Annotated[
+        bool, Query(description="Delete all books in the batch")
+    ] = False,
+    db=Depends(get_db),
+    minio_storage_client=Depends(get_minio_client),
+):
+    """
+    Delete a batch.
+
+    By default, prevents deletion if batch contains books.
+    Set cascade=true to delete the batch and all its books.
+    """
+    service = DBBatchService(db)
+    try:
+        stats = await service.delete_batch(batch_id, cascade=cascade)
+        for book_id in stats.get("deleted_books", []):
+            # Also delete book files from MinIO
+            await minio_storage_client.delete_book_images(
+                bucket_name=minio_storage_client.bucket_name,
+                book_id=book_id,
+            )
+            logger.info(f"Deleted files for book {book_id} from MinIO")
+        logger.info(f"Batch {batch_id} deleted by {current_user.email}: {stats}")
+        return {
+            "result": f"Batch {batch_id} deleted successfully",
+            "stats": stats,
+        }
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
+    except Exception as e:
+        logger.error(f"Failed to delete batch {batch_id}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete batch",
+        )
