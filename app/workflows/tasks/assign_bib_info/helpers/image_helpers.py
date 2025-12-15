@@ -1,7 +1,7 @@
 import logging
 from PIL.Image import Image
 from app.utils import encode_image
-from app import MinIOClient
+from app.minio_storage.MinIOClient import MinIOClient
 
 logger = logging.getLogger(__name__)
 

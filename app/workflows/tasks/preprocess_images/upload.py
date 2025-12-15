@@ -1,14 +1,14 @@
 from PIL import Image
 import logging
-from app.workflows.services import Services
 from app.models.workflow.state import ProcessState
+from app.workflows.workflow_services import WorkflowServices
 from .image_utils import get_image_bytes_io
 
 logger = logging.getLogger(__name__)
 
 
 async def upload_image_to_storage(
-    services: Services,
+    services: WorkflowServices,
     book_id: str,
     bucket: str,
     image: Image.Image,
@@ -19,7 +19,7 @@ async def upload_image_to_storage(
     Uploads an image to the storage service.
 
     Args:
-        services (Services): The services object containing storage service.
+        services (WorkflowServices): The services object containing storage service.
         book_id (str): The ID of the book.
         image (PIL.Image): The image to upload.
         image_name (str): The name of the image file.

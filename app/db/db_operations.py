@@ -24,7 +24,7 @@ class DBBookService:
     async def get_book_by_id(
         self, book_id: str, include_MARC_record: bool = True
     ) -> Optional[BookRecord]:
-        """a
+        """
         Retrieve a book record by ID.
 
         Args:

@@ -10,9 +10,16 @@ from app.workflows.tasks.query_catalogues.z39_50_helpers import (
 
 from PyZ3950.zoom import Connection
 import secrets
+from pathlib import Path
 
-# from dotenv import load_dotenv
-# load_dotenv("../../.env_local")
+from dotenv import load_dotenv
+
+###### Local .env loading ######
+# Load .env_local from project root
+env_path = Path(__file__).parent.parent.parent / ".env_local"
+if env_path.exists():
+    load_dotenv(env_path)
+################################
 
 
 class Settings(BaseSettings):
@@ -115,7 +122,7 @@ def get_SUDOC_zoom_connection():
 
 
 def get_minio_client():
-    from app.storage import MinIOClient
+    from app.minio_storage.MinIOClient import MinIOClient
 
     minio_client = MinIOClient(
         endpoint_url=os.getenv("MINIO_ENDPOINT"),

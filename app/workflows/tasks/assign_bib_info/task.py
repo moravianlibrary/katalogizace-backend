@@ -1,8 +1,7 @@
 import logging
 from hatchet_sdk import Context
 from datetime import timedelta
-
-from app.workflows.services import Services
+from app.workflows.workflow_services import WorkflowServices
 from app.models.domain.book import BookRecord
 from app.models.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt
@@ -14,7 +13,7 @@ from .helpers.people_fields import assign_name_roles
 logger = logging.getLogger(__name__)
 
 
-def register(workflow, services: Services, parents=None):
+def register(workflow, services: WorkflowServices, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def assign_bib_info(input: BookRecord, ctx: Context) -> WorkflowContext:
         """

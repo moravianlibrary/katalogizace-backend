@@ -17,7 +17,7 @@ from app.api.deps import get_db, get_minio_client, require_token
 import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
-from app.storage import MinIOClient
+from app.minio_storage.MinIOClient import MinIOClient
 from app.models.domain.book import BookRecord
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.api.responses import (
@@ -30,7 +30,7 @@ from app.models.api.responses import (
     BookResultResponse,
 )
 from app.models.workflow.provenance import Step
-from app.workflows import digitization_workflow
+from app.workflows.workflow import digitization_workflow
 from app.utils import create_uuid
 from .limiter import limiter
 import os

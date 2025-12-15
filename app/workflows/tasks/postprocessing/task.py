@@ -1,7 +1,7 @@
 from hatchet_sdk import Context
 from app.models.workflow.state import ProcessState
-from app.workflows.services import Services
 import logging
+from app.workflows.workflow_services import WorkflowServices
 from app.models.workflow.context import WorkflowContext
 from .render import (
     select_best_candidates,
@@ -12,7 +12,7 @@ from .render import (
 logger = logging.getLogger(__name__)
 
 
-def register(workflow, services: Services, parents=None):
+def register(workflow, services: WorkflowServices, parents=None):
     @workflow.task(parents=parents)
     async def postprocessing(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting postprocessing task for book: {input.book_id}")
