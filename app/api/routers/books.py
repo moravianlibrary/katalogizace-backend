@@ -19,7 +19,7 @@ import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from app.minio_storage.MinIOClient import MinIOClient
-from app.models.domain.book import BookRecord
+from app.models.schemas.book import BookRecord
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.api.responses import (
     PaginatedBooksResponse,

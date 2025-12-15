@@ -1,22 +1,22 @@
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-
 from .deps import get_db, get_minio_client, lifespan
 from .routers.books import router as books_router
 from .routers.batches import router as batches_router
 from .routers.catalogue import router as catalogue_router
+from .routers.user import router as user_router
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .routers.limiter import limiter
 import os
 
-
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 app = FastAPI(title="Katalogizace API", lifespan=lifespan)
 
+app.include_router(user_router)
 app.include_router(books_router)
 app.include_router(batches_router)
 app.include_router(catalogue_router)

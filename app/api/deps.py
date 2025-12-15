@@ -1,15 +1,17 @@
+from pwdlib import PasswordHash
 from pydantic_settings import BaseSettings
 from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
 import os
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import (
+    HTTPBearer,
+    OAuth2PasswordBearer,
+)
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
 
 from PyZ3950.zoom import Connection
-import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -34,20 +36,30 @@ client: AsyncMongoClient | None = None
 bearer = HTTPBearer(auto_error=False)
 
 
-def require_token(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
-    """Dependency to require a valid bearer token for authentication."""
-    if credentials is None or not credentials.scheme.lower() == "bearer":
-        # Force browsers/clients to prompt correctly:
-        raise HTTPException(
-            status_code=401,
-            detail="Not authenticated",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    token = credentials.credentials
+SECRET_KEY = "7374b555efac98419af07c99b86b71946b6a2f65d26b90816d6003a896e1eac3"
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 
-    if not secrets.compare_digest(token, os.getenv("API_AUTH_KEY", "")):
-        raise HTTPException(status_code=401, detail="Invalid token")
-    return {"token": token}
+
+password_hash = PasswordHash.recommended()
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/token")
+require_token = oauth2_scheme
+
+# def require_token(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+#     """Dependency to require a valid bearer token for authentication."""
+#     if credentials is None or not credentials.scheme.lower() == "bearer":
+#         # Force browsers/clients to prompt correctly:
+#         raise HTTPException(
+#             status_code=401,
+#             detail="Not authenticated",
+#             headers={"WWW-Authenticate": "Bearer"},
+#         )
+#     token = credentials.credentials
+
+#     if not secrets.compare_digest(token, os.getenv("API_AUTH_KEY", "")):
+#         raise HTTPException(status_code=401, detail="Invalid token")
+#     return {"token": token}
 
 
 @asynccontextmanager

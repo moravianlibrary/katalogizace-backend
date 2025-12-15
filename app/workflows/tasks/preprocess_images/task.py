@@ -3,7 +3,7 @@ import logging
 from datetime import timedelta
 from app.models.workflow.context import WorkflowContext
 from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.domain.book import BookRecord
+from app.models.schemas.book import BookRecord
 from app.workflows.workflow_services import WorkflowServices
 from app.models.workflow.image import BookImage, BookImagesClassificationList
 from app.models.workflow.state import ProcessState

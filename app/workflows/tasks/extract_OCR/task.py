@@ -2,7 +2,7 @@ from hatchet_sdk import Context
 from app.utils import encode_image
 from datetime import timedelta
 from app.workflows.workflow_services import WorkflowServices
-from app.models.domain.book import BookRecord
+from app.models.schemas.book import BookRecord
 from app.models.workflow.context import WorkflowContext
 import logging
 from .call_ocr_model import extract_image_text

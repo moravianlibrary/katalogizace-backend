@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-from app.models.domain.book import BookRecord, BookRecordInfo
+from app.models.schemas.book import BookRecord, BookRecordInfo
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.workflow.state import ProcessState, RecordState
 from app.models.workflow.provenance import Step

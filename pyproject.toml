@@ -30,6 +30,8 @@ dependencies = [
     "pillow>=11.3.0",
     "uvicorn>=0.38.0",
     "ply>=3.11",
+    "pyjwt>=2.10.1",
+    "pwdlib[argon2]>=0.3.0",
 ]
 
 [dependency-groups]

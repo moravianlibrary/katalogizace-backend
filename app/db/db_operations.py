@@ -5,7 +5,7 @@ from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
 from app.models.workflow.state import ProcessState, RecordState
-from app.models.domain.book import BookRecord, BookRecordInfo
+from app.models.schemas.book import BookRecord, BookRecordInfo
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.workflow.provenance import Step
 import logging
