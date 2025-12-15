@@ -1,4 +1,4 @@
-from app.models.domain.book import BookRecordInfo
+from app.models.schemas.book import BookRecordInfo
 from app.models.workflow.state import ProcessState
 from datetime import datetime
 import pytz
