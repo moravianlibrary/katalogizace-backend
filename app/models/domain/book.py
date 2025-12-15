@@ -29,6 +29,8 @@ class BookRecordInfo(BaseModel):
     @classmethod
     def convert_to_cet(cls, v):
         if isinstance(v, datetime):
+            if v.tzinfo is None:
+                v = v.replace(tzinfo=pytz.UTC)
             return v.astimezone(pytz.timezone("CET"))
         return v
 
