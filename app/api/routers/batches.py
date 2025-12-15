@@ -7,7 +7,7 @@ from app.models.api.responses import (
     BookStatusResponse,
 )
 from app.db.db_operations import DBBookService
-from app.api.deps import get_db, get_api_key
+from app.api.deps import get_db, require_token
 
 import logging
 
@@ -17,7 +17,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 
 @router.get("/{batch_id}/books", response_model=BatchBooksResponse)
 async def get_batch_books(
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     batch_id: Annotated[str, Path(description="The UUID of the batch")],
     db=Depends(get_db),
 ):
