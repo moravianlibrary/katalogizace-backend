@@ -17,12 +17,12 @@ class Permission(Enum):
 class UserCreate(BaseModel):
     email: str
     password: str
-    full_name: str | None = None
+    full_name: str
 
 
 class User(BaseModel):
     email: str
-    full_name: str | None = None
+    full_name: str
     roles: list[Role] = [Role.USER]
     permissions: list[Permission] = [Permission.READ]
 
