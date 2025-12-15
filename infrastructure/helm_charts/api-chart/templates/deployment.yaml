@@ -1,4 +1,3 @@
-
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,13 +21,14 @@ spec:
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-        resources:
-          limits:
-            memory: "512Mi"
-            cpu: "1"       
-          requests:
-            memory: "512Mi"  
-            cpu: "500m"    
+        command: ["/src/.venv/bin/uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+        # resources:
+        #   limits:
+        #     memory: "512Mi"
+        #     cpu: "1"       
+        #   requests:
+        #     memory: "512Mi"  
+        #     cpu: "500m"    
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -67,12 +67,8 @@ spec:
           valueFrom:
             secretKeyRef:
               name: {{ .Values.mongodb.secretName }}
-              key: uri
+              key: connectionString.standard
         - name: MONGODB_DB
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.mongodb.secretName }}
-              key: database
-              optional: true
+          value: {{ .Values.mongodb.dbName | quote }}
         ports:
         - containerPort: {{ .Values.service.targetPort }}

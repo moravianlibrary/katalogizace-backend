@@ -4,4 +4,4 @@ metadata:
   name: {{ .Values.mongodb.passwordSecretName }}
 type: Opaque
 stringData:
-  password: admin
+  password: adminkatalogizace

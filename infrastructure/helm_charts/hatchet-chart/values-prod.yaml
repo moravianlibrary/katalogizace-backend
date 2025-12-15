@@ -16,11 +16,9 @@ hatchet:
     grpcInsecure: "true" # allows gRPC to be served over http
 
     # defaultAdminEmail: "example@example.com"
-    # defaultAdminPassword: "password123"
 
     env: {}
 
-  # Override API and Engine to also load from the sealed secret
   api:
     envFrom:
       - secretRef:

@@ -1,0 +1,1 @@
+kubectl port-forward svc/udpipe2 8001:8001

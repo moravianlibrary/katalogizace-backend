@@ -1,46 +1,43 @@
-# Hatchet Helm Chart - Sealed Secrets Setup
 
-This Helm chart wrapper for Hatchet supports using sealed secrets for admin credentials.
+# Hatchet Helm Chart
 
-## Setup
+`hatchet-chart` is a Helm chart wrapper for deploying Hatchet application. 
 
-### 1. Create a vanilla secret yaml
+> Prerequisites: correctly created secret for hatchet admin account. An example secret manifest can be found at `hatchet-chart/templates/hatchet-initial-creds.example.yaml`
 
-- `hatchet-initial-creds.yaml`
-
-```bash
-apiVersion: v1
-kind: Secret
-metadata:
-  name: hatchet-admin-creds
-  namespace: hatchet-dev
-type: Opaque
-stringData:
-  # Important: These keys must match what Hatchet expects as environment variables
-  ADMIN_EMAIL: __fill_me__
-  ADMIN_PASSWORD: __fill_me_
-```
-
-### 2. Seal the secret
+First, build the Helm dependencies:
 
 ```bash
-kubeseal --format=yaml < hatchet-initial-creds.yaml > templates/hatchet-sealed-secret.yaml
+helm dependency update hatchet-chart && helm dependency build hatchet-chart
 ```
 
-put it into `templates` directory
 
-### 3. Deploy hatchet stack
+Then, install the chart with:
 
 ```bash
-helm dependency update && helm dependency build
+helm install hatchet hatchet-chart --namespace katalogizace --values hatchet-chart/values-dev.yaml
 ```
+
+### 3.1 Accessing Hatchet frontend and generating API key
+
+Now we need to port-forward the Hatchet service in order to access the web interface:
 
 ```bash
-helm install hatchet-dev . --namespace hatchet-dev --create-namespace --values values-dev.yaml
+export NAMESPACE=katalogizace #
+export POD_NAME=$(kubectl get pods --namespace $NAMESPACE -l "app=caddy" -o jsonpath="{.items[0].metadata.name}")
+export CONTAINER_PORT=$(kubectl get pod --namespace $NAMESPACE $POD_NAME -o jsonpath="{.spec.containers[0].ports[0].containerPort}")
+kubectl --namespace $NAMESPACE port-forward $POD_NAME 8080:$CONTAINER_PORT
 ```
 
-## Hatchet API Token
+And then navigate to http://localhost:8080 to see the Hatchet frontend running.
 
-- Upon deployment (helm install), the `hatchet-create-token` job will automatically create an API token for the admin and put it into a secret `hatchet-secret`. The secret is created in the same namespace the hatchet was deployed in.
 
-the secret contains a single key `HATCHET_CLIENT_TOKEN` whose value is the token.
+log in with the credentials specified in the secret created before.
+
+To generate an API token, navigate to the Settings tab in the Hatchet frontend and click on the API Tokens tab. Click the Generate API Token button to create a new token.
+
+Save this token into a secret called `hatchet-secret` in the `katalogizace` namespace:
+
+```bash
+kubectl create secret generic hatchet-secret --from-literal HATCHET_CLIENT_TOKEN="<your_api_token_here>" -n katalogizace
+```

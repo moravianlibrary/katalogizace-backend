@@ -1,6 +1,6 @@
 apiVersion: v2
 name: UDPipe2
-description: A Helm chart for Kubernetes
+description: A Helm chart for deployment of UDPipe2 server
 type: application
 
 version: 0.1.0

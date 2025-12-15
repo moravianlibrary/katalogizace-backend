@@ -1,12 +1,15 @@
 __pycache__
 .env*
 test_storage/
+.DS_Store
 
 # Sensitive secrets (never commit unsealed secrets!)
 *.unsealed.yaml
 secrets.yaml
 *-unsealed.yaml
 sealed-secrets-key-backup.yaml
+
+data/Koskova
 
 # Temporary files
 *.tmp

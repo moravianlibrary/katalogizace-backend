@@ -1,8 +1,8 @@
 replicaCount: 1
 env: dev
 image:
-  repository: ghcr.io/vojtam/katalogizace-fastapi
-  tag: "0.1.33"
+  repository: ghcr.io/vojtam/katalogizace-backend
+  tag: "0.3"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
@@ -15,7 +15,8 @@ ingress:
   tlsSecretName: ai-katalogizace-api.trinera.cloud-tls
 
 mongodb:
-  secretName: mongodb-secret
+  secretName: mongodb-replica-set-katalogizace-katalogizace-user
+  dbName: katalogizace
 apiAuth:
   secretName: api-secret
 minio:
@@ -24,4 +25,4 @@ minio:
 hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
-  host: "hatchet-dev-engine.katalogizace.svc.cluster.local:7070"
+  host: "hatchet-engine.katalogizace.svc.cluster.local:7070"

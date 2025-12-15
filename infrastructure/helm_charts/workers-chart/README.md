@@ -92,8 +92,7 @@ Ensure you have access to a Kubernetes cluster and have `kubectl` configured to 
 #### Configured `MongoDB`
 
 - you need a secret named as specified in `mongodb.secretName` containing the following keys:
-  - `database`: name of the database
-  - `uri`: connection URI for MongoDB
+  - `connectionString.standard` - MongoDB connection string
 
 #### Configured `MinIO`
 

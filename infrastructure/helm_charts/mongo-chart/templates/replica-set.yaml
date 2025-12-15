@@ -1,7 +1,7 @@
 apiVersion: mongodbcommunity.mongodb.com/v1
 kind: MongoDBCommunity
 metadata:
-  name: mongodb-replica-set
+  name: {{ .Values.mongodb.replicaSetName }}
 spec:
   members: {{ .Values.mongodb.replicas }}
   type: ReplicaSet
@@ -19,6 +19,8 @@ spec:
           db: admin
         - name: userAdminAnyDatabase
           db: admin
+        - name: readWrite
+          db: {{ .Values.mongodb.dbName }}
       scramCredentialsSecretName: {{ .Values.mongodb.scramCredentialsSecretName }}
   additionalMongodConfig:
     storage.wiredTiger.engineConfig.journalCompressor: zlib
