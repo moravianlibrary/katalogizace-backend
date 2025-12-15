@@ -2,8 +2,8 @@ from pydantic_settings import BaseSettings
 from pymongo import AsyncMongoClient
 from contextlib import asynccontextmanager
 import os
-from fastapi import Depends, HTTPException, status
-from fastapi.security import APIKeyHeader
+from fastapi import Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
@@ -24,29 +24,23 @@ class Settings(BaseSettings):
 
 settings = Settings()
 client: AsyncMongoClient | None = None
-
-API_KEY = os.getenv("API_AUTH_KEY", "")
-API_KEY_NAME = "KATALOGIZACE-API-KEY"
-
-if not API_KEY:
-    raise ValueError("API_AUTH_KEY environment variable must be set.")
-
-api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
+bearer = HTTPBearer(auto_error=False)
 
 
-async def get_api_key(api_key: str = Depends(api_key_header)):
-    if not api_key:
+def require_token(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    """Dependency to require a valid bearer token for authentication."""
+    if credentials is None or not credentials.scheme.lower() == "bearer":
+        # Force browsers/clients to prompt correctly:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing API Key",
+            status_code=401,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-    if secrets.compare_digest(api_key, API_KEY):
-        return api_key
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API Key",
-        )
+    token = credentials.credentials
+
+    if not secrets.compare_digest(token, os.getenv("API_AUTH_KEY", "")):
+        raise HTTPException(status_code=401, detail="Invalid token")
+    return {"token": token}
 
 
 @asynccontextmanager

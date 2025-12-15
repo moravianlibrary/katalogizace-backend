@@ -13,7 +13,7 @@ from typing import Optional, Annotated
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
 from app.db.db_operations import DBBookService
-from app.api.deps import get_db, get_minio_client, get_api_key
+from app.api.deps import get_db, get_minio_client, require_token
 import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
@@ -45,7 +45,7 @@ router = APIRouter(prefix="/books", tags=["books"])
 @limiter.limit("50/minute")
 async def list_books(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     process_state: Annotated[
@@ -94,7 +94,7 @@ async def list_books(
 @router.post("/create", response_model=BookCreateResponse)
 async def create_book_record(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     batch_id: Annotated[Optional[str], Query(description="Batch ID")] = None,
     db=Depends(get_db),
 ):
@@ -130,7 +130,7 @@ async def create_book_record(
 @router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
 async def upload_book_image(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_file: UploadFile,
     minio_client=Depends(get_minio_client),
@@ -176,7 +176,7 @@ async def upload_book_image(
 @router.post("/{book_id}/start-workflow", response_model=BookUploadResponse)
 async def start_book_workflow(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     minio_client=Depends(get_minio_client),
     db=Depends(get_db),
@@ -234,7 +234,7 @@ async def start_book_workflow(
 @limiter.limit("50/minute")
 async def get_book_status(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -280,7 +280,7 @@ async def upload_image(
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     image_files: list[UploadFile],
     batch_id: Optional[str] = None,
     db=Depends(get_db),
@@ -357,7 +357,7 @@ async def upload_book_images(
 @limiter.limit("10/minute")
 async def delete_book_record(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
@@ -400,7 +400,7 @@ async def delete_book_record(
 @limiter.limit("10/minute")
 async def submit_book_revision(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     revised_record: ExistingMARCRecord,
     db=Depends(get_db),
@@ -438,7 +438,7 @@ async def submit_book_revision(
 @limiter.limit("10/minute")
 async def rerun_book_workflow(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -490,7 +490,7 @@ async def rerun_book_workflow(
 @limiter.limit("50/minute")
 async def get_candidate_provenance(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
     db=Depends(get_db),
@@ -533,7 +533,7 @@ async def get_candidate_provenance(
 @limiter.limit("50/minute")
 async def get_book_result(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -578,7 +578,7 @@ async def get_book_result(
 @limiter.limit("90/minute")
 async def get_book_image(
     request: Request,
-    api_key: Annotated[str, Depends(get_api_key)],
+    api_key: Annotated[str, Depends(require_token)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_id: Annotated[str, Path(description="The UUID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
