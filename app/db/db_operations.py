@@ -262,7 +262,7 @@ class DBBatchService:
         batch = Batch(
             batch_id=batch_id, name=name, description=description, created_by=created_by
         )
-        await self.collection.insert_one(batch.model_dump())
+        await self.collection.insert_one(batch.model_dump(mode="json"))
         logger.info(f"Created new batch with ID {batch_id} by {created_by}")
         return batch
 
@@ -358,7 +358,7 @@ class DBUserService:
 
     async def create_user(self, user: UserInDB) -> None:
         """Create a new user."""
-        await self.collection.insert_one(user.model_dump())
+        await self.collection.insert_one(user.model_dump(mode="json"))
         logger.info(f"Created new user with email {user.email}")
 
     async def update_user_roles(self, email: str, roles: list[Role]) -> bool:
