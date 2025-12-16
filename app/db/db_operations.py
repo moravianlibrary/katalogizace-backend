@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
-from app.models.schemas.user import UserInDB
+from app.models.schemas.user import UserInDB, Role, Permission
 from app.models.schemas.batch import Batch
 from app.models.workflow.state import ProcessState, RecordState
 from app.models.schemas.book import BookRecord, BookRecordInfo
@@ -325,43 +325,21 @@ class DBBatchService:
             return Batch.model_validate(result)
         return None
 
-    async def delete_batch(self, batch_id: str, cascade: bool = True) -> dict:
-        """Delete a batch with optional cascade to books.
-
-        Args:
-            batch_id: The batch ID to delete
-            cascade: If True, also delete all books in the batch
-
-        Returns:
-            dict with deletion stats
-        """
-        batch = await self.get_batch_by_id(batch_id)
-        if not batch:
-            raise ValueError(f"Batch {batch_id} not found")
-
-        stats = {"batch_deleted": False, "books_deleted": 0, "book_ids": []}
-
-        if cascade and batch.book_ids:
-            # Delete all books in the batch
-            delete_result = await self.db.book_records.delete_many(
-                {"book_id": {"$in": batch.book_ids}}
-            )
-            stats["books_deleted"] = delete_result.deleted_count
-            stats["book_ids"] = batch.book_ids
+    async def delete_batch_transaction(self, db, batch_id: str):
+        session = db.client.start_session()
+        await session.start_transaction()
+        try:
+            await db.book_records.delete_many({"batch_id": batch_id}, session=session)
+            await self.collection.delete_one({"batch_id": batch_id}, session=session)
+            await session.commit_transaction()
             logger.info(
-                f"Cascade deleted {delete_result.deleted_count} books from batch {batch_id}"
+                f"Transaction committed: deleted batch {batch_id} and its books"
             )
-        elif batch.book_ids:
-            raise ValueError(
-                f"Batch {batch_id} contains {len(batch.book_ids)} books. "
-                "Set cascade=True to delete books or remove them first."
-            )
-
-        # Delete the batch
-        await self.collection.delete_one({"batch_id": batch_id})
-        stats["batch_deleted"] = True
-        logger.info(f"Deleted batch {batch_id}")
-        return stats
+        except Exception as e:
+            await session.abort_transaction()
+            logger.error(f"Transaction aborted for batch deletion {batch_id}: {e}")
+        finally:
+            await session.end_session()
 
 
 class DBUserService:
@@ -382,3 +360,89 @@ class DBUserService:
         """Create a new user."""
         await self.collection.insert_one(user.model_dump())
         logger.info(f"Created new user with email {user.email}")
+
+    async def update_user_roles(self, email: str, roles: list[Role]) -> bool:
+        """Update user roles."""
+        result = await self.collection.update_one(
+            {"email": email},
+            {"$set": {"roles": [role.value for role in roles]}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Updated roles for user {email}")
+            return True
+        logger.warning(f"No roles updated for user {email}")
+        return False
+
+    async def add_user_role(self, email: str, role: Role) -> bool:
+        """Add a role to a user."""
+        result = await self.collection.update_one(
+            {"email": email},
+            {"$addToSet": {"roles": role.value}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Added role {role} to user {email}")
+            return True
+        logger.warning(f"Role {role} already exists for user {email}")
+        return False
+
+    async def remove_user_role(self, email: str, role: Role) -> bool:
+        """Remove a role from a user."""
+        result = await self.collection.update_one(
+            {"email": email},
+            {"$pull": {"roles": role.value}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Removed role {role} from user {email}")
+            return True
+        logger.warning(f"Role {role} not found for user {email}")
+        return False
+
+    async def delete_user(self, email: str) -> bool:
+        """Delete a user by email."""
+        result = await self.collection.delete_one({"email": email})
+        if result.deleted_count > 0:
+            logger.info(f"Deleted user with email {email}")
+            return True
+        logger.warning(f"User with email {email} not found for deletion")
+        return False
+
+    async def get_user_stats(self) -> dict[str, Any]:
+        """Retrieve user statistics."""
+        total_users = await self.collection.count_documents({})
+        admin_users = await self.collection.count_documents({"roles": "admin"})
+        return {
+            "total_users": total_users,
+            "admin_users": admin_users,
+        }
+
+    async def list_users(self) -> list[UserInDB]:
+        """List all users."""
+        cursor = self.collection.find()
+        users = []
+        async for doc in cursor:
+            users.append(UserInDB.model_validate(doc))
+        return users
+
+    async def grant_permission(self, email: str, permission: Permission) -> bool:
+        """Grant a permission to a user."""
+        result = await self.collection.update_one(
+            {"email": email},
+            {"$addToSet": {"permissions": permission.value}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Granted permission {permission} to user {email}")
+            return True
+        logger.warning(f"Permission {permission} already granted to user {email}")
+        return False
+
+    async def revoke_permission(self, email: str, permission: Permission) -> bool:
+        """Revoke a permission from a user."""
+        result = await self.collection.update_one(
+            {"email": email},
+            {"$pull": {"permissions": permission.value}},
+        )
+        if result.modified_count > 0:
+            logger.info(f"Revoked permission {permission} from user {email}")
+            return True
+        logger.warning(f"Permission {permission} not found for user {email}")
+        return False

@@ -34,7 +34,7 @@ from app.models.api.responses import (
 from app.models.workflow.provenance import Step
 from app.workflows.workflow import digitization_workflow
 from app.utils import create_uuid
-from .limiter import limiter
+from ..limiter import limiter
 import os
 
 MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT")
@@ -388,6 +388,48 @@ async def upload_book_images(
     )
 
 
+async def delete_book_transaction(
+    db,
+    book_id: str,
+    batch_id: str,
+) -> None:
+    """
+    Delete book record and remove from batch in a MongoDB transaction.
+    """
+    session = db.client.start_session()
+    await session.start_transaction()
+    try:
+        if batch_id:
+            result = await db.batches.update_one(
+                {"batch_id": batch_id},
+                {"$pull": {"book_ids": book_id}},
+                session=session,
+            )
+            logger.info(
+                f"Transaction: Removed book {book_id} from batch {batch_id} "
+                f"(modified: {result.modified_count})"
+            )
+
+        delete_result = await db.book_records.delete_one(
+            {"book_id": book_id},
+            session=session,
+        )
+        logger.info(
+            f"Transaction: Deleted book {book_id} "
+            f"(deleted: {delete_result.deleted_count})"
+        )
+
+        if delete_result.deleted_count == 0:
+            raise Exception(f"Book {book_id} not found in database")
+
+        await session.commit_transaction()
+    except Exception:
+        await session.abort_transaction()
+        raise
+    finally:
+        await session.end_session()
+
+
 @router.delete("/{book_id}", status_code=status.HTTP_200_OK)
 @limiter.limit("10/minute")
 async def delete_book_record(
@@ -409,21 +451,15 @@ async def delete_book_record(
             detail=f"Book with id {book_id} not found",
         )
 
-    if book.batch_id:
-        batch_service = DBBatchService(db)
-        try:
-            await batch_service.remove_book_from_batch(book.batch_id, book_id)
-            logger.info(f"Removed book {book_id} from batch {book.batch_id}")
-        except Exception as e:
-            logger.warning(f"Failed to remove book from batch: {e}")
-
+    # Delete book and remove from batch in a transaction
     try:
-        await db.book_records.delete_one({"book_id": book_id})
+        await delete_book_transaction(db, book_id, book.batch_id)
+        logger.info(f"Successfully deleted book {book_id} (transaction committed)")
     except Exception as e:
-        logger.error(f"Failed to delete book record {book_id}: {e}")
+        logger.error(f"Transaction failed for book deletion {book_id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete book record",
+            detail=f"Failed to delete book record: {str(e)}",
         )
 
     try:
@@ -431,11 +467,11 @@ async def delete_book_record(
         minio_client.delete_book(book.images_bucket, book_id)
     except ClientError as e:
         logger.error(f"Failed to delete images for book {book_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete book images: {str(e)}",
+        logger.warning(
+            f"Book {book_id} deleted from database but image cleanup failed. "
         )
-    logger.info(f"Deleted book record {book_id}")
+
+    logger.info(f"Completed deletion of book {book_id}")
     return {"result": f"Book with id {book_id} deleted successfully"}
 
 
@@ -599,6 +635,7 @@ async def get_book_result(
         record_state=book.record_state,
         provenance=book.provenance,
         images=book.images,
+        batch_id=book.batch_id,
         images_bucket=book.images_bucket,
         extracted_MARC_record=book.extracted_MARC_record,
         existing_MARC_records=book.existing_MARC_records,
