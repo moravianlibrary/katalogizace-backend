@@ -10,6 +10,7 @@ from app.models.workflow.image import BookImage
 
 class BookRecordInfo(BaseModel):
     book_id: str
+    batch_id: str
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(pytz.timezone("CET"))
     )
@@ -20,7 +21,6 @@ class BookRecordInfo(BaseModel):
     record_state: RecordState = Field(default=RecordState.NEW)
     images: list[BookImage] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
-    batch_id: str
     error_message: str | None = None
 
     @field_validator(

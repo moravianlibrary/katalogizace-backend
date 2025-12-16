@@ -1,4 +1,4 @@
-FROM ghcr.io/vojtam/katalogizace-base:0.2 AS base
+FROM ghcr.io/vojtam/katalogizace-base:0.3 AS base
 
 COPY app /src/app/
 
