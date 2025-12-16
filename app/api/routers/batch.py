@@ -144,32 +144,25 @@ async def update_batch(
 async def delete_batch(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
-    cascade: Annotated[
-        bool, Query(description="Delete all books in the batch")
-    ] = False,
     db=Depends(get_db),
     minio_storage_client=Depends(get_minio_client),
 ):
     """
-    Delete a batch.
-
-    By default, prevents deletion if batch contains books.
-    Set cascade=true to delete the batch and all its books.
+    Delete a batch including all its books.
     """
     service = DBBatchService(db)
+    batch = await service.get_batch_by_id(batch_id)
+    if not batch:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Batch with ID {batch_id} not found.",
+        )
+
     try:
-        stats = await service.delete_batch(batch_id, cascade=cascade)
-        for book_id in stats.get("deleted_books", []):
-            # Also delete book files from MinIO
-            await minio_storage_client.delete_book_images(
-                bucket_name=minio_storage_client.bucket_name,
-                book_id=book_id,
-            )
-            logger.info(f"Deleted files for book {book_id} from MinIO")
-        logger.info(f"Batch {batch_id} deleted by {current_user.email}: {stats}")
+        await service.delete_batch_transaction(db, batch_id)
+        logger.info(f"Batch {batch_id} deleted by {current_user.email}")
         return {
             "result": f"Batch {batch_id} deleted successfully",
-            "stats": stats,
         }
     except ValueError as e:
         raise HTTPException(

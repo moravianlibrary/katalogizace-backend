@@ -20,7 +20,7 @@ class BookRecordInfo(BaseModel):
     record_state: RecordState = Field(default=RecordState.NEW)
     images: list[BookImage] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
-    batch_id: str | None = None
+    batch_id: str
     error_message: str | None = None
 
     @field_validator(

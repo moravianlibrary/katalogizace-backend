@@ -53,7 +53,7 @@ from app.models.api.responses import (
     PaginatedMARCSearchResponse,
 )
 import os
-from .limiter import limiter
+from ..limiter import limiter
 
 MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT")
 

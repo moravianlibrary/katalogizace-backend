@@ -5,10 +5,11 @@ from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
+from .routers.admin import router as admin_router
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from .routers.limiter import limiter
+from .limiter import limiter
 import os
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -20,6 +21,7 @@ app.include_router(user_router)
 app.include_router(books_router)
 app.include_router(batches_router)
 app.include_router(catalogue_router)
+app.include_router(admin_router)
 
 app.add_middleware(
     CORSMiddleware,
