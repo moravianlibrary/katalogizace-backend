@@ -10,7 +10,8 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-from app.models.schemas.user import User
+from app.models.schemas.user import User, Permission
+from app.api.authz import PermissionChecker
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
 from app.db.db_operations import DBBatchService, DBBookService
@@ -438,7 +439,11 @@ async def delete_book_transaction(
         await session.end_session()
 
 
-@router.delete("/{book_id}", status_code=status.HTTP_200_OK)
+@router.delete(
+    "/{book_id}",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 @limiter.limit("10/minute")
 async def delete_book_record(
     request: Request,
@@ -483,7 +488,11 @@ async def delete_book_record(
     return {"result": f"Book with id {book_id} deleted successfully"}
 
 
-@router.post("/{book_id}/revision", response_model=BookUploadResponse)
+@router.post(
+    "/{book_id}/revision",
+    response_model=BookUploadResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 @limiter.limit("10/minute")
 async def submit_book_revision(
     request: Request,

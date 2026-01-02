@@ -46,21 +46,6 @@ password_hash = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/login")
 require_token = oauth2_scheme
 
-# def require_token(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
-#     """Dependency to require a valid bearer token for authentication."""
-#     if credentials is None or not credentials.scheme.lower() == "bearer":
-#         # Force browsers/clients to prompt correctly:
-#         raise HTTPException(
-#             status_code=401,
-#             detail="Not authenticated",
-#             headers={"WWW-Authenticate": "Bearer"},
-#         )
-#     token = credentials.credentials
-
-#     if not secrets.compare_digest(token, os.getenv("API_AUTH_KEY", "")):
-#         raise HTTPException(status_code=401, detail="Invalid token")
-#     return {"token": token}
-
 
 @asynccontextmanager
 async def lifespan(app):
@@ -81,9 +66,6 @@ async def lifespan(app):
     await db["users"].create_index("email", unique=True)
     await db["batches"].create_index("batch_id", unique=True)
     await db["book_records"].create_index("book_id", unique=True)
-    # await db.book_records.create_index("book_id", unique=True)
-    # await db.book_records.create_index("batch_id")
-    # await db.book_records.create_index("state")
 
     yield
     await client.close()
@@ -146,3 +128,4 @@ def get_minio_client():
         bucket_name=os.getenv("MINIO_BUCKET_NAME", "images"),
     )
     return minio_client
+

@@ -6,10 +6,15 @@ import logging
 from app.db.db_operations import DBUserService
 
 from app.api.deps import get_db
+from app.api.authz import RoleChecker
 from app.api.auth_operations import get_current_user
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["admin"],
+    dependencies=[Depends(RoleChecker(allowed_roles=[Role.ADMIN]))],
+)
 
 
 @router.get("/user-stats")
@@ -20,12 +25,6 @@ async def get_user_stats(
     """
     Retrieve user statistics. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user_stats = await user_service.get_user_stats()
     return user_stats
@@ -39,12 +38,6 @@ async def list_users(
     """
     List all users. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     users = await user_service.list_users()
     return users
@@ -60,12 +53,6 @@ async def add_user_role(
     """
     Update user roles. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user = await user_service.get_user_by_email(email)
     if not user:
@@ -89,12 +76,6 @@ async def remove_user_role(
     """
     Remove a role from a user. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user = await user_service.get_user_by_email(email)
     if not user:
@@ -117,12 +98,6 @@ async def revoke_user_permission(
     """
     Revoke a permission from a user. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user = await user_service.get_user_by_email(email)
     if not user:
@@ -147,12 +122,6 @@ async def grant_user_permission(
     """
     Grant a permission to a user. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user = await user_service.get_user_by_email(email)
     if not user:
@@ -176,12 +145,6 @@ async def delete_user(
     """
     Delete a user. Only accessible by admin users.
     """
-    if Role.ADMIN not in current_user.roles:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized to access this resource.",
-        )
-
     user_service = DBUserService(db)
     user = await user_service.get_user_by_email(user_email)
     if not user:
