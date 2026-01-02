@@ -10,7 +10,8 @@ from fastapi import (
     status,
 )
 from typing import Annotated
-from app.models.schemas.user import User
+from app.models.schemas.user import User, Permission
+from app.api.authz import PermissionChecker
 from app.api.auth_operations import get_current_user
 from pydantic import BaseModel, Field
 
@@ -79,7 +80,11 @@ class AUTMultiSearchRequest(BaseModel):
     )
 
 
-@router.get("/AUT/person/{person_name}", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/AUT/person/{person_name}",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def search_AUT_person(
     request: Request,
@@ -150,7 +155,11 @@ async def search_AUT_person(
     }
 
 
-@router.get("/AUT/record/{record_id}", response_model=GetRecordByIdResponse)
+@router.get(
+    "/AUT/record/{record_id}",
+    response_model=GetRecordByIdResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def get_AUT_record_by_id(
     request: Request,
@@ -172,7 +181,11 @@ async def get_AUT_record_by_id(
     return {"record": record}
 
 
-@router.post("/AUT/search", response_model=PaginatedMARCSearchResponse)
+@router.post(
+    "/AUT/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def search_AUT_multi(
     request: Request,
@@ -277,7 +290,11 @@ async def search_AUT_multi(
     }
 
 
-@router.get("/AUT/all_fields", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/AUT/all_fields",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def search_AUT_all_fields(
     request: Request,
@@ -332,7 +349,11 @@ async def search_AUT_all_fields(
     }
 
 
-@router.get("/SKC/record/{SYS}", response_model=GetRecordByIdResponse)
+@router.get(
+    "/SKC/record/{SYS}",
+    response_model=GetRecordByIdResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def get_SKC_record_by_SYS(
     request: Request,
@@ -357,7 +378,11 @@ async def get_SKC_record_by_SYS(
     return {"record": record}
 
 
-@router.get("/SKC/search", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/SKC/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 def search_SKC_records(
     request: Request,
@@ -412,7 +437,11 @@ def search_SKC_records(
     }
 
 
-@router.get("/NKC/search", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/NKC/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 def search_NKC_records(
     request: Request,
@@ -467,7 +496,11 @@ def search_NKC_records(
     }
 
 
-@router.get("/NKC/record/{record_id}", response_model=GetRecordByIdResponse)
+@router.get(
+    "/NKC/record/{record_id}",
+    response_model=GetRecordByIdResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 async def get_NKC_record_by_id(
     request: Request,
@@ -489,7 +522,11 @@ async def get_NKC_record_by_id(
     return {"record": record}
 
 
-@router.get("/LOC/search", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/LOC/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 def search_LOC_records(
     request: Request,
@@ -544,7 +581,11 @@ def search_LOC_records(
     }
 
 
-@router.get("/DNB/search", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/DNB/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 def search_DNB_records(
     request: Request,
@@ -598,7 +639,11 @@ def search_DNB_records(
     }
 
 
-@router.get("/SUDOC/search", response_model=PaginatedMARCSearchResponse)
+@router.get(
+    "/SUDOC/search",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("30/minute")
 def search_SUDOC_records(
     request: Request,

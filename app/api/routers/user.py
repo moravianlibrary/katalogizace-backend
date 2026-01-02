@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.api.deps import get_db
+from app.api.authz import PermissionChecker
 from app.models.schemas.user import Permission, Role, User, UserInDB, UserCreate
 from app.models.api.authz import Token
 from app.api.deps import ACCESS_TOKEN_EXPIRE_MINUTES
@@ -42,7 +43,11 @@ async def login_for_access_token(
     return Token(access_token=access_token, token_type="bearer")
 
 
-@router.get("/current-user", response_model=User)
+@router.get(
+    "/current-user",
+    response_model=User,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 async def me(
     current_user: Annotated[User, Depends(get_current_user)],
 ):

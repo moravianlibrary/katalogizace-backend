@@ -44,7 +44,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
 
 
-@router.get("/", response_model=PaginatedBooksResponse)
+@router.get(
+    "/",
+    response_model=PaginatedBooksResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("50/minute")
 async def list_books(
     request: Request,
@@ -262,7 +266,11 @@ async def start_book_workflow(
     )
 
 
-@router.get("/{book_id}/status", response_model=BookStatusResponse)
+@router.get(
+    "/{book_id}/status",
+    response_model=BookStatusResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("50/minute")
 async def get_book_status(
     request: Request,
@@ -593,7 +601,9 @@ async def rerun_book_workflow(
 
 
 @router.get(
-    "/{book_id}/{candidate_id}/provenance", response_model=CandidateProvenanceResponse
+    "/{book_id}/{candidate_id}/provenance",
+    response_model=CandidateProvenanceResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
 )
 @limiter.limit("50/minute")
 async def get_candidate_provenance(
@@ -637,7 +647,11 @@ async def get_candidate_provenance(
     )
 
 
-@router.get("/{book_id}/result", response_model=BookResultResponse)
+@router.get(
+    "/{book_id}/result",
+    response_model=BookResultResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("50/minute")
 async def get_book_result(
     request: Request,
@@ -683,7 +697,10 @@ async def get_book_result(
     )
 
 
-@router.get("/{book_id}/images/{image_id}")
+@router.get(
+    "/{book_id}/images/{image_id}",
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 @limiter.limit("90/minute")
 async def get_book_image(
     request: Request,

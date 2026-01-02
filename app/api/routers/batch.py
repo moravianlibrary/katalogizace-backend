@@ -43,7 +43,11 @@ async def create_batch(
     return batch
 
 
-@router.get("/", response_model=BatchesResponse)
+@router.get(
+    "/",
+    response_model=BatchesResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 async def get_batches(
     current_user: Annotated[User, Depends(get_current_user)],
     filter_owned_by_user: Annotated[bool, Query()] = False,
@@ -67,7 +71,11 @@ async def get_batches(
     return BatchesResponse(batches=batches, total_count=total_count)
 
 
-@router.get("/{batch_id}", response_model=BatchCreateResponse)
+@router.get(
+    "/{batch_id}",
+    response_model=BatchCreateResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 async def get_batch(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -88,7 +96,11 @@ async def get_batch(
     return batch
 
 
-@router.get("/{batch_id}/books", response_model=list[BookStatusResponse])
+@router.get(
+    "/{batch_id}/books",
+    response_model=list[BookStatusResponse],
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+)
 async def get_batch_books(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -152,7 +164,7 @@ async def update_batch(
 @router.delete(
     "/{batch_id}",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.DELETE]))],
 )
 async def delete_batch(
     batch_id: str,
