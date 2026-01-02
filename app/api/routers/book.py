@@ -94,7 +94,11 @@ async def list_books(
     )
 
 
-@router.post("/create", response_model=BookCreateResponse)
+@router.post(
+    "/create",
+    response_model=BookCreateResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def create_book_record(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -147,7 +151,11 @@ async def create_book_record(
     )
 
 
-@router.post("/{book_id}/upload-image", response_model=BookImageUploadResponse)
+@router.post(
+    "/{book_id}/upload-image",
+    response_model=BookImageUploadResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def upload_book_image(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -193,7 +201,11 @@ async def upload_book_image(
         )
 
 
-@router.post("/{book_id}/start-workflow", response_model=BookUploadResponse)
+@router.post(
+    "/{book_id}/start-workflow",
+    response_model=BookUploadResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def start_book_workflow(
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -296,7 +308,11 @@ async def upload_image(
         return {"filename": image_file.filename, "status": "failed", "error": str(e)}
 
 
-@router.post("/upload-images", response_model=BookUploadResponse)
+@router.post(
+    "/upload-images",
+    response_model=BookUploadResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
@@ -522,7 +538,11 @@ async def submit_book_revision(
     )
 
 
-@router.get("/{book_id}/rerun", response_model=BookUploadResponse)
+@router.get(
+    "/{book_id}/rerun",
+    response_model=BookUploadResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 @limiter.limit("10/minute")
 async def rerun_book_workflow(
     request: Request,

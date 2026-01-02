@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Annotated
 
 
+from app.api.authz import PermissionChecker
 from app.models.api.responses import (
     BatchesResponse,
     BatchCreateResponse,
@@ -13,14 +14,18 @@ from app.api.auth_operations import get_current_user
 import logging
 
 from app.models.schemas.batch import Batch
-from app.models.schemas.user import User
+from app.models.schemas.user import Permission, User
 
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/batches", tags=["batches"])
 
 
-@router.post("/", response_model=BatchCreateResponse)
+@router.post(
+    "/",
+    response_model=BatchCreateResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def create_batch(
     current_user: Annotated[User, Depends(get_current_user)],
     name: str = "Nová dávka",
@@ -116,7 +121,11 @@ async def get_batch_books(
     return books
 
 
-@router.patch("/{batch_id}", response_model=BatchCreateResponse)
+@router.patch(
+    "/{batch_id}",
+    response_model=BatchCreateResponse,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def update_batch(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
@@ -140,7 +149,11 @@ async def update_batch(
     return batch
 
 
-@router.delete("/{batch_id}", status_code=status.HTTP_200_OK)
+@router.delete(
+    "/{batch_id}",
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+)
 async def delete_batch(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
