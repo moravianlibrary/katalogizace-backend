@@ -66,7 +66,8 @@ spec:
               key: connectionString.standard
         - name: MONGODB_DB
           value: {{ .Values.mongodb.dbName | quote }}
-  
+        - name: MINIO_BUCKET_NAME
+          value: {{ .Values.minio.imagesBucketName | quote }} 
         - name: API_KEY
           valueFrom:
             secretKeyRef:

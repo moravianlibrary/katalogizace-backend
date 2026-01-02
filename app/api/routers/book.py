@@ -114,7 +114,7 @@ async def create_book_record(
     book_uuid = create_uuid()
     book = BookRecord(
         book_id=book_uuid,
-        images_bucket="images",
+        images_bucket=os.getenv("MINIO_IMAGES_BUCKET", "images"),
         process_state=ProcessState.CREATED,
         record_state=RecordState.NEW,
         batch_id=batch_id,
@@ -329,7 +329,7 @@ async def upload_book_images(
     # 1. Create a new BookRecord
     book = BookRecord(
         book_id=book_uuid,
-        images_bucket="images",
+        images_bucket=os.getenv("MINIO_IMAGES_BUCKET", "images"),
         batch_id=batch_id,
     )
 

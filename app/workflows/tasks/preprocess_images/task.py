@@ -1,3 +1,4 @@
+import os
 from hatchet_sdk import Context
 import logging
 from datetime import timedelta
@@ -37,11 +38,13 @@ def register(workflow, services: WorkflowServices):
             WorkflowContext: The initialized workflow context object.
         """
         logger.info(f"Starting preprocessing for book {input.book_id}")
+        images_bucket_name = os.getenv("MINIO_BUCKET_NAME", "images")
         raw_image_names = services.storage.list_book_images(
-            "images", input.book_id, "raw"
+            images_bucket_name, input.book_id, "raw"
         )
         images = [
-            services.storage.download_image("images", key) for key in raw_image_names
+            services.storage.download_image(images_bucket_name, key)
+            for key in raw_image_names
         ]
 
         logger.info(f"Book {input.book_id} has {len(images)} images")

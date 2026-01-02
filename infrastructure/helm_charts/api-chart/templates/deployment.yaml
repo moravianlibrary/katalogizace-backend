@@ -58,6 +58,8 @@ spec:
             secretKeyRef:
               name: {{ .Values.hatchet.tokenSecretName }}
               key: HATCHET_CLIENT_TOKEN
+        - name: MINIO_BUCKET_NAME
+          value: {{ .Values.minio.imagesBucketName | quote }}
         - name: API_AUTH_KEY
           valueFrom:
             secretKeyRef:
