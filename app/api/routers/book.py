@@ -333,7 +333,20 @@ async def upload_book_images(
         batch_id=batch_id,
     )
 
-    # 2. Add book to batch
+    # 2. Save the record into db
+    try:
+        result = await db.book_records.insert_one(book.model_dump())
+        logger.info(
+            f"Created book record {book_uuid} in database with id {result.inserted_id}"
+        )
+    except Exception as e:
+        logger.error(f"Failed to create book record {book_uuid}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create book record",
+        )
+
+    # 3. Add book to batch
     try:
         await batch_service.add_book_to_batch(batch_id, book_uuid)
     except Exception as e:
@@ -343,17 +356,12 @@ async def upload_book_images(
             detail="Failed to add book to batch",
         )
 
-    # 3. Upload each image and collect their IDs
+    # 4. Upload each image and collect their IDs
     for image_file in image_files:
         upload_result = await upload_image(image_file, book_uuid, minio_client)
         if upload_result["status"] == "uploaded":
             book.images.append(BookImage(image_id=upload_result["filename"]))
 
-    # 4. Save the record into db
-    result = await db.book_records.insert_one(book.model_dump())
-    logger.info(
-        f"Created book record {book_uuid} in database with id {result.inserted_id}"
-    )
     # 5. Start the digitization workflow
     try:
         logger.info(f"Starting digitization workflow for book {book.book_id}")
