@@ -31,6 +31,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.state.limiter = limiter
+# https://github.com/laurentS/slowapi/issues/188#event-14620258333
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
 
 
