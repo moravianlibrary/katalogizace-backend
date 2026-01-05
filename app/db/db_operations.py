@@ -5,7 +5,7 @@ from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
 from app.models.schemas.user import UserInDB, Role, Permission
-from app.models.schemas.batch import Batch
+from app.models.schemas.batch import Batch, BatchState
 from app.models.workflow.state import ProcessState, RecordState
 from app.models.schemas.book import BookRecord, BookRecordInfo
 from app.models.MARC.records import ExistingMARCRecord
@@ -264,6 +264,7 @@ class DBBatchService:
             name=name,
             description=description,
             created_by=created_by,
+            state=BatchState.CREATED,
             created_at=datetime.now(pytz.timezone("CET")),
             modified_at=datetime.now(pytz.timezone("CET")),
         )
@@ -288,7 +289,10 @@ class DBBatchService:
             {"batch_id": batch_id},
             {
                 "$addToSet": {"book_ids": book_id},
-                "$set": {"modified_at": datetime.now(pytz.timezone("CET"))},
+                "$set": {
+                    "modified_at": datetime.now(pytz.timezone("CET")),
+                    "state": BatchState.IN_PROGRESS.value,
+                },
             },
         )
         if result.modified_count > 0:
@@ -314,7 +318,11 @@ class DBBatchService:
         return False
 
     async def update_batch(
-        self, batch_id: str, name: str | None = None, description: str | None = None
+        self,
+        batch_id: str,
+        name: str | None = None,
+        description: str | None = None,
+        state: BatchState | None = None,
     ) -> Optional[Batch]:
         """Update batch metadata."""
         update_fields = {}
@@ -322,6 +330,8 @@ class DBBatchService:
             update_fields["name"] = name
         if description is not None:
             update_fields["description"] = description
+        if state is not None:
+            update_fields["state"] = state.value
 
         update_fields["modified_at"] = datetime.now(pytz.timezone("CET"))
 

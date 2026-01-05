@@ -13,7 +13,7 @@ from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import logging
 
-from app.models.schemas.batch import Batch
+from app.models.schemas.batch import Batch, BatchState
 from app.models.schemas.user import Permission, User
 
 
@@ -143,13 +143,16 @@ async def update_batch(
     current_user: Annotated[User, Depends(get_current_user)],
     name: str | None = None,
     description: str | None = None,
+    state: BatchState | None = None,
     db=Depends(get_db),
 ):
     """
     Update a batch's metadata (name and/or description).
     """
     service = DBBatchService(db)
-    batch = await service.update_batch(batch_id, name=name, description=description)
+    batch = await service.update_batch(
+        batch_id, name=name, description=description, state=state
+    )
 
     if not batch:
         raise HTTPException(
