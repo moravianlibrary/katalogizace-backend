@@ -2,7 +2,7 @@ from datetime import timedelta
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from app.api.deps import get_db
 from app.api.authz import PermissionChecker
@@ -25,7 +25,9 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.post("/login")
 @limiter.limit("15/minute")
 async def login_for_access_token(
-    form_data: Annotated[OAuth2PasswordRequestForm, Depends()], db=Depends(get_db)
+    request: Request,
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    db=Depends(get_db),
 ) -> Token:
     user = await authenticate_user(db, form_data.username, form_data.password)
     if not user:
@@ -54,6 +56,7 @@ async def login_for_access_token(
 )
 @limiter.limit("100/minute")
 async def me(
+    request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
 ):
     return current_user
@@ -61,7 +64,7 @@ async def me(
 
 @router.post("/register", response_model=User)
 @limiter.limit("15/minute")
-async def register_user(user_in: UserCreate, db=Depends(get_db)):
+async def register_user(request: Request, user_in: UserCreate, db=Depends(get_db)):
     """
     Register a new user.
     """
@@ -71,7 +74,7 @@ async def register_user(user_in: UserCreate, db=Depends(get_db)):
         raise HTTPException(
             status_code=400,
             detail="User with this email already exists",
-        )
+        )   
 
     hashed_password = get_password_hash(user_in.password)
     user_db = UserInDB(

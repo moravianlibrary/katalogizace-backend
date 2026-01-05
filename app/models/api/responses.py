@@ -58,11 +58,15 @@ class BatchCreateResponse(Batch):
     ...
 
 
-class BatchesResponse(BaseModel):
-    """Response model for multiple batches."""
+class PaginatedBatchesResponse(BaseModel):
+    """Response model for returning multiple batches."""
 
     batches: list[Batch] = Field(default_factory=list)
-    total_count: int
+    total: int
+    page: int
+    page_size: int
+    has_next: bool
+    has_prev: bool
 
 
 class BatchBooksResponse(BaseModel):

@@ -216,7 +216,10 @@ helm install udpipe2 udpipe-chart --namespace katalogizace --values udpipe-chart
 
 > Prerequisites: correctly created secrets:
 - `mongodb-replica-set-katalogizace-katalogizace-user` - MongoDB connection string secret created by the MongoDB chart
-- `api-secret` - secret for API authentication. Example manifest can be found at `api-chart/templates/api-secret.example.yaml`
+- `api-auth-secret` - secret for API authentication. Example manifest can be found at `api-chart/templates/api-auth-secret.example.yaml`
+    - `PASSWD_SECRET_KEY` - secret key for JWT token generation. To generate, run e.g. `openssl rand -hex 32`
+    - `PASSWD_ALGORITHM` - algorithm for JWT token generation. e.g. `HS256`
+    - `PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES` - expiration time for access tokens in minutes. e.g. `10080` for 7 days
 - `hatchet-secret` - secret containing Hatchet API token created in step 3.1
 - `minio-credentials-secret` - secret for Minio credentials created in step 1.2
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials created in step 4.1

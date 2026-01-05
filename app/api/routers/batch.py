@@ -4,9 +4,10 @@ from typing import Annotated
 
 from app.api.authz import PermissionChecker
 from app.models.api.responses import (
-    BatchesResponse,
+    PaginatedBatchesResponse,
     BatchCreateResponse,
     BookStatusResponse,
+    BatchBooksResponse,
 )
 from app.db.db_operations import DBBatchService, DBBookService
 from app.api.deps import get_db, get_minio_client
@@ -45,12 +46,14 @@ async def create_batch(
 
 @router.get(
     "/",
-    response_model=BatchesResponse,
+    response_model=PaginatedBatchesResponse,
     dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
 )
 async def get_batches(
     current_user: Annotated[User, Depends(get_current_user)],
     filter_owned_by_user: Annotated[bool, Query()] = False,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db=Depends(get_db),
 ):
     """
@@ -58,17 +61,21 @@ async def get_batches(
     """
 
     service = DBBatchService(db)
-    if filter_owned_by_user:
-        batches_cursor = service.collection.find(
-            {"created_by": current_user.email}
-        ).sort("created_at", -1)
-    else:
-        batches_cursor = service.collection.find().sort("created_at", -1)
-    batches = []
-    async for batch_doc in batches_cursor:
-        batches.append(Batch.model_validate(batch_doc))
-    total_count = await service.collection.count_documents({})
-    return BatchesResponse(batches=batches, total_count=total_count)
+    email_filter = current_user.email if filter_owned_by_user else None
+    batches, total = await service.get_batches_paginated(
+        page=page, page_size=page_size, email=email_filter
+    )
+    has_next = (page * page_size) < total
+    has_prev = page > 1
+
+    return PaginatedBatchesResponse(
+        batches=batches,
+        total=total,
+        page=page,
+        page_size=page_size,
+        has_next=has_next,
+        has_prev=has_prev,
+    )
 
 
 @router.get(
@@ -98,12 +105,14 @@ async def get_batch(
 
 @router.get(
     "/{batch_id}/books",
-    response_model=list[BookStatusResponse],
+    response_model=BatchBooksResponse,
     dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
 )
 async def get_batch_books(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db=Depends(get_db),
 ):
     """
@@ -119,18 +128,18 @@ async def get_batch_books(
             detail=f"Batch with ID {batch_id} not found.",
         )
 
-    batch_books_ids = batch.book_ids
-    books = []
-    for book_id in batch_books_ids:
-        logger.info(f"Book ID in batch {batch_id}: {book_id}")
-        book = await book_service.get_book_by_id(book_id)
-        if book:  # Handle case where book was deleted but still in batch.book_ids
-            books.append(book)
-        else:
-            logger.warning(
-                f"Book {book_id} in batch {batch_id} not found - orphaned reference"
-            )
-    return books
+    books, total_count = await book_service.get_books_paginated(
+        page=page, page_size=page_size, batch_id=batch_id
+    )
+
+    state_counts = await book_service.get_batch_state_counts(batch_id)
+
+    return BatchBooksResponse(
+        batch_id=batch_id,
+        books=[BookStatusResponse.model_validate(book.model_dump()) for book in books],
+        total_count=total_count,
+        state_counts=state_counts,
+    )
 
 
 @router.patch(

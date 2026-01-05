@@ -279,6 +279,35 @@ class DBBatchService:
             return None
         return Batch.model_validate(result)
 
+    async def get_batches_paginated(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        email: Optional[str] = None,
+    ) -> tuple[list[Batch], int]:
+        """
+        Retrieve batches with pagination.
+        Returns (batches, total_count).
+        """
+        query = {}
+        if email:
+            query["created_by"] = email
+
+        total = await self.collection.count_documents(query)
+        skip = (page - 1) * page_size
+
+        cursor = (
+            self.collection.find(query)
+            .sort("created_at", -1)
+            .skip(skip)
+            .limit(page_size)
+        )
+        batches = []
+        async for doc in cursor:
+            batches.append(Batch.model_validate(doc))
+
+        return batches, total
+
     async def add_book_to_batch(self, batch_id: str, book_id: str) -> None:
         """Add a book to the batch's book list."""
         book_exists = await self.db.book_records.find_one({"book_id": book_id})
