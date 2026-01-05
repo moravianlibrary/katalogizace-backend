@@ -29,18 +29,18 @@ class Settings(BaseSettings):
         "MONGODB_URI", "mongodb://katalogizace:your-password@mongodb:27017/katalogizace"
     )
     mongodb_db: str = os.getenv("MONGODB_DB", "katalogizace_db")
+    PASSWD_SECRET_KEY: str | None = os.getenv("PASSWD_SECRET_KEY")
+    if not PASSWD_SECRET_KEY:
+        raise ValueError("PASSWD_SECRET_KEY environment variable is not set")
+    PASSWD_ALGORITHM: str = os.getenv("PASSWD_ALGORITHM", "HS256")
+    PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
+        os.getenv("PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES", "10080")
+    )
 
 
 settings = Settings()
 client: AsyncMongoClient | None = None
 bearer = HTTPBearer(auto_error=False)
-
-
-SECRET_KEY = "7374b555efac98419af07c99b86b71946b6a2f65d26b90816d6003a896e1eac3"
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
-
-
 password_hash = PasswordHash.recommended()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/login")
@@ -128,4 +128,3 @@ def get_minio_client():
         bucket_name=os.getenv("MINIO_BUCKET_NAME", "images"),
     )
     return minio_client
-

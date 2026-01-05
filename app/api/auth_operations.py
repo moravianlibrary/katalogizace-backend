@@ -7,7 +7,7 @@ from jwt.exceptions import InvalidTokenError
 from app.api.deps import get_db
 from app.models.api.authz import TokenData
 from app.db.db_operations import DBUserService
-from app.api.deps import password_hash, oauth2_scheme, SECRET_KEY, ALGORITHM
+from app.api.deps import password_hash, oauth2_scheme, settings
 
 
 def verify_password(plain_password, hashed_password):
@@ -35,7 +35,9 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    encoded_jwt = jwt.encode(
+        to_encode, settings.PASSWD_SECRET_KEY, algorithm=settings.PASSWD_ALGORITHM
+    )
     return encoded_jwt
 
 
@@ -49,7 +51,9 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token, settings.PASSWD_SECRET_KEY, algorithms=[settings.PASSWD_ALGORITHM]
+        )
         username = payload.get("sub")
         if username is None:
             raise credentials_exception

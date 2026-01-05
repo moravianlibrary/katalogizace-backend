@@ -8,7 +8,7 @@ from app.api.deps import get_db
 from app.api.authz import PermissionChecker
 from app.models.schemas.user import Permission, Role, User, UserInDB, UserCreate
 from app.models.api.authz import Token
-from app.api.deps import ACCESS_TOKEN_EXPIRE_MINUTES
+from app.api.deps import settings
 from app.api.auth_operations import (
     authenticate_user,
     create_access_token,
@@ -32,7 +32,9 @@ async def login_for_access_token(
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token_expires = timedelta(
+        minutes=settings.PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+    )
     access_token = create_access_token(
         data={
             "sub": user.email,

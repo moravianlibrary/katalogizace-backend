@@ -60,11 +60,6 @@ spec:
               key: HATCHET_CLIENT_TOKEN
         - name: MINIO_BUCKET_NAME
           value: {{ .Values.minio.imagesBucketName | quote }}
-        - name: API_AUTH_KEY
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.apiAuth.secretName }}
-              key: API_AUTH_KEY
         - name: MONGODB_URI
           valueFrom:
             secretKeyRef:
@@ -72,5 +67,21 @@ spec:
               key: connectionString.standard
         - name: MONGODB_DB
           value: {{ .Values.mongodb.dbName | quote }}
+        - name: PASSWD_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: PASSWD_SECRET_KEY
+        - name: PASSWD_ALGORITHM
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: PASSWD_ALGORITHM
+        - name: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+            
         ports:
         - containerPort: {{ .Values.service.targetPort }}
