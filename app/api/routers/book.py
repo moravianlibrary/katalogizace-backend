@@ -37,7 +37,7 @@ from app.models.api.responses import (
 from app.models.workflow.provenance import Step
 from app.workflows.workflow import digitization_workflow
 from app.utils import create_uuid
-from ..limiter import limiter
+from app.api.limiter import limiter
 import os
 
 MINIO_PUBLIC_ENDPOINT = os.getenv("MINIO_PUBLIC_ENDPOINT")

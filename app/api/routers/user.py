@@ -16,12 +16,14 @@ from app.api.auth_operations import (
     get_password_hash,
 )
 from app.db.db_operations import DBUserService
+from app.api.limiter import limiter
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/login")
+@limiter.limit("15/minute")
 async def login_for_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()], db=Depends(get_db)
 ) -> Token:
@@ -50,6 +52,7 @@ async def login_for_access_token(
     response_model=User,
     dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
 )
+@limiter.limit("100/minute")
 async def me(
     current_user: Annotated[User, Depends(get_current_user)],
 ):
@@ -57,6 +60,7 @@ async def me(
 
 
 @router.post("/register", response_model=User)
+@limiter.limit("15/minute")
 async def register_user(user_in: UserCreate, db=Depends(get_db)):
     """
     Register a new user.
