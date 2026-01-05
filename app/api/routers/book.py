@@ -22,6 +22,8 @@ from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from app.minio_storage.MinIOClient import MinIOClient
 from app.models.schemas.book import BookRecord
+import pytz
+from datetime import datetime
 from app.models.MARC.records import ExistingMARCRecord
 from app.models.api.responses import (
     PaginatedBooksResponse,
@@ -435,7 +437,10 @@ async def delete_book_transaction(
         if batch_id:
             result = await db.batches.update_one(
                 {"batch_id": batch_id},
-                {"$pull": {"book_ids": book_id}},
+                {
+                    "$pull": {"book_ids": book_id},
+                    "$set": {"modified_at": datetime.now(pytz.timezone("CET"))},
+                },
                 session=session,
             )
             logger.info(

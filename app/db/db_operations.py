@@ -260,7 +260,12 @@ class DBBatchService:
 
         batch_id = str(uuid4())
         batch = Batch(
-            batch_id=batch_id, name=name, description=description, created_by=created_by
+            batch_id=batch_id,
+            name=name,
+            description=description,
+            created_by=created_by,
+            created_at=datetime.now(pytz.timezone("CET")),
+            modified_at=datetime.now(pytz.timezone("CET")),
         )
         await self.collection.insert_one(batch.model_dump(mode="json"))
         logger.info(f"Created new batch with ID {batch_id} by {created_by}")
@@ -281,7 +286,10 @@ class DBBatchService:
 
         result = await self.collection.update_one(
             {"batch_id": batch_id},
-            {"$addToSet": {"book_ids": book_id}},
+            {
+                "$addToSet": {"book_ids": book_id},
+                "$set": {"modified_at": datetime.now(pytz.timezone("CET"))},
+            },
         )
         if result.modified_count > 0:
             logger.info(f"Added book {book_id} to batch {batch_id}")
@@ -294,7 +302,10 @@ class DBBatchService:
         """Remove a book from the batch's book list."""
         result = await self.collection.update_one(
             {"batch_id": batch_id},
-            {"$pull": {"book_ids": book_id}},
+            {
+                "$pull": {"book_ids": book_id},
+                "$set": {"modified_at": datetime.now(pytz.timezone("CET"))},
+            },
         )
         if result.modified_count > 0:
             logger.info(f"Removed book {book_id} from batch {batch_id}")
@@ -312,8 +323,7 @@ class DBBatchService:
         if description is not None:
             update_fields["description"] = description
 
-        if not update_fields:
-            return await self.get_batch_by_id(batch_id)
+        update_fields["modified_at"] = datetime.now(pytz.timezone("CET"))
 
         result = await self.collection.find_one_and_update(
             {"batch_id": batch_id},
