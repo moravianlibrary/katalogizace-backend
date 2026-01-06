@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'push'
     outputs:
-      image-tag: ${{ steps.meta.outputs.version }}
+      image-tag: ${{ steps.vars.outputs.tag }}
     permissions:
       contents: read
       packages: write
@@ -35,13 +35,17 @@ jobs:
           username: vojtam
           password: ${{ secrets.GHCR_VOJTAM_SECRET }}
 
+      - name: Set Tag
+        id: vars
+        run: echo "tag=$(date +'%Y%m%d-%H%M')" >> $GITHUB_OUTPUT
+
       - name: Extract metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value={{date 'YYYYMMDD-HHmm'}}
+            type=raw,value=${{ steps.vars.outputs.tag }}
             type=ref,event=branch
             type=sha,prefix={{branch}}-
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
@@ -87,17 +91,28 @@ jobs:
         run: |
           ENV=${{ steps.env.outputs.environment }}
           TAG=${{ needs.build.outputs.image-tag }}
+          echo "Updating environment: $ENV"
+          echo "With tag: $TAG"
+          
+          if [ -z "$TAG" ]; then
+            echo "Error: TAG is empty"
+            exit 1
+          fi
 
           # Update API chart
           sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/api-chart/values-$ENV.yaml
 
           # Update Workers chart
           sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/workers-chart/values-$ENV.yaml
+          
+          echo "Changes detected by git:"
+          git diff infrastructure/helm_charts/
 
       - name: Commit and push changes
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add infrastructure/helm_charts/*/values-*.yaml
+          git status
           git commit -m "chore: update image tags to ${{ needs.build.outputs.image-tag }}" || echo "No changes to commit"
           git push
