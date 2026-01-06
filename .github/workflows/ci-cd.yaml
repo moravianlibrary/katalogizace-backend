@@ -33,7 +33,7 @@ jobs:
         with:
           registry: ${{ env.REGISTRY }}
           username: vojtam
-          password: ${{ secrets.GHCR_TOKEN }}
+          password: ${{ secrets.GHCR_VOJTAM_SECRET }}
 
       - name: Extract metadata
         id: meta
