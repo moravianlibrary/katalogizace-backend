@@ -41,10 +41,11 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
+            type=raw,value={{date 'YYYYMMDD-HHmm'}}
             type=ref,event=branch
             type=sha,prefix={{branch}}-
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=raw,value={{date 'YYYYMMDD-HHmm'}}
+
 
       - name: Build and push Docker image
         id: build
@@ -86,10 +87,10 @@ jobs:
         run: |
           ENV=${{ steps.env.outputs.environment }}
           TAG=${{ needs.build.outputs.image-tag }}
-          
+
           # Update API chart
           sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/api-chart/values-$ENV.yaml
-          
+
           # Update Workers chart
           sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/workers-chart/values-$ENV.yaml
 
@@ -98,6 +99,5 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git add infrastructure/helm_charts/*/values-*.yaml
-          git commit -m "chore: update image tags to ${{ needs.build.outputs.image-tag }} [skip ci]" || echo "No changes to commit"
+          git commit -m "chore: update image tags to ${{ needs.build.outputs.image-tag }}" || echo "No changes to commit"
           git push
-
