@@ -5,7 +5,6 @@ from app.workflows.workflow import digitization_workflow
 hatchet = Hatchet()
 
 hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
-# print(hatchet.config)
 
 
 def main() -> None:

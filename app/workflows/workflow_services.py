@@ -5,7 +5,7 @@ from pymongo import AsyncMongoClient
 from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
-from app.db.db_operations import DBBookService
+from app.db.DBBookService import DBBookService
 from app.workflows.connection_pool import Z3950ConnectionPool
 from PyZ3950 import zoom
 import time

@@ -3,7 +3,7 @@ from app.models.schemas.user import Permission, User, Role
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Annotated
 import logging
-from app.db.db_operations import DBUserService
+from app.db.DBUserService import DBUserService
 
 from app.api.deps import get_db
 from app.api.authz import RoleChecker

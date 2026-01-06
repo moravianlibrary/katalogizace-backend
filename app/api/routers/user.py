@@ -15,7 +15,7 @@ from app.api.auth_operations import (
     get_current_user,
     get_password_hash,
 )
-from app.db.db_operations import DBUserService
+from app.db.DBUserService import DBUserService
 from app.api.limiter import limiter
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ async def register_user(request: Request, user_in: UserCreate, db=Depends(get_db
         raise HTTPException(
             status_code=400,
             detail="User with this email already exists",
-        )   
+        )
 
     hashed_password = get_password_hash(user_in.password)
     user_db = UserInDB(

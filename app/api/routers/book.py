@@ -14,7 +14,8 @@ from app.models.schemas.user import User, Permission
 from app.api.authz import PermissionChecker
 from app.models.workflow.image import BookImage
 from app.models.workflow.state import ProcessState, RecordState
-from app.db.db_operations import DBBatchService, DBBookService
+from app.db.DBBatchService import DBBatchService
+from app.db.DBBookService import DBBookService
 from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import io
