@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Annotated
-
+from app.models.api.requests import UpdateBatchRequest
 
 from app.api.authz import PermissionChecker
 from app.models.api.responses import (
@@ -14,7 +14,6 @@ from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import logging
 
-from app.models.schemas.batch import Batch, BatchState
 from app.models.schemas.user import Permission, User
 
 
@@ -93,13 +92,12 @@ async def get_batch(
     """
 
     service = DBBatchService(db)
-    batch = await service.collection.find_one({"batch_id": batch_id})
+    batch = await service.get_batch_by_id(batch_id)
     if not batch:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Batch with ID {batch_id} not found.",
         )
-    batch = Batch.model_validate(batch)
     return batch
 
 
@@ -150,9 +148,7 @@ async def get_batch_books(
 async def update_batch(
     batch_id: str,
     current_user: Annotated[User, Depends(get_current_user)],
-    name: str | None = None,
-    description: str | None = None,
-    state: BatchState | None = None,
+    update_request: UpdateBatchRequest,
     db=Depends(get_db),
 ):
     """
@@ -160,7 +156,10 @@ async def update_batch(
     """
     service = DBBatchService(db)
     batch = await service.update_batch(
-        batch_id, name=name, description=description, state=state
+        batch_id=batch_id,
+        name=update_request.name,
+        description=update_request.description,
+        state=update_request.state,
     )
 
     if not batch:
