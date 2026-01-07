@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from app.models.schemas.batch import BatchState
+from app.schemas.schemas.batch import BatchState
 
 
 class UpdateBatchRequest(BaseModel):

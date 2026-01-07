@@ -5,7 +5,7 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from jwt.exceptions import InvalidTokenError
 from app.api.deps import get_db
-from app.models.api.authz import TokenData
+from app.schemas.api.authz import TokenData
 from app.db.DBUserService import DBUserService
 from app.api.deps import password_hash, oauth2_scheme, settings
 

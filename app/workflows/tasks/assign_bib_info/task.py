@@ -2,8 +2,8 @@ import logging
 from hatchet_sdk import Context
 from datetime import timedelta
 from app.workflows.workflow_services import WorkflowServices
-from app.models.schemas.book import BookRecord
-from app.models.workflow.context import WorkflowContext
+from app.schemas.schemas.book import BookRecord
+from app.schemas.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
 from .helpers.llm_helpers import extract_bib_info

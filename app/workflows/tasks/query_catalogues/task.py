@@ -1,10 +1,10 @@
 from typing import Optional
 from hatchet_sdk import Context
 from datetime import timedelta
-from app.models.catalogues.authority import Role
-from app.models.workflow.context import WorkflowContext
+from app.schemas.catalogues.authority import Role
+from app.schemas.workflow.context import WorkflowContext
 from app.workflows.workflow_services import WorkflowServices
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 import logging
 
 import asyncio

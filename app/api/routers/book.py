@@ -10,10 +10,10 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-from app.models.schemas.user import User, Permission
+from app.schemas.schemas.user import User, Permission
 from app.api.authz import PermissionChecker
-from app.models.workflow.image import BookImage
-from app.models.workflow.state import ProcessState, RecordState
+from app.schemas.workflow.image import BookImage
+from app.schemas.workflow.state import ProcessState, RecordState
 from app.db.DBBatchService import DBBatchService
 from app.db.DBBookService import DBBookService
 from app.api.deps import get_db, get_minio_client
@@ -22,11 +22,11 @@ import io
 from botocore.exceptions import ClientError
 from starlette.responses import StreamingResponse
 from app.minio_storage.MinIOClient import MinIOClient
-from app.models.schemas.book import BookRecord
+from app.schemas.schemas.book import BookRecord
 import pytz
 from datetime import datetime
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.api.responses import (
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.api.responses import (
     PaginatedBooksResponse,
     BookCreateResponse,
     BookImageUploadResponse,
@@ -35,7 +35,7 @@ from app.models.api.responses import (
     CandidateProvenanceResponse,
     BookResultResponse,
 )
-from app.models.workflow.provenance import Step
+from app.schemas.workflow.provenance import Step
 from app.workflows.workflow import digitization_workflow
 from app.utils import create_uuid
 from app.api.limiter import limiter

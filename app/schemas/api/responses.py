@@ -1,13 +1,13 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-from app.models.schemas.book import BookRecord, BookRecordInfo
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.workflow.state import ProcessState, RecordState
-from app.models.workflow.provenance import Step
-from app.models.workflow.image import BookImage
+from app.schemas.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.workflow.state import ProcessState, RecordState
+from app.schemas.workflow.provenance import Step
+from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.models.schemas.batch import Batch
+from app.schemas.schemas.batch import Batch
 
 
 class BookStatusResponse(BookRecordInfo):

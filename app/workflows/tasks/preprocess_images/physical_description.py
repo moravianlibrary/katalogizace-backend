@@ -1,8 +1,8 @@
 from app.utils import encode_image
 from PIL import Image
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam
-from app.models.workflow.physical_description import PhysicalDescription
+from app.schemas.workflow.physical_description import PhysicalDescription
 from typing import cast
 
 prompt_extent = """

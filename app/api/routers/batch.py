@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from typing import Annotated
-from app.models.api.requests import UpdateBatchRequest
+from app.schemas.api.requests import UpdateBatchRequest
 
 from app.api.authz import PermissionChecker
-from app.models.api.responses import (
+from app.schemas.api.responses import (
     PaginatedBatchesResponse,
     BatchCreateResponse,
     BookStatusResponse,
@@ -15,7 +15,7 @@ from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import logging
 
-from app.models.schemas.user import Permission, User
+from app.schemas.schemas.user import Permission, User
 
 
 logger = logging.getLogger(__name__)

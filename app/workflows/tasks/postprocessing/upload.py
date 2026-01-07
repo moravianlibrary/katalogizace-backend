@@ -2,7 +2,7 @@ from typing import Dict, List
 import json
 import logging
 from app.workflows.workflow_services import WorkflowServices
-from app.models.workflow.context import WorkflowContext
+from app.schemas.workflow.context import WorkflowContext
 import os
 
 logger = logging.getLogger(__name__)

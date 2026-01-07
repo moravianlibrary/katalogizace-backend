@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List, Dict
 import uuid
 from enum import Enum
-from app.models.workflow.provenance import Step, Stage
+from app.schemas.workflow.provenance import Step, Stage
 
 
 class PolicyFlag(str, Enum):

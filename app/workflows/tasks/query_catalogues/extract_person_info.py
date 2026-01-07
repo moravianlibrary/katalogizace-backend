@@ -1,8 +1,8 @@
 import re
 import logging
 from typing import Optional, List, Dict, Any, Tuple
-from app.models.catalogues.authority import PersonRecord
-from app.models.MARC.records import (
+from app.schemas.catalogues.authority import PersonRecord
+from app.schemas.MARC.records import (
     ExistingMARCRecord,
     ExistingMARCRecordNormalField,
 )

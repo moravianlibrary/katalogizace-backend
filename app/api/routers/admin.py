@@ -1,4 +1,4 @@
-from app.models.schemas.user import Permission, User, Role
+from app.schemas.schemas.user import Permission, User, Role
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Annotated

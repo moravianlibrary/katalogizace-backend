@@ -2,10 +2,10 @@ from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 from typing import Any, Optional
 import pytz
-from app.models.workflow.state import ProcessState, RecordState
-from app.models.workflow.provenance import Step
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.workflow.image import BookImage
+from app.schemas.workflow.state import ProcessState, RecordState
+from app.schemas.workflow.provenance import Step
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.workflow.image import BookImage
 
 
 class BookRecordInfo(BaseModel):

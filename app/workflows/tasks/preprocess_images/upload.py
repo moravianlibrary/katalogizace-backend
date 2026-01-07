@@ -1,6 +1,6 @@
 from PIL import Image
 import logging
-from app.models.workflow.state import ProcessState
+from app.schemas.workflow.state import ProcessState
 from app.workflows.workflow_services import WorkflowServices
 from .image_utils import get_image_bytes_io
 

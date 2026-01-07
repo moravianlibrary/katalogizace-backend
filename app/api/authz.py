@@ -1,6 +1,7 @@
 from fastapi import Depends, HTTPException, status
-from app.models.schemas.user import Role, Permission, User
+from app.schemas.schemas.user import Role, Permission, User
 from app.api.auth_operations import get_current_user
+
 
 class RoleChecker:
     def __init__(self, allowed_roles: list[Role]):

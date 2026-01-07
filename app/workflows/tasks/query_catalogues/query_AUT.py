@@ -1,10 +1,10 @@
 from PyZ3950 import zoom
 from typing import Dict, Any, List, Optional, Union, Tuple
 import logging
-from app.models.catalogues.z3950 import AUTAttribute
+from app.schemas.catalogues.z3950 import AUTAttribute
 
 import Levenshtein
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.helpers.name_converter import NameConverter
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,

@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional
-from app.models.catalogues.quality import QualityScore
-from app.models.MARC.fields import MARCSubfield
+from app.schemas.catalogues.quality import QualityScore
+from app.schemas.MARC.fields import MARCSubfield
 
 
 class ExistingMARCRecordNormalField(BaseModel):

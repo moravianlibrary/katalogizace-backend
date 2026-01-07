@@ -1,8 +1,8 @@
 from hatchet_sdk import Context
-from app.models.workflow.state import ProcessState
+from app.schemas.workflow.state import ProcessState
 import logging
 from app.workflows.workflow_services import WorkflowServices
-from app.models.workflow.context import WorkflowContext
+from app.schemas.workflow.context import WorkflowContext
 from .render import (
     select_best_candidates,
     render_MARC_json_candidates,

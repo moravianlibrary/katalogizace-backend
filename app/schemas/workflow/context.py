@@ -1,10 +1,10 @@
 from pydantic import BaseModel, Field, model_validator
 from typing import List, Dict, Optional
-from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.MARC.fields import MARCField, MARC008Field, MARCSpecialField
-from app.models.catalogues.authority import ResponsiblePerson
-from app.models.workflow.image import BookImage
-from app.models.workflow.physical_description import PhysicalDescription
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.MARC.fields import MARCField, MARC008Field, MARCSpecialField
+from app.schemas.catalogues.authority import ResponsiblePerson
+from app.schemas.workflow.image import BookImage
+from app.schemas.workflow.physical_description import PhysicalDescription
 
 
 class WorkflowContext(BaseModel):

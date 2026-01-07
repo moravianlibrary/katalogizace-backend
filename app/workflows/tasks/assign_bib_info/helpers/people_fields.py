@@ -1,15 +1,15 @@
 import logging
 from typing import Callable, Optional
-from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.MARC.fields import (
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.MARC.fields import (
     MARCField,
     MARCSubfield,
     MARCFieldValue,
     MARCFieldCandidate,
 )
-from app.models.workflow.context import WorkflowContext
-from app.models.catalogues.authority import ResponsiblePerson, Role
-from app.models.workflow.provenance import Step, StepKind, Stage
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.catalogues.authority import ResponsiblePerson, Role
+from app.schemas.workflow.provenance import Step, StepKind, Stage
 from app.workflows.helpers.udpipe import is_proper_noun, extract_names_from_string
 from app.workflows.helpers import NameConverter
 from app.utils import _default_normalizer

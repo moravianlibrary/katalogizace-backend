@@ -10,7 +10,7 @@ from fastapi import (
     status,
 )
 from typing import Annotated
-from app.models.schemas.user import User, Permission
+from app.schemas.schemas.user import User, Permission
 from app.api.authz import PermissionChecker
 from app.api.auth_operations import get_current_user
 from pydantic import BaseModel, Field
@@ -41,7 +41,7 @@ from app.api.deps import (
     get_NKC_zoom_connection,
     get_SUDOC_zoom_connection,
 )
-from app.models.catalogues.z3950 import AUTAttribute
+from app.schemas.catalogues.z3950 import AUTAttribute
 from app.workflows.tasks.query_catalogues.query_AUT import (
     search_for_person_AUT_paginated,
     filter_people_records_100_a,
@@ -49,7 +49,7 @@ from app.workflows.tasks.query_catalogues.query_AUT import (
     search_aut_generic,
 )
 
-from app.models.api.responses import (
+from app.schemas.api.responses import (
     GetRecordByIdResponse,
     PaginatedMARCSearchResponse,
 )

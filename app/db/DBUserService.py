@@ -2,7 +2,7 @@
 
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
-from app.models.schemas.user import UserInDB, Role, Permission
+from app.schemas.schemas.user import UserInDB, Role, Permission
 import logging
 
 logger = logging.getLogger(__name__)

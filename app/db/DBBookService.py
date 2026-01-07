@@ -4,13 +4,13 @@ from datetime import datetime
 from typing import Optional, Any
 from pymongo.asynchronous.database import AsyncDatabase
 import pytz
-from app.models.schemas.batch import Batch, BatchState
-from app.models.workflow.state import ProcessState, RecordState
-from app.models.schemas.book import BookRecord, BookRecordInfo
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.workflow.provenance import Step
+from app.schemas.schemas.batch import Batch, BatchState
+from app.schemas.workflow.state import ProcessState, RecordState
+from app.schemas.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.workflow.provenance import Step
 import logging
-from app.models.workflow.image import BookImage
+from app.schemas.workflow.image import BookImage
 
 logger = logging.getLogger(__name__)
 
@@ -255,7 +255,7 @@ class DBBatchService:
     ) -> Batch:
         """Create a new batch."""
         from uuid import uuid4
-        from app.models.schemas.batch import Batch
+        from app.schemas.schemas.batch import Batch
 
         batch_id = str(uuid4())
         batch = Batch(

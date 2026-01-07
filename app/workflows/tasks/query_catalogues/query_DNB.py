@@ -1,7 +1,7 @@
 from typing import Dict, Any, Optional, Union
 import logging
 import unicodedata
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 import requests
 import xml.etree.ElementTree as ET
 from app.workflows.tasks.query_catalogues.format_convertors import (

@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from app.api.deps import get_db
 from app.api.authz import PermissionChecker
-from app.models.schemas.user import Permission, Role, User, UserInDB, UserCreate
-from app.models.api.authz import Token
+from app.schemas.schemas.user import Permission, Role, User, UserInDB, UserCreate
+from app.schemas.api.authz import Token
 from app.api.deps import settings
 from app.api.auth_operations import (
     authenticate_user,

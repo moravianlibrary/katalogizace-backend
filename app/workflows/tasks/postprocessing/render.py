@@ -1,8 +1,8 @@
 from typing import Dict, List
 import logging
-from app.models.workflow.provenance import Step
-from app.models.MARC.fields import MARCField
-from app.models.workflow.context import WorkflowContext
+from app.schemas.workflow.provenance import Step
+from app.schemas.MARC.fields import MARCField
+from app.schemas.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 
 
 def get_extraction_prompt(OCR_text: str) -> str:

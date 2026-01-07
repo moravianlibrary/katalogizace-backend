@@ -1,13 +1,13 @@
 from typing import cast
-from app.models.catalogues.authority import PersonRecord
-from app.models.catalogues.authority import Role
-from app.models.catalogues.disambiguate import (
+from app.schemas.catalogues.authority import PersonRecord
+from app.schemas.catalogues.authority import Role
+from app.schemas.catalogues.disambiguate import (
     PersonDisambiguationOutput,
 )
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 import logging
 from .disambiguation_prompt import get_person_disambiguation_prompt
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 
 logger = logging.getLogger(__name__)
 

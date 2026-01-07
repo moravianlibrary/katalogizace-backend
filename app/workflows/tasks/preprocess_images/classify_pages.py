@@ -1,10 +1,10 @@
 from app.utils import encode_image
 from PIL import Image
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionContentPartParam
 from typing import cast
 
-from app.models.workflow.image import (
+from app.schemas.workflow.image import (
     BookImagesClassificationList,
     BookImage,
 )

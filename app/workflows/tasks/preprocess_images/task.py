@@ -2,12 +2,12 @@ import os
 from hatchet_sdk import Context
 import logging
 from datetime import timedelta
-from app.models.workflow.context import WorkflowContext
-from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.schemas.book import BookRecord
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.schemas.book import BookRecord
 from app.workflows.workflow_services import WorkflowServices
-from app.models.workflow.image import BookImage, BookImagesClassificationList
-from app.models.workflow.state import ProcessState
+from app.schemas.workflow.image import BookImage, BookImagesClassificationList
+from app.schemas.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
 from .classify_pages import classify_images, assign_page_types

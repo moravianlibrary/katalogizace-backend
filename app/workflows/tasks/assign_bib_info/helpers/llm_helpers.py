@@ -3,8 +3,8 @@ from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionContentPartParam,
 )
-from app.models.protocols import LLMClient
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.protocols import LLMClient
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.utils import try_and_parse_response
 
 logger = logging.getLogger(__name__)

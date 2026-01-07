@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
+from enum import Enum
 
 
 all_categories = [
@@ -44,6 +45,16 @@ all_categories = [
     "Appendix",
     "NormalPage",
 ]
+
+
+class PageType(str, Enum):
+    TITLE_PAGE = "TitlePage"
+    TABLE_OF_CONTENTS = "TableOfContents"
+    FRONT_COVER = "FrontCover"
+    BACK_COVER = "BackCover"
+    IMPRESSUM = "Impressum"
+    END_PAGE = "EndPage"
+    UNKNOWN = "Unknown"
 
 
 class BookImagesClassificationList(BaseModel):

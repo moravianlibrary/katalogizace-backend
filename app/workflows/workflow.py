@@ -6,7 +6,7 @@ from .tasks.preprocess_images.task import register as register_preprocess
 from .tasks.assign_bib_info.task import register as register_bib_assign
 from .tasks.query_catalogues.task import register as register_query_catalogues
 from .tasks.postprocessing.task import register as register_postprocessing
-from app.models.workflow.state import ProcessState
+from app.schemas.workflow.state import ProcessState
 from hatchet_sdk.exceptions import TaskRunError
 
 logging.basicConfig(level=logging.INFO)
