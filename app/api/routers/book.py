@@ -10,7 +10,7 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-from app.schemas.schemas.user import User, Permission
+from app.schemas.user.user import UserInfo, UserPermission
 from app.api.authz import PermissionChecker
 from app.schemas.workflow.image import BookImage
 from app.schemas.workflow.state import ProcessState, RecordState
@@ -50,12 +50,14 @@ router = APIRouter(prefix="/books", tags=["books"])
 @router.get(
     "/",
     response_model=PaginatedBooksResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("50/minute")
 async def list_books(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     process_state: Annotated[
@@ -104,11 +106,13 @@ async def list_books(
 @router.post(
     "/create",
     response_model=BookCreateResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 async def create_book_record(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_id: Annotated[str, Query(description="Batch ID")],
     db=Depends(get_db),
 ):
@@ -161,11 +165,13 @@ async def create_book_record(
 @router.post(
     "/{book_id}/upload-image",
     response_model=BookImageUploadResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 async def upload_book_image(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_file: UploadFile,
     minio_client=Depends(get_minio_client),
@@ -211,11 +217,13 @@ async def upload_book_image(
 @router.post(
     "/{book_id}/start-workflow",
     response_model=BookUploadResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 async def start_book_workflow(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     minio_client=Depends(get_minio_client),
     db=Depends(get_db),
@@ -272,12 +280,14 @@ async def start_book_workflow(
 @router.get(
     "/{book_id}/status",
     response_model=BookStatusResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("50/minute")
 async def get_book_status(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -322,12 +332,14 @@ async def upload_image(
 @router.post(
     "/upload-images",
     response_model=BookUploadResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     image_files: list[UploadFile],
     batch_id: Annotated[str, Query(description="Batch ID")],
     db=Depends(get_db),
@@ -472,12 +484,14 @@ async def delete_book_transaction(
 @router.delete(
     "/{book_id}",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 @limiter.limit("10/minute")
 async def delete_book_record(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
     minio_client=Depends(get_minio_client),
@@ -521,12 +535,14 @@ async def delete_book_record(
 @router.post(
     "/{book_id}/revision",
     response_model=BookUploadResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 @limiter.limit("10/minute")
 async def submit_book_revision(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     revised_record: ExistingMARCRecord,
     db=Depends(get_db),
@@ -555,12 +571,14 @@ async def submit_book_revision(
 @router.get(
     "/{book_id}/rerun",
     response_model=BookUploadResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 @limiter.limit("10/minute")
 async def rerun_book_workflow(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -609,12 +627,14 @@ async def rerun_book_workflow(
 @router.get(
     "/{book_id}/{candidate_id}/provenance",
     response_model=CandidateProvenanceResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("50/minute")
 async def get_candidate_provenance(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
     db=Depends(get_db),
@@ -656,12 +676,14 @@ async def get_candidate_provenance(
 @router.get(
     "/{book_id}/result",
     response_model=BookResultResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("50/minute")
 async def get_book_result(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     db=Depends(get_db),
 ):
@@ -705,12 +727,14 @@ async def get_book_result(
 
 @router.get(
     "/{book_id}/images/{image_id}",
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("90/minute")
 async def get_book_image(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[str, Path(description="The UUID of the book")],
     image_id: Annotated[str, Path(description="The UUID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,

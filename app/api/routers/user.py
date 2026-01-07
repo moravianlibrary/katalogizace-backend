@@ -4,9 +4,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
-from app.api.deps import get_db
 from app.api.authz import PermissionChecker
-from app.schemas.schemas.user import Permission, Role, User, UserInDB, UserCreate
+from app.schemas.user.user import (
+    UserPermission,
+    UserRole,
+    UserCreateInDB,
+    UserCreate,
+    UserInfo,
+)
+from app.services.user_service import UserService
 from app.schemas.api.authz import Token
 from app.api.deps import settings
 from app.api.auth_operations import (
@@ -15,7 +21,6 @@ from app.api.auth_operations import (
     get_current_user,
     get_password_hash,
 )
-from app.db.DBUserService import DBUserService
 from app.api.limiter import limiter
 
 logger = logging.getLogger(__name__)
@@ -27,9 +32,9 @@ router = APIRouter(prefix="/users", tags=["users"])
 async def login_for_access_token(
     request: Request,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db=Depends(get_db),
+    user_service: Annotated[UserService, Depends(UserService)],
 ) -> Token:
-    user = await authenticate_user(db, form_data.username, form_data.password)
+    user = await authenticate_user(user_service, form_data.username, form_data.password)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -51,25 +56,30 @@ async def login_for_access_token(
 
 @router.get(
     "/current-user",
-    response_model=User,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    response_model=UserInfo,
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("100/minute")
 async def me(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
 ):
     return current_user
 
 
-@router.post("/register", response_model=User)
+@router.post("/register", response_model=UserInfo)
 @limiter.limit("15/minute")
-async def register_user(request: Request, user_in: UserCreate, db=Depends(get_db)):
+async def register_user(
+    request: Request,
+    user_in: UserCreate,
+    user_service=Depends(UserService),
+):
     """
     Register a new user.
     """
-    db_service = DBUserService(db)
-    existing_user = await db_service.get_user_by_email(user_in.email)
+    existing_user = await user_service.get_user_by_email(user_in.email)
     if existing_user:
         raise HTTPException(
             status_code=400,
@@ -77,11 +87,11 @@ async def register_user(request: Request, user_in: UserCreate, db=Depends(get_db
         )
 
     hashed_password = get_password_hash(user_in.password)
-    user_db = UserInDB(
+    user_db = UserCreateInDB(
         **user_in.model_dump(),
         hashed_password=hashed_password,
-        roles=[Role.USER],
-        permissions=[Permission.READ],
+        roles=[UserRole.USER],
+        permissions=[UserPermission.READ],
     )
-    await db_service.create_user(user_db)
-    return user_db
+    created_user = await user_service.create_user(user_db)
+    return created_user

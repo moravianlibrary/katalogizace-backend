@@ -1,6 +1,7 @@
 from pwdlib import PasswordHash
 from pydantic_settings import BaseSettings
 from pymongo import AsyncMongoClient
+from app.core.database.db import AsyncSessionLocal
 from contextlib import asynccontextmanager
 import os
 from fastapi.security import (
@@ -71,10 +72,12 @@ async def lifespan(app):
     await client.close()
 
 
-def get_db():
-    assert client is not None, "DB client not initialized"
-    db = client.get_database(settings.mongodb_db)
-    return db
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        yield session
+    # assert client is not None, "DB client not initialized"
+    # db = client.get_database(settings.mongodb_db)
+    # return db
 
 
 def get_AUT_zoom_connection():

@@ -15,7 +15,7 @@ from app.api.deps import get_db, get_minio_client
 from app.api.auth_operations import get_current_user
 import logging
 
-from app.schemas.schemas.user import Permission, User
+from app.schemas.user.user import UserPermission, UserInfo
 
 
 logger = logging.getLogger(__name__)
@@ -25,10 +25,12 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 @router.post(
     "/",
     response_model=BatchCreateResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 async def create_batch(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     name: str = "Nová dávka",
     description: str | None = None,
     db=Depends(get_db),
@@ -47,10 +49,12 @@ async def create_batch(
 @router.get(
     "/",
     response_model=PaginatedBatchesResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 async def get_batches(
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     filter_owned_by_user: Annotated[bool, Query()] = False,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -81,11 +85,13 @@ async def get_batches(
 @router.get(
     "/{batch_id}",
     response_model=BatchCreateResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 async def get_batch(
     batch_id: str,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     db=Depends(get_db),
 ):
     """
@@ -105,11 +111,13 @@ async def get_batch(
 @router.get(
     "/{batch_id}/books",
     response_model=BatchBooksResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 async def get_batch_books(
     batch_id: str,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     db=Depends(get_db),
@@ -144,11 +152,13 @@ async def get_batch_books(
 @router.patch(
     "/{batch_id}",
     response_model=BatchCreateResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
 )
 async def update_batch(
     batch_id: str,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     update_request: UpdateBatchRequest,
     db=Depends(get_db),
 ):
@@ -176,11 +186,13 @@ async def update_batch(
 @router.delete(
     "/{batch_id}",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.DELETE]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.DELETE]))
+    ],
 )
 async def delete_batch(
     batch_id: str,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     db=Depends(get_db),
     minio_storage_client=Depends(get_minio_client),
 ):

@@ -4,9 +4,9 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, status
 from jwt.exceptions import InvalidTokenError
-from app.api.deps import get_db
+from app.schemas.user.user import UserInfo
+from app.services.user_service import UserService
 from app.schemas.api.authz import TokenData
-from app.db.DBUserService import DBUserService
 from app.api.deps import password_hash, oauth2_scheme, settings
 
 
@@ -18,13 +18,14 @@ def get_password_hash(password):
     return password_hash.hash(password)
 
 
-async def authenticate_user(db, email: str, password: str):
-    db_service = DBUserService(db)
-    user = await db_service.get_user_by_email(email)
+async def authenticate_user(
+    user_service: UserService, email: str, password: str
+) -> UserInfo | None:
+    user = await user_service.get_user_by_email(email)
     if not user:
-        return False
+        return None
     if not verify_password(password, user.hashed_password):
-        return False
+        return None
     return user
 
 
@@ -42,9 +43,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
 
 
 async def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)], db=Depends(get_db)
-):
-    db_service = DBUserService(db)
+    token: Annotated[str, Depends(oauth2_scheme)], user_service=Depends(UserService)
+) -> UserInfo | None:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -62,7 +62,7 @@ async def get_current_user(
         raise credentials_exception
     if token_data.username is None:
         raise credentials_exception
-    user = await db_service.get_user_by_email(token_data.username)
+    user = await user_service.get_user_by_email(token_data.username)
     if user is None:
         raise credentials_exception
     return user
