@@ -1,0 +1,1 @@
+kubectl port-forward service/pgdatabase-cluster-rw -n katalogizace 5432:5432
