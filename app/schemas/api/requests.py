@@ -1,8 +1,9 @@
-from pydantic import BaseModel
-from app.schemas.schemas.batch import BatchState
+from app.schemas.batch import BatchUpdate, BatchCreate
 
 
-class UpdateBatchRequest(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    state: BatchState | None = None
+class UpdateBatchRequest(BatchUpdate):
+    pass
+
+
+class CreateBatchRequest(BatchCreate):
+    pass

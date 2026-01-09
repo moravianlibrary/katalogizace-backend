@@ -1,13 +1,15 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional
-from app.schemas.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.schemas.batch import Batch
+from app.schemas.batch import BatchInfoWithBooks
+
+########## BOOK RESPONSES #########
 
 
 class BookStatusResponse(BookRecordInfo):
@@ -50,32 +52,6 @@ class BookUploadResponse(BaseModel):
     batch_id: str | None = None
     images: list[BookImage] = Field(default_factory=list)
     created_at: datetime
-
-
-class BatchCreateResponse(Batch):
-    """Response model for batch creation."""
-
-    ...
-
-
-class PaginatedBatchesResponse(BaseModel):
-    """Response model for returning multiple batches."""
-
-    batches: list[Batch] = Field(default_factory=list)
-    total: int
-    page: int
-    page_size: int
-    has_next: bool
-    has_prev: bool
-
-
-class BatchBooksResponse(BaseModel):
-    """Response model for batch queries."""
-
-    batch_id: str
-    books: list[BookStatusResponse]
-    total_count: int
-    state_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class PaginatedBooksResponse(BaseModel):
@@ -128,3 +104,26 @@ class GetRecordByIdResponse(BaseModel):
     """Response model for getting record by ID."""
 
     record: ExistingMARCRecord
+
+
+######### BATCH RESPONSES #########
+
+
+class PaginatedBatchesResponse(BaseModel):
+    """Response model for returning multiple batches."""
+
+    batches: list[BatchInfoWithBooks] = Field(default_factory=list)
+    total: int
+    page: int
+    page_size: int
+    has_next: bool
+    has_prev: bool
+
+
+class BatchBooksResponse(BaseModel):
+    """Response model for batch queries."""
+
+    id: str
+    books: list[BookStatusResponse]
+    total_count: int
+    state_counts: dict[str, int] = Field(default_factory=dict)

@@ -1,0 +1,36 @@
+from enum import Enum
+from pydantic import BaseModel, Field
+from datetime import datetime
+
+
+class BatchState(Enum):
+    CREATED = "created"
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+
+
+class BatchNameDescription(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class BatchInfo(BaseModel):
+    id: int
+    name: str
+    description: str | None = None
+    created_by: str  # user email
+    state: BatchState = BatchState.CREATED
+    created_at: datetime
+    updated_at: datetime
+
+
+class BatchInfoWithBooks(BatchInfo):
+    book_ids: list[int] = Field(default_factory=list)
+
+
+class BatchUpdate(BatchNameDescription):
+    state: BatchState
+
+
+class BatchCreate(BatchNameDescription):
+    pass

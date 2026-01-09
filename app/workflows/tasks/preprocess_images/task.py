@@ -4,7 +4,7 @@ import logging
 from datetime import timedelta
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
-from app.schemas.schemas.book import BookRecord
+from app.schemas.book import BookRecord
 from app.workflows.workflow_services import WorkflowServices
 from app.schemas.workflow.image import BookImage, BookImagesClassificationList
 from app.schemas.workflow.state import ProcessState

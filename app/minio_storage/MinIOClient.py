@@ -32,7 +32,6 @@ class MinIOClient:
 
     def upload_image(
         self,
-        bucket_name: str,
         book_id: str,
         image_id: str,
         image_prefix: str | None,
@@ -40,7 +39,7 @@ class MinIOClient:
         length: int,
     ):
         try:
-            self._ensure_bucket_exists(bucket_name)
+            self._ensure_bucket_exists(self.bucket_name)
             data.seek(0)
 
             if image_prefix:
@@ -49,10 +48,13 @@ class MinIOClient:
                 object_name = f"{book_id}/{image_id}.jpg"
 
             result = self.client.upload_fileobj(
-                data, bucket_name, object_name, ExtraArgs={"ContentType": "image/jpeg"}
+                data,
+                self.bucket_name,
+                object_name,
+                ExtraArgs={"ContentType": "image/jpeg"},
             )
 
-            logger.info(f"Successfully uploaded {object_name} to {bucket_name}")
+            logger.info(f"Successfully uploaded {object_name} to {self.bucket_name}")
             return image_id
 
         except ClientError as e:
@@ -61,14 +63,13 @@ class MinIOClient:
 
     def upload_text_file(
         self,
-        bucket_name: str,
         book_id: str,
         file_name: str,
         data: str,
         file_prefix: str | None = None,
     ):
         try:
-            self._ensure_bucket_exists(bucket_name)
+            self._ensure_bucket_exists(self.bucket_name)
 
             if file_prefix:
                 object_name = f"{book_id}/{file_prefix}/{file_name}"
@@ -76,7 +77,7 @@ class MinIOClient:
                 object_name = f"{book_id}/{file_name}"
 
             result = self.client.put_object(
-                Bucket=bucket_name,
+                Bucket=self.bucket_name,
                 Key=object_name,
                 Body=data.encode("utf-8"),
                 ContentType="text/plain",
@@ -94,37 +95,19 @@ class MinIOClient:
         response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
         return [item["Key"] for item in response.get("Contents", [])]
 
-    def delete_book(self, bucket_name: str, book_id: str):
-        prefix = f"{book_id}/"
-        response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
-        objects_to_delete = [
-            {"Key": item["Key"]} for item in response.get("Contents", [])
-        ]
-
-        if objects_to_delete:
-            try:
-                self.client.delete_objects(
-                    Bucket=bucket_name, Delete={"Objects": objects_to_delete}
-                )
-            except ClientError as e:
-                logger.error(
-                    f"Error deleting book {book_id} from bucket {bucket_name}: {e}"
-                )
-                raise e
-
     def list_books(self, bucket_name: str) -> list[str]:
         response = self.client.list_objects_v2(Bucket=bucket_name)
         return [item["Key"].split("/")[0] for item in response.get("Contents", [])]
 
-    def download_file(self, bucket: str, key: str) -> Optional[bytes]:
+    def download_file(self, key: str) -> Optional[bytes]:
         try:
-            response = self.client.get_object(Bucket=bucket, Key=key)
+            response = self.client.get_object(Bucket=self.bucket_name, Key=key)
             return response["Body"].read()
         except Exception:
             return None
 
-    def download_image(self, bucket: str, key: str) -> Optional[Image.Image]:
-        img_bytes = self.download_file(bucket, key)
+    def download_image(self, key: str) -> Optional[Image.Image]:
+        img_bytes = self.download_file(key)
         return self.load_image_from_bytes(img_bytes)
 
     def load_image_from_bytes(self, data: Optional[bytes]) -> Optional[Image.Image]:
@@ -138,9 +121,9 @@ class MinIOClient:
         except Exception:
             return None
 
-    def delete_book_images(self, bucket_name: str, book_id: str):
+    def delete_book_images(self, book_id: int):
         prefix = f"{book_id}/"
-        response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)
+        response = self.client.list_objects_v2(Bucket=self.bucket_name, Prefix=prefix)
         objects_to_delete = [
             {"Key": item["Key"]} for item in response.get("Contents", [])
         ]
@@ -148,10 +131,10 @@ class MinIOClient:
         if objects_to_delete:
             try:
                 self.client.delete_objects(
-                    Bucket=bucket_name, Delete={"Objects": objects_to_delete}
+                    Bucket=self.bucket_name, Delete={"Objects": objects_to_delete}
                 )
             except ClientError as e:
                 logger.error(
-                    f"Error deleting images for book {book_id} from bucket {bucket_name}: {e}"
+                    f"Error deleting images for book {book_id} from bucket {self.bucket_name}: {e}"
                 )
                 raise e

@@ -22,6 +22,7 @@ class UserCreate(BaseModel):
 
 
 class UserData(BaseModel):
+    id: int
     email: str
     full_name: str
     roles: list[UserRole] = [UserRole.USER]
