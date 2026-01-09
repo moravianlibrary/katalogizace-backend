@@ -4,7 +4,7 @@ from typing import Annotated
 import jwt
 from fastapi import Depends, HTTPException, status
 from jwt.exceptions import InvalidTokenError
-from app.schemas.user.user import UserInfo
+from app.schemas.user.user import UserInDB, UserInfo
 from app.services.user_service import UserService
 from app.schemas.api.authz import TokenData
 from app.api.deps import password_hash, oauth2_scheme, settings
@@ -20,7 +20,7 @@ def get_password_hash(password):
 
 async def authenticate_user(
     user_service: UserService, email: str, password: str
-) -> UserInfo | None:
+) -> UserInDB | None:
     user = await user_service.get_user_by_email(email)
     if not user:
         return None
