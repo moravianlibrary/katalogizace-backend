@@ -141,7 +141,7 @@ async def get_batch_books(
     )
 
 
-@router.patch(
+@router.put(
     "/{batch_id}",
     response_model=BatchCreateResponse,
     dependencies=[Depends(PermissionChecker(required_permissions=[Permission.WRITE]))],
