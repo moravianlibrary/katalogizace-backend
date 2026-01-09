@@ -356,11 +356,10 @@ class DBBatchService:
         update_fields = {}
         if name is not None:
             update_fields["name"] = name
-        if description is not None:
-            update_fields["description"] = description
         if state is not None:
             update_fields["state"] = state.value
 
+        update_fields["description"] = description
         update_fields["modified_at"] = datetime.now(pytz.timezone("CET"))
 
         result = await self.collection.find_one_and_update(
