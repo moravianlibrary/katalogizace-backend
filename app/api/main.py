@@ -12,16 +12,12 @@ from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 import os
 
+import app.models
+
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 app = FastAPI(title="Katalogizace API", lifespan=lifespan)
-
-app.include_router(user_router)
-app.include_router(books_router)
-app.include_router(batches_router)
-app.include_router(catalogue_router)
-app.include_router(admin_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -30,6 +26,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(user_router)
+app.include_router(books_router)
+app.include_router(batches_router)
+app.include_router(catalogue_router)
+app.include_router(admin_router)
+
 app.state.limiter = limiter
 # https://github.com/laurentS/slowapi/issues/188#event-14620258333
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
