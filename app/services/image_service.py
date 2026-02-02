@@ -1,0 +1,66 @@
+from typing import Annotated
+from app.repositories.image_repository import ImageRepository
+from fastapi import Depends
+from app.schemas.workflow.image import BookImage, PageType
+
+
+class ImageService:
+    def __init__(
+        self, image_repository: Annotated[ImageRepository, Depends(ImageRepository)]
+    ):
+        self.image_repository = image_repository
+
+    async def get_images_by_book_id(self, book_id: int) -> list[BookImage]:
+        images = await self.image_repository.get_images_by_book_id(book_id)
+        images = [
+            BookImage(
+                id=image.id,
+                page_type=image.page_type,
+            )
+            for image in images
+        ]
+        return images
+
+    async def update_image_page_type(
+        self, image_id: int, page_type: PageType | None
+    ) -> BookImage | None:
+        if page_type is None:
+            return None
+        updated_image = await self.image_repository.update_image_page_type(
+            image_id, page_type
+        )
+        if not updated_image:
+            return None
+        return BookImage(
+            id=updated_image.id,
+            page_type=updated_image.page_type,
+        )
+
+    async def update_book_images_classification(
+        self, book_id: int, images_data: list[tuple[int, str | None]]
+    ) -> list[BookImage]:
+        """Update page type classifications for existing images"""
+        if not images_data:
+            return []
+
+        db_images = await self.image_repository.update_image_page_type_batch(
+            book_id, images_data
+        )
+        return [
+            BookImage(
+                id=img.id,
+                page_type=img.page_type,
+            )
+            for img in db_images
+        ]
+
+    async def create_book_images(self, book_id: int, count: int) -> list:
+        """
+        Create empty image records for a book.
+        Returns DB Image objects with IDs that should be used for file naming.
+        """
+        return await self.image_repository.create_book_images(book_id, count)
+
+    async def commit_images(self):
+        """Commit image creation transaction"""
+        await self.image_repository.commit_images()

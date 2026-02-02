@@ -75,15 +75,8 @@ class BookImagesClassificationList(BaseModel):
 
 
 class BookImage(BaseModel):
-    image_id: str
-    page_type: Optional[
-        Literal[
-            "TitlePage",
-            "TableOfContents",
-            "FrontCover",
-            "BackCover",
-            "Impressum",
-            "EndPage",
-            "Unknown",
-        ]
-    ] = None
+    id: int
+    page_type: Optional[PageType] = None
+
+    class Config:
+        use_enum_values = True

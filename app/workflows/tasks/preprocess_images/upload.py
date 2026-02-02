@@ -9,8 +9,7 @@ logger = logging.getLogger(__name__)
 
 async def upload_image_to_storage(
     services: WorkflowServices,
-    book_id: str,
-    bucket: str,
+    book_id: int,
     image: Image.Image,
     image_name: str,
     folder: str,
@@ -20,7 +19,7 @@ async def upload_image_to_storage(
 
     Args:
         services (WorkflowServices): The services object containing storage service.
-        book_id (str): The ID of the book.
+        book_id (int): The ID of the book.
         image (PIL.Image): The image to upload.
         image_name (str): The name of the image file.
         folder (str): The folder in storage to upload the image to.
@@ -28,7 +27,6 @@ async def upload_image_to_storage(
     byte_io = get_image_bytes_io(image)
     try:
         services.storage.upload_image(
-            bucket,
             book_id,
             image_name,
             folder,
@@ -37,7 +35,7 @@ async def upload_image_to_storage(
         )
     except Exception as e:
         logger.error(f"Error uploading image {image_name} for book {book_id}: {e}")
-        await services.db_service.update_book_state(
+        await services.db_book_service.update_book_process_state(
             book_id, ProcessState.FAILED, error_message=str(e)
         )
         raise e

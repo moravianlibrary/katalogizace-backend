@@ -71,14 +71,18 @@ def classify_images(
 
 
 def assign_page_types(
-    page_images_names: list[str],
+    page_images_names: list[int],
     classification: BookImagesClassificationList,
 ) -> list[BookImage]:
+    from app.schemas.workflow.image import PageType
+
     page_types = []
-    for image_name, page_type in zip(
+    for img_id, page_type_str in zip(
         page_images_names, classification.image_classification
     ):
-        page_type = BookImage(image_id=image_name, page_type=page_type)
+        # Convert string to PageType enum
+        page_type_enum = PageType(page_type_str) if page_type_str else None
+        page_type = BookImage(id=img_id, page_type=page_type_enum)
         page_types.append(page_type)
 
     return page_types

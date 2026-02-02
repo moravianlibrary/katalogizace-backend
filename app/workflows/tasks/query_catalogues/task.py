@@ -202,7 +202,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     )
 
             if existing_records and isinstance(existing_records, list):
-                await services.db_service.upload_existing_records(
+                await services.db_book_service.update_existing_records(
                     input.book_id, existing_records
                 )
         except Exception as e:

@@ -1,12 +1,15 @@
 import os
 from openai import OpenAI
 from app.minio_storage.MinIOClient import MinIOClient
-from pymongo import AsyncMongoClient
 from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
-from app.db.DBBookService import DBBookService
+from app.repositories.book_repository import BookRepository
+from app.repositories.image_repository import ImageRepository
+from app.services.book_service import BookService
+from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
+from app.core.database.db import AsyncSessionLocal
 from PyZ3950 import zoom
 import time
 from pydantic import BaseModel
@@ -51,24 +54,20 @@ class WorkflowServices:
             )
         )
 
-        mongodb_uri = os.getenv(
-            "MONGODB_URI",
-            "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
-        )
-        db_client = AsyncMongoClient(
-            mongodb_uri,
-            serverSelectionTimeoutMS=5000,
-            uuidRepresentation="standard",
-            # tls=True,
-            # tlsAllowInvalidCertificates=False,
-            # tlsCAFile=certifi.where(),
-        )
+        self.db_session = AsyncSessionLocal()
 
-        mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
-        db = db_client.get_database(mongodb_db)
-        self.db_service = DBBookService(db)
+        book_repository = BookRepository(db=self.db_session)
+        image_repository = ImageRepository(db=self.db_session)
+
+        self.db_book_service = BookService(book_repository, self.storage)
+        self.image_service = ImageService(image_repository=image_repository)
 
         self.connection_pool = Z3950ConnectionPool()
+
+    async def close(self):
+        """Close database session"""
+        if self.db_session:
+            await self.db_session.close()
 
     @property
     def cities_MARC_lookup(self) -> pl.DataFrame:

@@ -43,7 +43,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             raise e
 
         images_for_extraction = [
-            f"{input.book_id}/processed/{img.image_id}.jpg"
+            f"{input.book_id}/processed/{img.id}.jpg"
             for img in workflow_ctx.images
             if img.page_type == "Impressum"
             or img.page_type == "TitlePage"
@@ -59,9 +59,7 @@ def register(workflow, services: WorkflowServices, parents=None):
         llm_client = services.llm_api
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
-            images = download_images(
-                services.storage, images_for_extraction, input.images_bucket
-            )
+            images = download_images(services.storage, images_for_extraction)
             base64_images = get_images_for_extraction(images)
             extracted_bibliography_data = extract_bib_info(
                 llm_client, services.vision_model, extraction_prompt, base64_images

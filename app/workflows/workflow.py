@@ -75,7 +75,7 @@ async def handle_workflow_failure(input, ctx: Context) -> dict:
 
     if book_id:
         try:
-            await services.db_service.update_book_state(
+            await services.db_book_service.update_book_process_state(
                 book_id, ProcessState.FAILED, error_message
             )
             logger.info(f"Successfully updated book {book_id} state to FAILED")

@@ -4,13 +4,13 @@ from datetime import datetime
 from sqlalchemy import func, JSON, String, Text
 from app.schemas.workflow.state import ProcessState, RecordState
 from sqlalchemy import Enum as SqlEnum
-from app.schemas.workflow.image import PageType
 from sqlalchemy import ForeignKey
 from typing import Optional, TYPE_CHECKING
 from sqlalchemy.orm import relationship
 
 if TYPE_CHECKING:
     from .batch import Batch
+    from .image import Image
 
 
 class Book(Base):
@@ -30,7 +30,7 @@ class Book(Base):
         default=RecordState.NEW,
         server_default=RecordState.NEW.value,
     )
-    images: Mapped[list["BookImage"]] = relationship(
+    images: Mapped[list["Image"]] = relationship(
         back_populates="book", cascade="all, delete-orphan", lazy="selectin"
     )
     hatchet_workflow_id: Mapped[Optional[str]] = mapped_column(
@@ -49,15 +49,3 @@ class Book(Base):
     )
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"))
     batch: Mapped["Batch"] = relationship(back_populates="books")
-
-
-class BookImage(Base):
-    __tablename__ = "book_images"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    book_id: Mapped[int] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"))
-    page_type: Mapped[Optional[PageType]] = mapped_column(
-        SqlEnum(PageType, native_enum=False, length=50), nullable=True
-    )
-    sequence_number: Mapped[Optional[int]] = mapped_column(nullable=True)
-    file_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
-    book: Mapped["Book"] = relationship(back_populates="images")

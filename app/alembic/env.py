@@ -38,7 +38,8 @@ from app.core.database.base import Base  # noqa: F401
 
 from app.models.user import User, Role, Permission  # noqa: F401
 from app.models.batch import Batch, BatchState  # noqa: F401
-from app.models.book import Book, BookImage  # noqa: F401
+from app.models.book import Book  # noqa: F401
+from app.models.image import Image  # noqa: F401
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
