@@ -1,16 +1,19 @@
 from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Optional, TYPE_CHECKING
 import pytz
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.workflow.image import BookImage
 
+if TYPE_CHECKING:
+    from app.models.book import Book as BookModel
+
 
 class BookRecordInfo(BaseModel):
-    book_id: str
-    batch_id: str
+    book_id: int
+    batch_id: int
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(pytz.timezone("CET"))
     )
@@ -34,6 +37,28 @@ class BookRecordInfo(BaseModel):
             return v.astimezone(pytz.timezone("CET"))
         return v
 
+    @classmethod
+    def from_orm_model(cls, book: "BookModel") -> "BookRecordInfo":
+        images = [
+            BookImage(
+                id=img.id,
+                page_type=img.page_type,
+            )
+            for img in (book.images or [])
+        ]
+
+        return cls(
+            book_id=book.id,
+            batch_id=book.batch_id,
+            created_at=book.created_at,
+            modified_at=book.updated_at,
+            process_state=book.process_state,
+            record_state=book.record_state,
+            images=images,
+            hatchet_workflow_id=book.hatchet_workflow_id,
+            error_message=book.error_message,
+        )
+
 
 class BookRecord(BookRecordInfo):
     extracted_MARC_record: dict[str, Any] | None = None
@@ -41,3 +66,46 @@ class BookRecord(BookRecordInfo):
     existing_MARC_records: list[ExistingMARCRecord] = Field(default_factory=list)
     last_edited_record: Optional[ExistingMARCRecord] = None
     provenance: dict[str, list[Step]] = Field(default_factory=dict)
+
+    @classmethod
+    def from_orm_model(cls, book: "BookModel") -> "BookRecord":
+        images = [
+            BookImage(
+                id=img.id,
+                page_type=img.page_type,
+            )
+            for img in (book.images or [])
+        ]
+
+        existing_records = [
+            ExistingMARCRecord.model_validate(record)
+            for record in (book.existing_MARC_records or [])
+        ]
+
+        last_edited = None
+        if book.last_edited_record:
+            last_edited = ExistingMARCRecord.model_validate(book.last_edited_record)
+
+        provenance_dict = {}
+        if book.provenance:
+            for candidate_id, steps_data in book.provenance.items():
+                provenance_dict[candidate_id] = [
+                    Step.model_validate(step) for step in steps_data
+                ]
+
+        return cls(
+            book_id=book.id,
+            batch_id=book.batch_id,
+            created_at=book.created_at,
+            modified_at=book.updated_at,
+            process_state=book.process_state,
+            record_state=book.record_state,
+            images=images,
+            hatchet_workflow_id=book.hatchet_workflow_id,
+            error_message=book.error_message,
+            extracted_MARC_record=book.extracted_MARC_record,
+            images_bucket=book.images_bucket,
+            existing_MARC_records=existing_records,
+            last_edited_record=last_edited,
+            provenance=provenance_dict,
+        )

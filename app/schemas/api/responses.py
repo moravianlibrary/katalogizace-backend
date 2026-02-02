@@ -21,18 +21,18 @@ class BookStatusResponse(BookRecordInfo):
 class BookCreateResponse(BaseModel):
     """Response model for book creation."""
 
-    book_id: str
+    book_id: int
     process_state: ProcessState
     record_state: RecordState
-    batch_id: Optional[str] = None
+    batch_id: Optional[int] = None
     created_at: datetime
 
 
 class BookImageUploadResponse(BaseModel):
     """Response model for book image upload."""
 
-    book_id: str
-    image_id: str
+    book_id: int
+    image_id: int
 
 
 class BookResultResponse(BookRecord):
@@ -45,11 +45,11 @@ class BookResultResponse(BookRecord):
 class BookUploadResponse(BaseModel):
     """Response model for image upload."""
 
-    book_id: str
+    book_id: int
     process_state: ProcessState
     record_state: RecordState
     hatchet_workflow_id: str | None = None
-    batch_id: str | None = None
+    batch_id: int | None = None
     images: list[BookImage] = Field(default_factory=list)
     created_at: datetime
 
@@ -70,13 +70,13 @@ class ErrorResponse(BaseModel):
 
     error: str
     detail: str | None = None
-    book_id: str | None = None
+    book_id: int | None = None
 
 
 class CandidateProvenanceResponse(BaseModel):
     """Response model for candidate provenance."""
 
-    book_id: str
+    book_id: int
     candidate_id: str
     provenance: list[Step] = Field(default_factory=list)
 
@@ -123,7 +123,7 @@ class PaginatedBatchesResponse(BaseModel):
 class BatchBooksResponse(BaseModel):
     """Response model for batch queries."""
 
-    id: str
+    id: int
     books: list[BookStatusResponse]
     total_count: int
     state_counts: dict[str, int] = Field(default_factory=dict)

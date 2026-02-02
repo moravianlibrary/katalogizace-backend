@@ -8,7 +8,7 @@ from app.schemas.workflow.physical_description import PhysicalDescription
 
 
 class WorkflowContext(BaseModel):
-    book_id: str
+    book_id: int
     images: List[BookImage] = Field(default_factory=list)
 
     normalized_title: Optional[str] = None

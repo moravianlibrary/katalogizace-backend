@@ -1,7 +1,7 @@
 from fastapi import Depends
 from app.api.deps import get_db
 from app.models.book import Book
-from sqlalchemy import select
+from sqlalchemy import select, func
 from typing import Optional
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
@@ -11,6 +11,18 @@ from app.schemas.MARC.records import ExistingMARCRecord
 class BookRepository:
     def __init__(self, db=Depends(get_db)):
         self.db = db
+
+    async def create_book(self, batch_id: int, images_bucket: str = "images") -> Book:
+        new_book = Book(
+            batch_id=batch_id,
+            process_state=ProcessState.CREATED.value,
+            record_state=RecordState.NEW.value,
+            images_bucket=images_bucket,
+        )
+        self.db.add(new_book)
+        await self.db.commit()
+        await self.db.refresh(new_book)
+        return new_book
 
     async def get_book_by_id(self, book_id: int) -> Book | None:
         book = await self.db.get(Book, book_id)
@@ -37,8 +49,9 @@ class BookRepository:
         if batch_id:
             query = query.where(Book.batch_id == batch_id)
 
-        total_count_result = await self.db.execute(query)
-        total_count = total_count_result.scalars().count()
+        count_query = select(func.count()).select_from(query.subquery())
+        total_count_result = await self.db.execute(count_query)
+        total_count = total_count_result.scalar()
 
         query = query.offset((page - 1) * page_size).limit(page_size)
         result = await self.db.execute(query)
@@ -47,13 +60,14 @@ class BookRepository:
         return books, total_count
 
     async def update_book_process_state(
-        self, book_id: int, new_state: ProcessState
+        self, book_id: int, new_state: ProcessState, error_message: Optional[str] = None
     ) -> Optional[Book]:
         book = await self.db.get(Book, book_id)
         if not book:
             return None
 
         book.process_state = new_state.value
+        book.error_message = error_message
         await self.db.commit()
         await self.db.refresh(book)
         return book
@@ -108,26 +122,48 @@ class BookRepository:
         await self.db.refresh(book)
         return True
 
-    async def update_book_provenance(
-        self, book_id: int, provenance: dict[str, list[Step]]
+    async def update_hatchet_workflow_id(
+        self, book_id: int, hatchet_workflow_id: str, new_state: ProcessState
     ) -> Optional[Book]:
         book = await self.db.get(Book, book_id)
         if not book:
             return None
+
+        book.hatchet_workflow_id = hatchet_workflow_id
+        book.process_state = new_state.value
+        await self.db.commit()
+        await self.db.refresh(book)
+        return book
+
+    async def update_book_provenance(
+        self, book_id: int, provenance: dict[str, list[Step]]
+    ) -> bool:
+        book = await self.db.get(Book, book_id)
+        if not book:
+            return False
 
         book.provenance = provenance
         await self.db.commit()
         await self.db.refresh(book)
-        return book
+        return True
 
     async def update_book_existing_records(
         self, book_id: int, existing_records: list[ExistingMARCRecord]
-    ) -> Optional[Book]:
+    ) -> bool:
         book = await self.db.get(Book, book_id)
         if not book:
-            return None
+            return False
 
         book.existing_records = existing_records
         await self.db.commit()
         await self.db.refresh(book)
-        return book
+        return True
+
+    async def delete_book(self, book_id: int) -> bool:
+        book = await self.db.get(Book, book_id)
+        if not book:
+            return False
+
+        await self.db.delete(book)
+        await self.db.commit()
+        return True

@@ -32,7 +32,7 @@ class MinIOClient:
 
     def upload_image(
         self,
-        book_id: str,
+        book_id: int,
         image_id: str,
         image_prefix: str | None,
         data: io.BytesIO,
@@ -63,7 +63,7 @@ class MinIOClient:
 
     def upload_text_file(
         self,
-        book_id: str,
+        book_id: int,
         file_name: str,
         data: str,
         file_prefix: str | None = None,
@@ -89,7 +89,7 @@ class MinIOClient:
             raise e
 
     def list_book_images(
-        self, bucket_name: str, book_id: str, prefix: str
+        self, bucket_name: str, book_id: int, prefix: str
     ) -> list[str]:
         prefix = f"{book_id}/{prefix}/"
         response = self.client.list_objects_v2(Bucket=bucket_name, Prefix=prefix)

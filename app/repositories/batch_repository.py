@@ -1,4 +1,5 @@
 from fastapi import Depends
+from sqlalchemy import func, select
 from app.api.deps import get_db
 from app.models.batch import Batch
 from app.schemas.batch import BatchCreate, BatchState, BatchUpdate
@@ -30,17 +31,15 @@ class BatchRepository:
     async def get_batches_paginated(
         self, page: int = 1, page_size: int = 20, email: Optional[str] = None
     ) -> tuple[list[Batch], int]:
-        query = self.db.query(Batch)
+        query = select(Batch)
         if email:
             query = query.filter(Batch.created_by == email)
 
-        total_count = await query.count()
-        batches = (
-            await query.order_by(Batch.created_at.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-            .all()
-        )
+        count_query = select(func.count()).select_from(query.subquery())
+        total_count_result = await self.db.execute(count_query)
+        total_count = total_count_result.scalar()
+        query = query.offset((page - 1) * page_size).limit(page_size)
+        batches = (await self.db.execute(query)).scalars().all()
         return batches, total_count
 
     async def update_batch(
