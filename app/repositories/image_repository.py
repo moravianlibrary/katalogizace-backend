@@ -1,5 +1,5 @@
 from fastapi import Depends
-from sqlalchemy import select, delete
+from sqlalchemy import select
 from app.api.deps import get_db
 from app.models.image import Image
 from typing import Optional
@@ -59,8 +59,6 @@ class ImageRepository:
         Returns:
             List of created Image objects with their PostgreSQL IDs
         """
-        # Delete existing images for this book
-        await self.db.execute(delete(Image).where(Image.book_id == book_id))
 
         # Create new image records
         new_images = []
