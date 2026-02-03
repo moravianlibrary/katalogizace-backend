@@ -1,8 +1,19 @@
 from fastapi import Depends
 from app.repositories.user_repository import UserRepository
-from app.schemas.user.user import UserPermission, UserInfo, UserRole, UserInDB
-from app.schemas.user.user import UserCreateInDB
+from app.schemas.api.authz import Token
+from app.schemas.user.user import (
+    UserPermission,
+    UserInfo,
+    UserRole,
+    UserInDB,
+    UserCreateInDB,
+    UserCreate,
+)
 from typing import Annotated
+from app.exceptions import UserNotFoundError, UserAlreadyExistsError, UserCreationError
+from app.api.deps import settings
+from datetime import timedelta
+from app.core.auth import create_access_token, verify_password, get_password_hash
 
 
 class UserService:
@@ -55,3 +66,44 @@ class UserService:
     async def get_all_users(self) -> list[UserInfo]:
         users = await self.user_repository.get_all_users()
         return [UserInfo.model_validate(user, from_attributes=True) for user in users]
+
+    async def login_user(self, username: str, password: str) -> Token:
+        user = await self.get_user_by_email(username)
+        if not user:
+            raise UserNotFoundError(username=username)
+
+        if not verify_password(password, user.hashed_password):
+            raise UserNotFoundError(username=username)
+
+        access_token_expires = timedelta(
+            minutes=settings.PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+        )
+        access_token = create_access_token(
+            data={
+                "sub": user.email,
+                "roles": [role.value for role in user.roles],
+            },
+            expires_delta=access_token_expires,
+        )
+        return Token(access_token=access_token, token_type="bearer")
+
+    async def register_user(self, user_in: UserCreate) -> UserInfo:
+        """Register a new user with validation and default roles/permissions."""
+        existing_user = await self.get_user_by_email(user_in.email)
+        if existing_user:
+            raise UserAlreadyExistsError(user_in.email)
+
+        hashed_password = get_password_hash(user_in.password)
+        user_db = UserCreateInDB(
+            **user_in.model_dump(),
+            hashed_password=hashed_password,
+            roles=[UserRole.USER],
+            permissions=[UserPermission.READ],
+        )
+
+        # Create user in repository
+        created_user = await self.create_user(user_db)
+        if not created_user:
+            raise UserCreationError(user_in.email)
+
+        return created_user

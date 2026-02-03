@@ -86,3 +86,37 @@ class BookDeletionError(Exception):
     def __init__(self, book_id: int):
         self.book_id = book_id
         super().__init__(f"Failed to delete book with id {book_id}")
+
+
+class UserNotFoundError(Exception):
+    """Raised when a user is not found (incorrect username or password)."""
+
+    def __init__(self, username: str):
+        self.username = username
+        super().__init__(
+            f"User with username {username} not found or incorrect password"
+        )
+
+
+class UserAlreadyExistsError(Exception):
+    """Raised when attempting to register a user that already exists."""
+
+    def __init__(self, email: str):
+        self.email = email
+        super().__init__(f"User with email {email} already exists")
+
+
+class CredentialsInvalidError(Exception):
+    """Raised when provided credentials are invalid."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"Invalid credentials: {reason}")
+
+
+class UserCreationError(Exception):
+    """Raised when user creation fails."""
+
+    def __init__(self, email: str):
+        self.email = email
+        super().__init__(f"Failed to create user with email {email}")

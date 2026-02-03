@@ -17,6 +17,9 @@ from app.exceptions import (
     CandidateNotFoundError,
     ImageNotFoundError,
     BookDeletionError,
+    UserAlreadyExistsError,
+    UserNotFoundError,
+    UserCreationError,
 )
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
@@ -120,6 +123,32 @@ async def image_upload_error_handler(request: Request, exc: ImageUploadError):
 
 @app.exception_handler(BookDeletionError)
 async def book_deletion_error_handler(request: Request, exc: BookDeletionError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserAlreadyExistsError)
+async def user_already_exists_error_handler(
+    request: Request, exc: UserAlreadyExistsError
+):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserNotFoundError)
+async def user_not_found_error_handler(request: Request, exc: UserNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserCreationError)
+async def user_creation_error_handler(request: Request, exc: UserCreationError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": str(exc)},
