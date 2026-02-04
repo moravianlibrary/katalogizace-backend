@@ -20,6 +20,9 @@ class BookRecordInfo(BaseModel):
     modified_at: datetime = Field(
         default_factory=lambda: datetime.now(pytz.timezone("CET"))
     )
+    title: Optional[str] = None
+    author: Optional[str] = None
+    year_of_publishing: Optional[int] = None
     process_state: ProcessState = Field(default=ProcessState.CREATED)
     record_state: RecordState = Field(default=RecordState.NEW)
     images: list[BookImage] = Field(default_factory=list)
@@ -41,7 +44,7 @@ class BookRecordInfo(BaseModel):
     def from_orm_model(cls, book: "BookModel") -> "BookRecordInfo":
         images = [
             BookImage(
-                id=img.id,
+                image_id=img.id,
                 page_type=img.page_type,
             )
             for img in (book.images or [])
@@ -53,6 +56,9 @@ class BookRecordInfo(BaseModel):
             created_at=book.created_at,
             modified_at=book.updated_at,
             process_state=book.process_state,
+            title=book.title,
+            author=book.author,
+            year_of_publishing=book.year_of_publishing,
             record_state=book.record_state,
             images=images,
             hatchet_workflow_id=book.hatchet_workflow_id,
@@ -71,7 +77,7 @@ class BookRecord(BookRecordInfo):
     def from_orm_model(cls, book: "BookModel") -> "BookRecord":
         images = [
             BookImage(
-                id=img.id,
+                image_id=img.id,
                 page_type=img.page_type,
             )
             for img in (book.images or [])
@@ -101,6 +107,9 @@ class BookRecord(BookRecordInfo):
             process_state=book.process_state,
             record_state=book.record_state,
             images=images,
+            title=book.title,
+            author=book.author,
+            year_of_publishing=book.year_of_publishing,
             hatchet_workflow_id=book.hatchet_workflow_id,
             error_message=book.error_message,
             extracted_MARC_record=book.extracted_MARC_record,

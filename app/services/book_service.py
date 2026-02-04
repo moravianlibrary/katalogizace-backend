@@ -4,6 +4,7 @@ from app.minio_storage.MinIOClient import MinIOClient
 from app.repositories.book_repository import BookRepository
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.api.responses import (
@@ -14,6 +15,7 @@ from app.schemas.api.responses import (
     BookStatusResponse,
 )
 from app.exceptions import (
+    BookCreationError,
     BookNotFoundError,
     BatchNotFoundError,
     BookNoImagesError,
@@ -134,7 +136,7 @@ class BookService:
         new_book = await self.book_repository.create_book(batch_id, book_images_bucket)
 
         if new_book is None:
-            raise Exception("Failed to create new book record.")
+            raise BookCreationError("Database insertion failed")
 
         return BookRecord.from_orm_model(new_book)
 
@@ -335,6 +337,31 @@ class BookService:
             images=book.images,
             created_at=book.created_at,
         )
+
+    async def update_book_metadata(
+        self, book_id: int, extracted_book_bibliography: BibliographyRecord
+    ) -> Optional[BookRecord]:
+        title = extracted_book_bibliography.title
+        author = (
+            ", ".join(extracted_book_bibliography.authors)
+            if extracted_book_bibliography.authors
+            else None
+        )
+        year_of_publishing = (
+            int(extracted_book_bibliography.year_of_publishing)
+            if extracted_book_bibliography.year_of_publishing
+            else None
+        )
+
+        updated_book = await self.book_repository.update_book_extracted_metadata(
+            book_id,
+            title,
+            author,
+            year_of_publishing,
+        )
+        if not updated_book:
+            return None
+        return BookRecord.from_orm_model(updated_book)
 
     async def get_book_image(
         self, book_id: int, image_id: str, thumbnail: bool

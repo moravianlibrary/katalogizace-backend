@@ -122,6 +122,24 @@ class BookRepository:
         await self.db.refresh(book)
         return True
 
+    async def update_book_extracted_metadata(
+        self,
+        book_id: int,
+        title: Optional[str],
+        author: Optional[str],
+        year_of_publishing: Optional[int],
+    ) -> Optional[Book]:
+        book = await self.db.get(Book, book_id)
+        if not book:
+            return None
+
+        book.title = title
+        book.author = author
+        book.year_of_publishing = year_of_publishing
+        await self.db.commit()
+        await self.db.refresh(book)
+        return book
+
     async def update_hatchet_workflow_id(
         self, book_id: int, hatchet_workflow_id: str, new_state: ProcessState
     ) -> Optional[Book]:
