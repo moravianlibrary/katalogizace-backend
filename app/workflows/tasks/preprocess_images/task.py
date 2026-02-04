@@ -23,7 +23,7 @@ def get_last_numbered_page_name(page_types: list[BookImage]) -> Optional[int]:
 
     for page in page_types:
         if page.page_type == PageType.END_PAGE:
-            return page.id
+            return page.image_id
     return None
 
 
@@ -87,15 +87,15 @@ def register(workflow, services: WorkflowServices):
                 continue
             processed_img = preprocess_image(image)
             await upload_processed_image(
-                processed_img, input.book_id, db_images[i].id, services
+                processed_img, input.book_id, db_images[i].image_id, services
             )
             await upload_thumbnail(
-                processed_img, input.book_id, db_images[i].id, services
+                processed_img, input.book_id, db_images[i].image_id, services
             )
             processed.append(processed_img)
 
         # Use DB image IDs for classification
-        image_ids = [img.id for img in db_images]
+        image_ids = [img.image_id for img in db_images]
 
         try:
             image_classification = classify_images(
@@ -135,8 +135,8 @@ def register(workflow, services: WorkflowServices):
 
         images_data = [
             (
-                page_type_data.id,
-                page_type_data.page_type.value if page_type_data.page_type else None,
+                page_type_data.image_id,
+                page_type_data.page_type if page_type_data.page_type else None,
             )
             for page_type_data in page_types
         ]

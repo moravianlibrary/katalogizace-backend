@@ -14,7 +14,7 @@ class ImageService:
         images = await self.image_repository.get_images_by_book_id(book_id)
         images = [
             BookImage(
-                id=image.id,
+                image_id=image.id,
                 page_type=image.page_type,
             )
             for image in images
@@ -32,7 +32,7 @@ class ImageService:
         if not updated_image:
             return None
         return BookImage(
-            id=updated_image.id,
+            image_id=updated_image.id,
             page_type=updated_image.page_type,
         )
 
@@ -48,7 +48,7 @@ class ImageService:
         )
         return [
             BookImage(
-                id=img.id,
+                image_id=img.id,
                 page_type=img.page_type,
             )
             for img in db_images

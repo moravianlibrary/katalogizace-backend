@@ -82,7 +82,7 @@ def assign_page_types(
     ):
         # Convert string to PageType enum
         page_type_enum = PageType(page_type_str) if page_type_str else None
-        page_type = BookImage(id=img_id, page_type=page_type_enum)
+        page_type = BookImage(image_id=img_id, page_type=page_type_enum)
         page_types.append(page_type)
 
     return page_types

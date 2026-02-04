@@ -75,7 +75,7 @@ class BookImagesClassificationList(BaseModel):
 
 
 class BookImage(BaseModel):
-    id: int
+    image_id: int
     page_type: Optional[PageType] = None
 
     class Config:

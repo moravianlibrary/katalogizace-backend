@@ -43,7 +43,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             raise e
 
         images_for_extraction = [
-            f"{input.book_id}/processed/{img.id}.jpg"
+            f"{input.book_id}/processed/{img.image_id}.jpg"
             for img in workflow_ctx.images
             if img.page_type == "Impressum"
             or img.page_type == "TitlePage"
@@ -77,6 +77,9 @@ def register(workflow, services: WorkflowServices, parents=None):
             #     extracted_bibliography_data,
             # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
+            await services.db_book_service.update_book_metadata(
+                input.book_id, extracted_bibliography_data
+            )
             workflow_ctx.responsible_persons = assign_name_roles(
                 extracted_bibliography_data,
                 udpipe_service_url=services.udpipe_service_url,
