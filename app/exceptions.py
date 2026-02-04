@@ -6,6 +6,14 @@ class BookNotFoundError(Exception):
         super().__init__(f"Book with id {book_id} not found")
 
 
+class BookCreationError(Exception):
+    """Raised when book creation fails."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"Failed to create book: {reason}")
+
+
 class BatchNotFoundError(Exception):
     """Raised when a batch is not found."""
 
@@ -120,3 +128,11 @@ class UserCreationError(Exception):
     def __init__(self, email: str):
         self.email = email
         super().__init__(f"Failed to create user with email {email}")
+
+
+class BatchCreationError(Exception):
+    """Raised when batch creation fails."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"Failed to create batch: {reason}")

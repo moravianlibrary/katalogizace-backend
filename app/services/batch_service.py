@@ -10,6 +10,7 @@ from app.schemas.batch import (
     BatchUpdate,
 )
 from typing import Annotated
+from app.exceptions import BatchCreationError, BatchNotFoundError
 
 
 class BatchService:
@@ -25,18 +26,20 @@ class BatchService:
         new_batch = await self.batch_repository.create_batch(
             batch=batch_data, created_by=created_by, state=BatchState.CREATED
         )
+        if not new_batch:
+            raise BatchCreationError("Database insertion failed")
         new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
         return new_batch_info
 
     async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks | None:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
         if not batch:
-            return None
+            raise BatchNotFoundError(batch_id)
         return BatchInfoWithBooks.model_validate(batch, from_attributes=True)
 
     async def get_batches_paginated(
         self, page: int = 1, page_size: int = 20, email: str | None = None
-    ) -> tuple[list[BatchInfoWithBooks], int]:
+    ) -> tuple[list[BatchInfoWithBooks], int, bool, bool]:
         batches, total_count = await self.batch_repository.get_batches_paginated(
             page=page, page_size=page_size, email=email
         )
@@ -44,7 +47,9 @@ class BatchService:
             BatchInfoWithBooks.model_validate(batch, from_attributes=True)
             for batch in batches
         ]
-        return batch_infos, total_count
+        has_next = (page * page_size) < total_count
+        has_prev = page > 1
+        return (batch_infos, total_count, has_next, has_prev)
 
     async def update_batch(
         self, batch_id: int, batch_update_data: BatchUpdate
@@ -53,7 +58,7 @@ class BatchService:
             batch_id, batch_update_data
         )
         if not updated_batch:
-            return None
+            raise BatchNotFoundError(batch_id)
         return BatchInfo.model_validate(updated_batch, from_attributes=True)
 
     async def delete_batch(
@@ -61,13 +66,12 @@ class BatchService:
         batch_id: int,
     ) -> bool:
         existing_batch = await self.batch_repository.get_batch_by_id(batch_id)
-        batch_with_books = (
-            BatchInfoWithBooks.model_validate(existing_batch, from_attributes=True)
-            if existing_batch
-            else None
+
+        if not existing_batch:
+            raise BatchNotFoundError(batch_id)
+        batch_with_books = BatchInfoWithBooks.model_validate(
+            existing_batch, from_attributes=True
         )
-        if not existing_batch or not batch_with_books:
-            return False
 
         batch_book_ids = batch_with_books.book_ids
         deleted = await self.batch_repository.delete_batch(batch_id)

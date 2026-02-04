@@ -38,3 +38,7 @@ class Batch(Base):
     created_by: Mapped[str] = mapped_column(
         String(255), ForeignKey("users.email", ondelete="SET NULL")
     )
+
+    @property
+    def book_ids(self) -> list[int]:
+        return [book.id for book in self.books]

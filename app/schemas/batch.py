@@ -15,7 +15,7 @@ class BatchNameDescription(BaseModel):
 
 
 class BatchInfo(BaseModel):
-    id: int
+    batch_id: int = Field(alias="id", serialization_alias="batch_id")
     name: str
     description: str | None = None
     created_by: str  # user email

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from typing import Annotated
 
 from app.api.authz import PermissionChecker
@@ -31,18 +31,7 @@ async def create_batch(
     """
     Create a new batch.
     """
-    batch = await batch_service.create_batch(batch_data, created_by=current_user.email)
-
-    if not batch:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create batch",
-        )
-
-    logger.info(
-        f"Batch with name {batch.name} and ID {batch.id} created by {current_user}"
-    )
-    return batch
+    return await batch_service.create_batch(batch_data, created_by=current_user.email)
 
 
 @router.get(
@@ -63,11 +52,9 @@ async def get_batches_paginated(
     Retrieve all batches.
     """
     email = current_user.email if filter_owned_by_user else None
-    batches, total = await batch_service.get_batches_paginated(
+    batches, total, has_next, has_prev = await batch_service.get_batches_paginated(
         page=page, page_size=page_size, email=email
     )
-    has_next = (page * page_size) < total
-    has_prev = page > 1
 
     return PaginatedBatchesResponse(
         batches=batches,
@@ -95,14 +82,7 @@ async def get_batch(
     Retrieve a specific batch by its ID.
     """
 
-    batch = await batch_service.get_batch_by_id(batch_id)
-    print(batch)
-    if not batch:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Batch with ID {batch_id} not found.",
-        )
-    return batch
+    return await batch_service.get_batch_by_id(batch_id)
 
 
 @router.patch(
@@ -121,15 +101,7 @@ async def update_batch(
     """
     Update a batch's metadata (name and/or description).
     """
-    batch = await batch_service.update_batch(batch_id, update_data)
-    if not batch:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Batch with ID {batch_id} not found.",
-        )
-
-    logger.info(f"Batch {batch_id} updated by {current_user.email}")
-    return batch
+    return await batch_service.update_batch(batch_id, update_data)
 
 
 @router.delete(
@@ -147,27 +119,4 @@ async def delete_batch(
     """
     Delete a batch including all its books.
     """
-    batch = await batch_service.get_batch_by_id(batch_id)
-    if not batch:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Batch with ID {batch_id} not found.",
-        )
-
-    try:
-        await batch_service.delete_batch(batch_id)
-        logger.info(f"Batch {batch_id} deleted by {current_user.email}")
-        return {
-            "result": f"Batch {batch_id} deleted successfully",
-        }
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-    except Exception as e:
-        logger.error(f"Failed to delete batch {batch_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete batch",
-        )
+    return await batch_service.delete_batch(batch_id)

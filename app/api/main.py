@@ -8,6 +8,8 @@ from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
 from .routers.admin import router as admin_router
 from app.exceptions import (
+    BatchCreationError,
+    BookCreationError,
     BookNotFoundError,
     BatchNotFoundError,
     BookNoImagesError,
@@ -59,6 +61,20 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # ty
 async def book_not_found_handler(request: Request, exc: BookNotFoundError):
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+async def book_creation_error_handler(request: Request, exc: BookCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+async def batch_creation_error_handler(request: Request, exc: BatchCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": str(exc)},
     )
 
