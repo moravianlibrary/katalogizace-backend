@@ -2,6 +2,7 @@ import math
 from app.services.book_service import BookService
 import logging
 from typing import Optional
+from app.repositories.city_marc_repository import CityMARCRepository
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.MARC.fields import (
     MARCField,
@@ -24,7 +25,6 @@ from app.workflows.tasks.query_catalogues.query_SKC import (
     validate_isbn,
 )
 from app.workflows.config import LibraryConfig
-from polars import DataFrame
 from .field_008 import assign_country_code
 
 from app.schemas.protocols import LLMClient
@@ -146,20 +146,20 @@ def assign_f041_language(
         ...
 
 
-def assign_f044_country_code(
-    cities_MARC_lookup: DataFrame,
+async def assign_f044_country_code(
+    city_marc_repository: CityMARCRepository,
     places_of_publishing: Optional[list[str]],
     udpipe_service_url: str,
     llm_client: LLMClient,
     llm_model: str,
 ) -> Optional[MARCField]:
     """
-    Creates the MARC 044 field for country of publication information. Based on the extracted places of publishing data.
-
+    Creates the MARC 044 field for country code based on place of publishing.
     Args:
-        cities_MARC_lookup: Polars DataFrame with city names and corresponding MARC country codes.
-        f008: The MARC 008 control field
-        places_of_publishing: List of places of publishing
+        city_marc_repository: Repository for looking up country codes
+        places_of_publishing: The place of publishing extracted from the book
+    Returns:
+        MARCField object representing the 044 field
     """
     if not places_of_publishing:
         return None
@@ -174,7 +174,7 @@ def assign_f044_country_code(
                 place, llm_client, llm_model
             )
 
-        country_code = assign_country_code(cities_MARC_lookup, normalized_name)
+        country_code = await assign_country_code(city_marc_repository, normalized_name)
         if country_code.strip():
             country_codes.add(country_code)
 
@@ -783,20 +783,18 @@ def assign_f020_isbn(
     return create_isbn_field(isbn)
 
 
-def assign_f008_control_field(
+async def assign_f008_control_field(
     extracted_bib_data: BibliographyRecord,
-    cities_MARC_lookup: DataFrame,
+    city_marc_repository: CityMARCRepository,
     udpipe_service_url: str,
     llm_client: LLMClient,
     llm_model: str,
 ) -> MARC008Field:
     """
-    Assigns the MARC 008 control field based on extracted bibliography data.
-    Mostly placeholder for now.
+    Creates the MARC 008 control field based on extracted bibliographic data.
     Args:
-
-        extracted_bib_data: The extracted bibliography data
-        processed_image_names: List of processed image filenames for the book
+        extracted_bib_data: The extracted bibliographic data
+        city_marc_repository: Repository for looking up country codes
     Returns:
         MARC008Field object representing the 008 control field
     """
@@ -823,7 +821,7 @@ def assign_f008_control_field(
                 llm_client,
                 llm_model,
             )
-        place_code = assign_country_code(cities_MARC_lookup, normalized_place)
+        place_code = await assign_country_code(city_marc_repository, normalized_place)
 
     literary_form = "0"  # TODO
 
@@ -1034,7 +1032,7 @@ def assign_f005_current_date_time() -> MARCSpecialField:
 
 async def assign_fields(
     workflow_ctx: WorkflowContext,
-    cities_MARC_lookup: DataFrame,
+    city_marc_repository: CityMARCRepository,
     SKC_connection,
     library_config: LibraryConfig,
     text_model: str,
@@ -1062,9 +1060,9 @@ async def assign_fields(
     f005 = assign_f005_current_date_time()
     if f005 is not None:
         workflow_ctx.special_fields.setdefault("005", []).append(f005)
-    f008 = assign_f008_control_field(
+    f008 = await assign_f008_control_field(
         extracted_bibliography_data,
-        cities_MARC_lookup,
+        city_marc_repository,
         udpipe_service_url,
         llm_client,
         text_model,
@@ -1094,8 +1092,8 @@ async def assign_fields(
         workflow_ctx.fields.setdefault("041", []).append(f041)
 
     if len(extracted_bibliography_data.places_of_publishing or []) > 1:
-        f044 = assign_f044_country_code(
-            cities_MARC_lookup,
+        f044 = await assign_f044_country_code(
+            city_marc_repository,
             extracted_bibliography_data.places_of_publishing,
             udpipe_service_url,
             llm_client,

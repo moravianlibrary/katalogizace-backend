@@ -87,7 +87,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             with services.get_skc_connection() as SKC_connection:
                 await assign_fields(
                     workflow_ctx,
-                    services.cities_MARC_lookup,
+                    services.city_marc_repository,
                     SKC_connection,
                     services.library_config,
                     text_model=services.text_model,

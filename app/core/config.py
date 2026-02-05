@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 import os
 
@@ -28,6 +29,13 @@ class Settings(BaseSettings):
     database_uri: str = os.getenv(
         "POSTGRES_URI", "postgresql+asyncpg://app:password@localhost:5432/app"
     )
+
+    @field_validator("database_uri", mode="before")
+    @classmethod
+    def assemble_db_connection(cls, v: str | None) -> str:
+        if v and v.startswith("postgresql://"):
+            return v.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return v
 
 
 settings = Settings()

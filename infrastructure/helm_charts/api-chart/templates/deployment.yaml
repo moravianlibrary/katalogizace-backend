@@ -53,6 +53,11 @@ spec:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
               key: MINIO_ROOT_PASSWORD
+        - name: POSTGRES_URI
+          valueFrom:
+            secretKeyRef:
+              name: pgdatabase-cluster-app
+              key: uri
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:
             secretKeyRef:
@@ -60,13 +65,7 @@ spec:
               key: HATCHET_CLIENT_TOKEN
         - name: MINIO_BUCKET_NAME
           value: {{ .Values.minio.imagesBucketName | quote }}
-        - name: MONGODB_URI
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.mongodb.secretName }}
-              key: connectionString.standard
-        - name: MONGODB_DB
-          value: {{ .Values.mongodb.dbName | quote }}
+        - name: POSTGRESQL_URL
         - name: PASSWD_SECRET_KEY
           valueFrom:
             secretKeyRef:
