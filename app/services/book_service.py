@@ -2,12 +2,14 @@ from typing import Annotated, Optional
 from app.api.deps import get_minio_client
 from app.minio_storage.MinIOClient import MinIOClient
 from app.repositories.book_repository import BookRepository
+from app.repositories.warning_repository import WarningRepository
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.api.responses import (
+    BookImageDeleteResponse,
     BookUploadResponse,
     BookImageUploadResponse,
     CandidateProvenanceResponse,
@@ -21,6 +23,7 @@ from app.exceptions import (
     BookNoImagesError,
     WorkflowStartError,
     ImageUploadError,
+    ImageDeleteError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
@@ -33,6 +36,8 @@ import os
 import io
 import logging
 
+from app.services.image_service import ImageService
+
 logger = logging.getLogger(__name__)
 
 
@@ -40,9 +45,11 @@ class BookService:
     def __init__(
         self,
         book_repository: Annotated[BookRepository, Depends(BookRepository)],
+        warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
         minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
     ):
         self.book_repository = book_repository
+        self.warning_repository = warning_repository
         self.minio_storage_client = minio_storage_client
 
     async def get_books_paginated(
@@ -183,6 +190,25 @@ class BookService:
                 )
             raise e
 
+    async def delete_book_image(
+        self, book_id: int, image_id: int, image_service: ImageService, db
+    ) -> BookImageDeleteResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            self.minio_storage_client.delete_book_image(book_id, str(image_id))
+            deleted = await image_service.delete_book_image(image_id)
+        except ClientError as e:
+            logger.error(
+                f"Failed to delete image {image_id} for book {book_id}: {str(e)}"
+            )
+            raise ImageDeleteError(book_id, image_id, str(e))
+        return BookImageDeleteResponse(
+            book_id=book.book_id, image_id=image_id, deleted=deleted
+        )
+
     async def start_book_workflow(self, book_id: int) -> BookUploadResponse:
         from app.workflows.workflow import digitization_workflow
 
@@ -277,28 +303,14 @@ class BookService:
         )
 
     async def get_book_result(self, book_id: int) -> BookResultResponse:
-        book = await self.get_book_by_id(book_id)
+        book: BookRecord | None = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
 
         if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
             raise BookProcessingIncompleteError(book.book_id, book.process_state)
 
-        return BookResultResponse(
-            book_id=book.book_id,
-            process_state=book.process_state,
-            record_state=book.record_state,
-            provenance=book.provenance,
-            images=book.images,
-            batch_id=book.batch_id,
-            images_bucket=book.images_bucket,
-            extracted_MARC_record=book.extracted_MARC_record,
-            existing_MARC_records=book.existing_MARC_records,
-            last_edited_record=book.last_edited_record,
-            created_at=book.created_at,
-            modified_at=book.modified_at,
-            error_message=book.error_message,
-        )
+        return BookResultResponse(**book.model_dump())
 
     async def delete_book(self, book_id: int) -> bool:
         book = await self.book_repository.get_book_by_id(book_id)
@@ -386,3 +398,21 @@ class BookService:
         except ClientError as e:
             logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageUploadError(f"book_{book_id}_image", str(e))
+
+    async def get_book_warnings(self, book_id: int) -> list[str]:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        return book.warnings
+
+    async def add_book_warning(self, book_id: int, warning: str) -> None:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        await self.warning_repository.create_warning(book_id, warning)
+
+    async def remove_book_warning(self, book_id: int, warning_id: int) -> None:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        await self.warning_repository.delete_warning(book_id, warning_id)

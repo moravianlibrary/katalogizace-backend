@@ -2,6 +2,7 @@ from app.models.user import User, Role, Permission
 from app.models.image import Image
 from app.models.batch import Batch, BatchState
 from app.models.book import Book
+from app.models.warnings import BookWarning
 
 __all__ = [
     "User",
@@ -11,4 +12,5 @@ __all__ = [
     "BatchState",
     "Book",
     "Image",
+    "BookWarning",
 ]

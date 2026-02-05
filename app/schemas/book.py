@@ -72,6 +72,7 @@ class BookRecord(BookRecordInfo):
     existing_MARC_records: list[ExistingMARCRecord] = Field(default_factory=list)
     last_edited_record: Optional[ExistingMARCRecord] = None
     provenance: dict[str, list[Step]] = Field(default_factory=dict)
+    warnings: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_orm_model(cls, book: "BookModel") -> "BookRecord":
@@ -99,6 +100,7 @@ class BookRecord(BookRecordInfo):
                     Step.model_validate(step) for step in steps_data
                 ]
 
+        warnings = [warning.warning for warning in (book.warnings or [])]
         return cls(
             book_id=book.id,
             batch_id=book.batch_id,
@@ -107,6 +109,7 @@ class BookRecord(BookRecordInfo):
             process_state=book.process_state,
             record_state=book.record_state,
             images=images,
+            warnings=warnings,
             title=book.title,
             author=book.author,
             year_of_publishing=book.year_of_publishing,

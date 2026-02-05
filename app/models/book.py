@@ -11,6 +11,7 @@ from sqlalchemy.orm import relationship
 if TYPE_CHECKING:
     from .batch import Batch
     from .image import Image
+    from .warnings import BookWarning
 
 
 class Book(Base):
@@ -34,6 +35,9 @@ class Book(Base):
         server_default=RecordState.NEW.value,
     )
     images: Mapped[list["Image"]] = relationship(
+        back_populates="book", cascade="all, delete-orphan", lazy="selectin"
+    )
+    warnings: Mapped[list["BookWarning"]] = relationship(
         back_populates="book", cascade="all, delete-orphan", lazy="selectin"
     )
     hatchet_workflow_id: Mapped[Optional[str]] = mapped_column(
