@@ -6,6 +6,7 @@ from openai.types.chat import ChatCompletionMessageParam
 import logging
 from app.repositories.book_repository import BookRepository
 from app.repositories.image_repository import ImageRepository
+from app.repositories.warning_repository import WarningRepository
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
@@ -58,8 +59,10 @@ class WorkflowServices:
 
         book_repository = BookRepository(db=self.db_session)
         image_repository = ImageRepository(db=self.db_session)
-
-        self.db_book_service = BookService(book_repository, self.storage)
+        warning_repository = WarningRepository(db=self.db_session)
+        self.db_book_service = BookService(
+            book_repository, warning_repository, self.storage
+        )
         self.image_service = ImageService(image_repository=image_repository)
 
         self.connection_pool = Z3950ConnectionPool()

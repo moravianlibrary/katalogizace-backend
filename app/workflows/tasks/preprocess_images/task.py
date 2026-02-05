@@ -136,7 +136,7 @@ def register(workflow, services: WorkflowServices):
         images_data = [
             (
                 page_type_data.image_id,
-                page_type_data.page_type if page_type_data.page_type else None,
+                str(page_type_data.page_type) if page_type_data.page_type else None,
             )
             for page_type_data in page_types
         ]

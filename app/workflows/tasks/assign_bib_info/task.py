@@ -85,13 +85,14 @@ def register(workflow, services: WorkflowServices, parents=None):
                 udpipe_service_url=services.udpipe_service_url,
             )
             with services.get_skc_connection() as SKC_connection:
-                assign_fields(
+                await assign_fields(
                     workflow_ctx,
                     services.cities_MARC_lookup,
                     SKC_connection,
                     services.library_config,
                     text_model=services.text_model,
                     udpipe_service_url=services.udpipe_service_url,
+                    book_service=services.db_book_service,
                     llm_client=llm_client,
                 )
 

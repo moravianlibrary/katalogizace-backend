@@ -1,3 +1,5 @@
+import math
+from app.services.book_service import BookService
 import logging
 from typing import Optional
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
@@ -848,23 +850,43 @@ def assign_f008_control_field(
     return field_008
 
 
-def assign_f300_physical_description(
+async def assign_f300_physical_description(
     physical_description: Optional[PhysicalDescription],
     illustrated: bool,
+    book_service: BookService,
+    book_id: int,
 ) -> Optional[MARCField]:
     if physical_description is None:
         return None
+    subfields = []
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
         description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
     )
+
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
         description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
     )
     steps = [step_extraction, step_assignment]
-    subfields = []
+
+    if physical_description.height is None:
+        await book_service.add_book_warning(
+            book_id, "Fyzický popis (pole 300): $c rozměr nebyl změřen."
+        )
+    else:
+        height = physical_description.height
+        height = math.ceil(height) if height >= 10 else math.floor(height * 10.0)
+        unit = "cm" if height >= 10 else "mm"
+        subfield_c = MARCSubfield(code="c", value=f"{height} {unit}")
+        subfields.append(subfield_c)
+        step_height_extraction = Step(
+            kind=StepKind.EXTRACTION,
+            description=f"Fyzický popis: výška '{physical_description.height}', změřena z fotografií.",
+        )
+        steps.append(step_height_extraction)
+    steps.append(step_assignment)
     if illustrated:
         steps.append(
             Step(
@@ -1010,13 +1032,14 @@ def assign_f005_current_date_time() -> MARCSpecialField:
     return field_f005
 
 
-def assign_fields(
+async def assign_fields(
     workflow_ctx: WorkflowContext,
     cities_MARC_lookup: DataFrame,
     SKC_connection,
     library_config: LibraryConfig,
     text_model: str,
     llm_client: LLMClient,
+    book_service: BookService,
     udpipe_service_url: str = "http://localhost:8001",
 ):
     """
@@ -1109,8 +1132,11 @@ def assign_fields(
         workflow_ctx.fields.setdefault("264", []).append(f264)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
-    f300 = assign_f300_physical_description(
-        workflow_ctx.physical_description, illustrated
+    f300 = await assign_f300_physical_description(
+        workflow_ctx.physical_description,
+        illustrated,
+        book_service,
+        workflow_ctx.book_id,
     )
     if f300 is not None:
         workflow_ctx.fields.setdefault("300", []).append(f300)

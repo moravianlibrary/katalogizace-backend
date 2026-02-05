@@ -2,7 +2,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class PhysicalDescription(BaseModel):
+class PhysicalDescriptionLLM(BaseModel):
     last_page_number: int = Field(
         ...,
         description="The page number extracted from the last numbered page.",
@@ -10,4 +10,15 @@ class PhysicalDescription(BaseModel):
     pagination_type: Literal["arabic", "roman", "mixed"] = Field(
         ...,
         description="The type of pagination used on the last numbered page.",
+    )
+
+
+class PhysicalDescription(PhysicalDescriptionLLM):
+    height: int | None = Field(
+        ...,
+        description="The height of the document.",
+    )
+    width: int | None = Field(
+        ...,
+        description="The width of the document.",
     )
