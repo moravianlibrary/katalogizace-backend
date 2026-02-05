@@ -57,6 +57,18 @@ class ImageUploadError(Exception):
         super().__init__(f"Failed to upload image {filename}: {reason}")
 
 
+class ImageDeleteError(Exception):
+    """Raised when image deletion fails."""
+
+    def __init__(self, book_id: int, image_id: int, reason: str):
+        self.book_id = book_id
+        self.image_id = image_id
+        self.reason = reason
+        super().__init__(
+            f"Failed to delete image {image_id} for book {book_id}: {reason}"
+        )
+
+
 class BookProcessingIncompleteError(Exception):
     """Raised when attempting to access results before processing is complete."""
 

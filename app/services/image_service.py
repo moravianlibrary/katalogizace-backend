@@ -61,6 +61,12 @@ class ImageService:
         """
         return await self.image_repository.create_book_images(book_id, count)
 
+    async def delete_book_image(self, image_id: int) -> bool:
+        """
+        Delete image record from the database
+        """
+        return await self.image_repository.delete_image(image_id)
+
     async def commit_images(self):
         """Commit image creation transaction"""
         await self.image_repository.commit_images()

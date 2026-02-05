@@ -35,6 +35,12 @@ class BookImageUploadResponse(BaseModel):
     image_id: int
 
 
+class BookImageDeleteResponse(BookImageUploadResponse):
+    """Response model for book image deletion."""
+
+    deleted: bool
+
+
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 

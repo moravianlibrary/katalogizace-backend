@@ -76,6 +76,15 @@ class ImageRepository:
 
         return new_images
 
+    async def delete_image(self, image_id: int) -> bool:
+        image = await self.db.get(Image, image_id)
+        if not image:
+            return False
+
+        await self.db.delete(image)
+        await self.db.commit()
+        return True
+
     async def commit_images(self):
         """Commit the image creation transaction"""
         await self.db.commit()

@@ -121,6 +121,18 @@ class MinIOClient:
         except Exception:
             return None
 
+    def delete_book_image(self, book_id: int, image_id: str):
+        image_types = ["raw", "processed", "thumbnails"]
+        for image_type in image_types:
+            object_name = f"{book_id}/{image_type}/{image_id}.jpg"
+            try:
+                self.client.delete_object(Bucket=self.bucket_name, Key=object_name)
+            except ClientError as e:
+                logger.error(
+                    f"Error deleting image {object_name} from bucket {self.bucket_name}: {e}"
+                )
+                raise e
+
     def delete_book_images(self, book_id: int):
         prefix = f"{book_id}/"
         response = self.client.list_objects_v2(Bucket=self.bucket_name, Prefix=prefix)

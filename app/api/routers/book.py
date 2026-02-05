@@ -16,6 +16,7 @@ from app.api.deps import get_db
 from app.api.auth_operations import get_current_user
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.api.responses import (
+    BookImageDeleteResponse,
     PaginatedBooksResponse,
     BookCreateResponse,
     BookImageUploadResponse,
@@ -123,6 +124,28 @@ async def upload_book_image(
     Upload a single image for an existing book record.
     """
     return await book_service.upload_book_image(book_id, image_file, image_service, db)
+
+
+@router.delete(
+    "/{book_id}/{image_id}/delete-image",
+    response_model=BookImageDeleteResponse,
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+    ],
+)
+async def delete_book_image(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    book_service: Annotated[BookService, Depends(BookService)],
+    image_service: Annotated[ImageService, Depends(ImageService)],
+    book_id: Annotated[int, Path(description="The UUID of the book")],
+    image_id: Annotated[int, Path(description="The UUID of the image file")],
+    db=Depends(get_db),
+):
+    """
+    Delete a single image from an existing book record.
+    """
+    return await book_service.delete_book_image(book_id, image_id, image_service, db)
 
 
 @router.post(
@@ -279,7 +302,11 @@ async def get_book_result(
     Returns the MARC record if available. Returns 404 if book doesn't exist,
     or 409 if the book processing is not yet completed.
     """
-    return await book_service.get_book_result(book_id)
+    result = await book_service.get_book_result(book_id)
+    from rich import print
+
+    print(result)
+    return result
 
 
 @router.get(
