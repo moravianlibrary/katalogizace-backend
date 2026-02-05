@@ -28,6 +28,9 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 import os
+from app.logs import setup_logging
+
+setup_logging()
 
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)

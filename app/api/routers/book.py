@@ -302,11 +302,7 @@ async def get_book_result(
     Returns the MARC record if available. Returns 404 if book doesn't exist,
     or 409 if the book processing is not yet completed.
     """
-    result = await book_service.get_book_result(book_id)
-    from rich import print
-
-    print(result)
-    return result
+    return await book_service.get_book_result(book_id)
 
 
 @router.get(

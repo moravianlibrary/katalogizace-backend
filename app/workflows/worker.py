@@ -1,6 +1,9 @@
 from hatchet_sdk import Hatchet
 import os
 from app.workflows.workflow import digitization_workflow
+from app.logs import setup_logging
+
+setup_logging()
 
 hatchet = Hatchet()
 
