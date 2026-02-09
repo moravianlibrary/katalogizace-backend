@@ -24,10 +24,6 @@ if env_path.exists():
 
 
 class Settings(BaseSettings):
-    mongodb_uri: str = os.getenv(
-        "MONGODB_URI", "mongodb://katalogizace:your-password@mongodb:27017/katalogizace"
-    )
-    mongodb_db: str = os.getenv("MONGODB_DB", "katalogizace_db")
     PASSWD_SECRET_KEY: str | None = os.getenv("PASSWD_SECRET_KEY")
     if not PASSWD_SECRET_KEY:
         raise ValueError("PASSWD_SECRET_KEY environment variable is not set")
