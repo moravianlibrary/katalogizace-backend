@@ -1,21 +1,21 @@
-from app.models.workflow.context import WorkflowContext
-from app.models.MARC.fields import (
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.MARC.fields import (
     MARCField,
     MARCFieldCandidate,
     FeatureValue,
     MARCFieldValue,
     MARCSubfield,
 )
-from app.models.workflow.provenance import Step, StepKind
-from app.models.catalogues.authority import PersonRecord, ResponsiblePerson
-from app.models.catalogues.authority import Role
+from app.schemas.workflow.provenance import Step, StepKind
+from app.schemas.catalogues.authority import PersonRecord, ResponsiblePerson
+from app.schemas.catalogues.authority import Role
 from app.workflows.workflow_services import WorkflowServices
-from app.models.catalogues.disambiguate import (
+from app.schemas.catalogues.disambiguate import (
     PersonDisambiguationRecordOutput,
 )
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
-from app.models.catalogues.viaf import ViafPersonRecord
+from app.schemas.catalogues.viaf import ViafPersonRecord
 from app.workflows.helpers import NameConverter
 from .extract_person_info import extract_person_info
 from .query_person_viaf import search_viaf_for_person

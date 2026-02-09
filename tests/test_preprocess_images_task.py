@@ -15,6 +15,8 @@ def mock_llm_client():
 
 class TestPreprocessImagesTask:
     def test_assign_page_types(self):
+        from app.schemas.workflow.image import PageType
+
         page_images_names = ["img1.jpg", "img2.jpg", "img3.jpg"]
         classification = BookImagesClassificationList(
             image_classification=["TitlePage", "TableOfContents", "FrontCover"]
@@ -23,11 +25,11 @@ class TestPreprocessImagesTask:
 
         assert len(result) == 3
         assert result[0].image_id == "img1.jpg"
-        assert result[0].page_type == "TitlePage"
+        assert result[0].page_type == PageType.TITLE_PAGE
         assert result[1].image_id == "img2.jpg"
-        assert result[1].page_type == "TableOfContents"
+        assert result[1].page_type == PageType.TABLE_OF_CONTENTS
         assert result[2].image_id == "img3.jpg"
-        assert result[2].page_type == "FrontCover"
+        assert result[2].page_type == PageType.FRONT_COVER
 
     def test_classify_images(self, mock_llm_client):
         img1 = Image.new("RGB", (10, 10), color="red")

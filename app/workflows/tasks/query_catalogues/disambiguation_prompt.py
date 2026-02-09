@@ -1,9 +1,9 @@
-from app.models.catalogues.disambiguate import (
+from app.schemas.catalogues.disambiguate import (
     PersonDisambiguationOutput,
 )
-from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.catalogues.authority import PersonRecord
-from app.models.catalogues.authority import Role
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.catalogues.authority import PersonRecord
+from app.schemas.catalogues.authority import Role
 
 
 def get_person_disambiguation_prompt(

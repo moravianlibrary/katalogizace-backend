@@ -1,6 +1,6 @@
 from typing import Dict, Any, List, Optional, Union
 import logging
-from app.models.catalogues.quality import (
+from app.schemas.catalogues.quality import (
     BookRecordAssessment,
     RuleMandatoriness,
     QualityScore,

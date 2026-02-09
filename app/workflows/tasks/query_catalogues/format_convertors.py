@@ -1,6 +1,6 @@
 from typing import Any, Optional
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.catalogues.quality import (
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.catalogues.quality import (
     QualityScore,
 )
 from typing import List

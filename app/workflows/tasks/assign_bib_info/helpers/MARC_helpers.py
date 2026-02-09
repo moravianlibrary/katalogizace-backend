@@ -1,7 +1,10 @@
+import math
+from app.services.book_service import BookService
 import logging
 from typing import Optional
-from app.models.domain.bibliography_extraction import BibliographyRecord
-from app.models.MARC.fields import (
+from app.repositories.city_marc_repository import CityMARCRepository
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.MARC.fields import (
     MARCField,
     MARCSpecialField,
     MARCSubfield,
@@ -10,22 +13,21 @@ from app.models.MARC.fields import (
     MARCFieldCandidate,
 )
 from datetime import datetime
-from app.models.workflow.context import WorkflowContext
-from app.models.catalogues.authority import ResponsiblePerson, Role
-from app.models.workflow.provenance import Step, StepKind, Stage
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.catalogues.authority import ResponsiblePerson, Role
+from app.schemas.workflow.provenance import Step, StepKind, Stage
 from app.workflows.helpers.udpipe import normalize_publishing_place_udpipe
 from .llm_helpers import normalize_publishing_place_llm
 from app.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
 from PyZ3950 import zoom
-from app.models.workflow.physical_description import PhysicalDescription
+from app.schemas.workflow.physical_description import PhysicalDescription
 from app.workflows.tasks.query_catalogues.query_SKC import (
     validate_isbn,
 )
 from app.workflows.config import LibraryConfig
-from polars import DataFrame
 from .field_008 import assign_country_code
 
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 from app.workflows.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
     normalize_series_name_llm,
@@ -144,20 +146,20 @@ def assign_f041_language(
         ...
 
 
-def assign_f044_country_code(
-    cities_MARC_lookup: DataFrame,
+async def assign_f044_country_code(
+    city_marc_repository: CityMARCRepository,
     places_of_publishing: Optional[list[str]],
     udpipe_service_url: str,
     llm_client: LLMClient,
     llm_model: str,
 ) -> Optional[MARCField]:
     """
-    Creates the MARC 044 field for country of publication information. Based on the extracted places of publishing data.
-
+    Creates the MARC 044 field for country code based on place of publishing.
     Args:
-        cities_MARC_lookup: Polars DataFrame with city names and corresponding MARC country codes.
-        f008: The MARC 008 control field
-        places_of_publishing: List of places of publishing
+        city_marc_repository: Repository for looking up country codes
+        places_of_publishing: The place of publishing extracted from the book
+    Returns:
+        MARCField object representing the 044 field
     """
     if not places_of_publishing:
         return None
@@ -172,7 +174,7 @@ def assign_f044_country_code(
                 place, llm_client, llm_model
             )
 
-        country_code = assign_country_code(cities_MARC_lookup, normalized_name)
+        country_code = await assign_country_code(city_marc_repository, normalized_name)
         if country_code.strip():
             country_codes.add(country_code)
 
@@ -781,20 +783,18 @@ def assign_f020_isbn(
     return create_isbn_field(isbn)
 
 
-def assign_f008_control_field(
+async def assign_f008_control_field(
     extracted_bib_data: BibliographyRecord,
-    cities_MARC_lookup: DataFrame,
+    city_marc_repository: CityMARCRepository,
     udpipe_service_url: str,
     llm_client: LLMClient,
     llm_model: str,
 ) -> MARC008Field:
     """
-    Assigns the MARC 008 control field based on extracted bibliography data.
-    Mostly placeholder for now.
+    Creates the MARC 008 control field based on extracted bibliographic data.
     Args:
-
-        extracted_bib_data: The extracted bibliography data
-        processed_image_names: List of processed image filenames for the book
+        extracted_bib_data: The extracted bibliographic data
+        city_marc_repository: Repository for looking up country codes
     Returns:
         MARC008Field object representing the 008 control field
     """
@@ -821,7 +821,7 @@ def assign_f008_control_field(
                 llm_client,
                 llm_model,
             )
-        place_code = assign_country_code(cities_MARC_lookup, normalized_place)
+        place_code = await assign_country_code(city_marc_repository, normalized_place)
 
     literary_form = "0"  # TODO
 
@@ -848,23 +848,43 @@ def assign_f008_control_field(
     return field_008
 
 
-def assign_f300_physical_description(
+async def assign_f300_physical_description(
     physical_description: Optional[PhysicalDescription],
     illustrated: bool,
+    book_service: BookService,
+    book_id: int,
 ) -> Optional[MARCField]:
     if physical_description is None:
         return None
+    subfields = []
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
         description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
     )
+
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
         description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
     )
     steps = [step_extraction, step_assignment]
-    subfields = []
+
+    if physical_description.height is None:
+        await book_service.add_book_warning(
+            book_id, "Fyzický popis (pole 300): $c rozměr nebyl změřen."
+        )
+    else:
+        height = physical_description.height
+        height = math.ceil(height) if height >= 10 else math.floor(height * 10.0)
+        unit = "cm" if height >= 10 else "mm"
+        subfield_c = MARCSubfield(code="c", value=f"{height} {unit}")
+        subfields.append(subfield_c)
+        step_height_extraction = Step(
+            kind=StepKind.EXTRACTION,
+            description=f"Fyzický popis: výška '{physical_description.height}', změřena z fotografií.",
+        )
+        steps.append(step_height_extraction)
+    steps.append(step_assignment)
     if illustrated:
         steps.append(
             Step(
@@ -1010,13 +1030,14 @@ def assign_f005_current_date_time() -> MARCSpecialField:
     return field_f005
 
 
-def assign_fields(
+async def assign_fields(
     workflow_ctx: WorkflowContext,
-    cities_MARC_lookup: DataFrame,
+    city_marc_repository: CityMARCRepository,
     SKC_connection,
     library_config: LibraryConfig,
     text_model: str,
     llm_client: LLMClient,
+    book_service: BookService,
     udpipe_service_url: str = "http://localhost:8001",
 ):
     """
@@ -1039,9 +1060,9 @@ def assign_fields(
     f005 = assign_f005_current_date_time()
     if f005 is not None:
         workflow_ctx.special_fields.setdefault("005", []).append(f005)
-    f008 = assign_f008_control_field(
+    f008 = await assign_f008_control_field(
         extracted_bibliography_data,
-        cities_MARC_lookup,
+        city_marc_repository,
         udpipe_service_url,
         llm_client,
         text_model,
@@ -1071,8 +1092,8 @@ def assign_fields(
         workflow_ctx.fields.setdefault("041", []).append(f041)
 
     if len(extracted_bibliography_data.places_of_publishing or []) > 1:
-        f044 = assign_f044_country_code(
-            cities_MARC_lookup,
+        f044 = await assign_f044_country_code(
+            city_marc_repository,
             extracted_bibliography_data.places_of_publishing,
             udpipe_service_url,
             llm_client,
@@ -1109,8 +1130,11 @@ def assign_fields(
         workflow_ctx.fields.setdefault("264", []).append(f264)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
-    f300 = assign_f300_physical_description(
-        workflow_ctx.physical_description, illustrated
+    f300 = await assign_f300_physical_description(
+        workflow_ctx.physical_description,
+        illustrated,
+        book_service,
+        workflow_ctx.book_id,
     )
     if f300 is not None:
         workflow_ctx.fields.setdefault("300", []).append(f300)

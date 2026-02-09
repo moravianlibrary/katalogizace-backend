@@ -32,6 +32,11 @@ dependencies = [
     "ply>=3.11",
     "pyjwt>=2.10.1",
     "pwdlib[argon2]>=0.3.0",
+    "alembic>=1.17.2",
+    "sqlalchemy>=2.0.45",
+    "asyncpg>=0.31.0",
+    "greenlet>=3.3.0",
+    "psycopg2>=2.9.11",
 ]
 
 [dependency-groups]

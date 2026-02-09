@@ -1,17 +1,21 @@
 import os
 from openai import OpenAI
 from app.minio_storage.MinIOClient import MinIOClient
-from pymongo import AsyncMongoClient
 from typing import Iterable, Callable, TypeVar
 from openai.types.chat import ChatCompletionMessageParam
 import logging
-from app.db.DBBookService import DBBookService
+from app.repositories.book_repository import BookRepository
+from app.repositories.image_repository import ImageRepository
+from app.repositories.warning_repository import WarningRepository
+from app.repositories.city_marc_repository import CityMARCRepository
+from app.services.book_service import BookService
+from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
+from app.core.database.db import AsyncSessionLocal
 from PyZ3950 import zoom
 import time
 from pydantic import BaseModel
 from .config import LibraryConfig
-import polars as pl
 from pathlib import Path
 
 ###### Local .env loading ######
@@ -51,39 +55,24 @@ class WorkflowServices:
             )
         )
 
-        mongodb_uri = os.getenv(
-            "MONGODB_URI",
-            "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
-        )
-        db_client = AsyncMongoClient(
-            mongodb_uri,
-            serverSelectionTimeoutMS=5000,
-            uuidRepresentation="standard",
-            # tls=True,
-            # tlsAllowInvalidCertificates=False,
-            # tlsCAFile=certifi.where(),
-        )
+        self.db_session = AsyncSessionLocal()
 
-        mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
-        db = db_client.get_database(mongodb_db)
-        self.db_service = DBBookService(db)
+        book_repository = BookRepository(db=self.db_session)
+        image_repository = ImageRepository(db=self.db_session)
+        warning_repository = WarningRepository(db=self.db_session)
+        self.city_marc_repository = CityMARCRepository(db=self.db_session)
+
+        self.db_book_service = BookService(
+            book_repository, warning_repository, self.storage
+        )
+        self.image_service = ImageService(image_repository=image_repository)
 
         self.connection_pool = Z3950ConnectionPool()
 
-    @property
-    def cities_MARC_lookup(self) -> pl.DataFrame:
-        """Lazy-loaded cities MARC lookup DataFrame"""
-        if self._cities_MARC_lookup is None:
-            import polars as pl
-
-            static_data_path = (
-                Path(__file__).parent.parent
-                / "static_data"
-                / "cities_marc_lookup_expanded.csv"
-            )
-            print(f"Loading cities MARC lookup from {static_data_path}")
-            self._cities_MARC_lookup = pl.read_csv(static_data_path)
-        return self._cities_MARC_lookup
+    async def close(self):
+        """Close database session"""
+        if self.db_session:
+            await self.db_session.close()
 
     def get_aut_connection(self):
         """Get AUT connection from pool"""

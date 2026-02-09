@@ -10,7 +10,7 @@ from fastapi import (
     status,
 )
 from typing import Annotated
-from app.models.schemas.user import User, Permission
+from app.schemas.user.user import UserInfo, UserPermission
 from app.api.authz import PermissionChecker
 from app.api.auth_operations import get_current_user
 from pydantic import BaseModel, Field
@@ -41,7 +41,7 @@ from app.api.deps import (
     get_NKC_zoom_connection,
     get_SUDOC_zoom_connection,
 )
-from app.models.catalogues.z3950 import AUTAttribute
+from app.schemas.catalogues.z3950 import AUTAttribute
 from app.workflows.tasks.query_catalogues.query_AUT import (
     search_for_person_AUT_paginated,
     filter_people_records_100_a,
@@ -49,7 +49,7 @@ from app.workflows.tasks.query_catalogues.query_AUT import (
     search_aut_generic,
 )
 
-from app.models.api.responses import (
+from app.schemas.api.responses import (
     GetRecordByIdResponse,
     PaginatedMARCSearchResponse,
 )
@@ -83,12 +83,14 @@ class AUTMultiSearchRequest(BaseModel):
 @router.get(
     "/AUT/person/{person_name}",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def search_AUT_person(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     person_name: Annotated[
         str, Path(description="The name of the person to search for in AUT")
@@ -158,12 +160,14 @@ async def search_AUT_person(
 @router.get(
     "/AUT/record/{record_id}",
     response_model=GetRecordByIdResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def get_AUT_record_by_id(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     record_id: Annotated[str, Path(description="The ID of the AUT record to retrieve")],
 ):
@@ -184,12 +188,14 @@ async def get_AUT_record_by_id(
 @router.post(
     "/AUT/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def search_AUT_multi(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     search_request: AUTMultiSearchRequest = Body(
         ...,
@@ -293,12 +299,14 @@ async def search_AUT_multi(
 @router.get(
     "/AUT/all_fields",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def search_AUT_all_fields(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     query: Annotated[
         str,
@@ -352,12 +360,14 @@ async def search_AUT_all_fields(
 @router.get(
     "/SKC/record/{SYS}",
     response_model=GetRecordByIdResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def get_SKC_record_by_SYS(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
     SYS: Annotated[
         str,
@@ -381,12 +391,14 @@ async def get_SKC_record_by_SYS(
 @router.get(
     "/SKC/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 def search_SKC_records(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     SKC_connection: Annotated[Connection, Depends(get_SKC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -440,12 +452,14 @@ def search_SKC_records(
 @router.get(
     "/NKC/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 def search_NKC_records(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -499,12 +513,14 @@ def search_NKC_records(
 @router.get(
     "/NKC/record/{record_id}",
     response_model=GetRecordByIdResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 async def get_NKC_record_by_id(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     NKC_connection: Annotated[Connection, Depends(get_NKC_zoom_connection)],
     record_id: Annotated[str, Path(description="The ID of the NKC record to retrieve")],
 ):
@@ -525,12 +541,14 @@ async def get_NKC_record_by_id(
 @router.get(
     "/LOC/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 def search_LOC_records(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     LOC_connection: Annotated[Connection, Depends(get_LOC_zoom_connection)],
     title: Annotated[
         str | None,
@@ -584,12 +602,14 @@ def search_LOC_records(
 @router.get(
     "/DNB/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 def search_DNB_records(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     title: Annotated[
         str | None,
         Query(
@@ -642,12 +662,14 @@ def search_DNB_records(
 @router.get(
     "/SUDOC/search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[Depends(PermissionChecker(required_permissions=[Permission.READ]))],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
 )
 @limiter.limit("30/minute")
 def search_SUDOC_records(
     request: Request,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     SUDOC_connection: Annotated[Connection, Depends(get_SUDOC_zoom_connection)],
     title: Annotated[
         str | None,

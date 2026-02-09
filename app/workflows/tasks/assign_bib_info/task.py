@@ -2,8 +2,8 @@ import logging
 from hatchet_sdk import Context
 from datetime import timedelta
 from app.workflows.workflow_services import WorkflowServices
-from app.models.schemas.book import BookRecord
-from app.models.workflow.context import WorkflowContext
+from app.schemas.book import BookRecord
+from app.schemas.workflow.context import WorkflowContext
 from .prompt import get_extraction_prompt
 from .helpers.image_helpers import download_images, get_images_for_extraction
 from .helpers.llm_helpers import extract_bib_info
@@ -59,9 +59,7 @@ def register(workflow, services: WorkflowServices, parents=None):
         llm_client = services.llm_api
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
-            images = download_images(
-                services.storage, images_for_extraction, input.images_bucket
-            )
+            images = download_images(services.storage, images_for_extraction)
             base64_images = get_images_for_extraction(images)
             extracted_bibliography_data = extract_bib_info(
                 llm_client, services.vision_model, extraction_prompt, base64_images
@@ -79,18 +77,22 @@ def register(workflow, services: WorkflowServices, parents=None):
             #     extracted_bibliography_data,
             # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
+            await services.db_book_service.update_book_metadata(
+                input.book_id, extracted_bibliography_data
+            )
             workflow_ctx.responsible_persons = assign_name_roles(
                 extracted_bibliography_data,
                 udpipe_service_url=services.udpipe_service_url,
             )
             with services.get_skc_connection() as SKC_connection:
-                assign_fields(
+                await assign_fields(
                     workflow_ctx,
-                    services.cities_MARC_lookup,
+                    services.city_marc_repository,
                     SKC_connection,
                     services.library_config,
                     text_model=services.text_model,
                     udpipe_service_url=services.udpipe_service_url,
+                    book_service=services.db_book_service,
                     llm_client=llm_client,
                 )
 

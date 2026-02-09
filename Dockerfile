@@ -19,6 +19,8 @@ RUN uv sync --locked --no-dev
 FROM base AS runner
 
 COPY app /src/app/
+COPY scripts /src/scripts/seed_cities_marc_lookup_table.py
+COPY data /src/data/cities_marc_lookup_expanded.csv
 
 # Create a non-root user
 RUN useradd -m -u 1000 appuser && \

@@ -2,7 +2,7 @@ from PyZ3950 import zoom
 from typing import Optional, Dict, Any, Union
 import logging
 
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
     build_pqf_author_query,

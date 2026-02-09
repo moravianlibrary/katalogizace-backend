@@ -1,10 +1,10 @@
 from typing import Optional
 from hatchet_sdk import Context
 from datetime import timedelta
-from app.models.catalogues.authority import Role
-from app.models.workflow.context import WorkflowContext
+from app.schemas.catalogues.authority import Role
+from app.schemas.workflow.context import WorkflowContext
 from app.workflows.workflow_services import WorkflowServices
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 import logging
 
 import asyncio
@@ -202,7 +202,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     )
 
             if existing_records and isinstance(existing_records, list):
-                await services.db_service.upload_existing_records(
+                await services.db_book_service.update_existing_records(
                     input.book_id, existing_records
                 )
         except Exception as e:

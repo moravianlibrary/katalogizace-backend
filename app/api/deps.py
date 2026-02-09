@@ -1,7 +1,6 @@
 from pwdlib import PasswordHash
 from pydantic_settings import BaseSettings
-from pymongo import AsyncMongoClient
-from contextlib import asynccontextmanager
+from app.core.database.db import AsyncSessionLocal
 import os
 from fastapi.security import (
     HTTPBearer,
@@ -39,7 +38,6 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-client: AsyncMongoClient | None = None
 bearer = HTTPBearer(auto_error=False)
 password_hash = PasswordHash.recommended()
 
@@ -47,34 +45,9 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/login")
 require_token = oauth2_scheme
 
 
-@asynccontextmanager
-async def lifespan(app):
-    print("Starting up and connecting to MongoDB...")
-    global client
-    client = AsyncMongoClient(
-        settings.mongodb_uri,
-        serverSelectionTimeoutMS=5000,
-        uuidRepresentation="standard",
-        # tls=True,
-        # tlsAllowInvalidCertificates=False,
-        # tlsCAFile=certifi.where(),
-    )
-    await client.admin.command("ping")
-
-    # # Create indexes
-    db = client.get_database(settings.mongodb_db)
-    await db["users"].create_index("email", unique=True)
-    await db["batches"].create_index("batch_id", unique=True)
-    await db["book_records"].create_index("book_id", unique=True)
-
-    yield
-    await client.close()
-
-
-def get_db():
-    assert client is not None, "DB client not initialized"
-    db = client.get_database(settings.mongodb_db)
-    return db
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        yield session
 
 
 def get_AUT_zoom_connection():

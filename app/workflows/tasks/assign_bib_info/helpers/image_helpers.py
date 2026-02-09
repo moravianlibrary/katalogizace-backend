@@ -12,12 +12,10 @@ def get_images_for_extraction(images: list[Image]):
     return base64_images
 
 
-def download_images(
-    storage_client: MinIOClient, image_names: list[str], bucket: str = "images"
-) -> list[Image]:
+def download_images(storage_client: MinIOClient, image_names: list[str]) -> list[Image]:
     images = []
     for image_name in image_names:
-        image = storage_client.download_image(bucket, image_name)
+        image = storage_client.download_image(image_name)
         if image is not None:
             images.append(image)
     return images

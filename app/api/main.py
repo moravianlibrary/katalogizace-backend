@@ -1,21 +1,42 @@
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from .deps import get_db, get_minio_client, lifespan
+from .deps import get_db, get_minio_client
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
 from .routers.admin import router as admin_router
+from app.exceptions import (
+    BatchCreationError,
+    BookCreationError,
+    BookNotFoundError,
+    BatchNotFoundError,
+    BookNoImagesError,
+    WorkflowStartError,
+    ImageUploadError,
+    BookProcessingIncompleteError,
+    CandidateNotFoundError,
+    ImageNotFoundError,
+    BookDeletionError,
+    UserAlreadyExistsError,
+    UserNotFoundError,
+    UserCreationError,
+)
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
 import os
+from app.logs import setup_logging
+
+setup_logging()
+
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
-app = FastAPI(title="Katalogizace API", lifespan=lifespan)
+app = FastAPI(title="Katalogizace API")
 
 allowed_origins = os.getenv("WEBAPP_URL_CORS", "*")
 
@@ -40,6 +61,122 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
 
 
+# Global exception middleware
+@app.exception_handler(BookNotFoundError)
+async def book_not_found_handler(request: Request, exc: BookNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+async def book_creation_error_handler(request: Request, exc: BookCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+async def batch_creation_error_handler(request: Request, exc: BatchCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(BatchNotFoundError)
+async def batch_not_found_handler(request: Request, exc: BatchNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(CandidateNotFoundError)
+async def candidate_not_found_handler(request: Request, exc: CandidateNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(ImageNotFoundError)
+async def image_not_found_handler(request: Request, exc: ImageNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(BookNoImagesError)
+async def book_no_images_handler(request: Request, exc: BookNoImagesError):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(BookProcessingIncompleteError)
+async def book_processing_incomplete_handler(
+    request: Request, exc: BookProcessingIncompleteError
+):
+    return JSONResponse(
+        status_code=status.HTTP_409_CONFLICT,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(WorkflowStartError)
+async def workflow_start_error_handler(request: Request, exc: WorkflowStartError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(ImageUploadError)
+async def image_upload_error_handler(request: Request, exc: ImageUploadError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(BookDeletionError)
+async def book_deletion_error_handler(request: Request, exc: BookDeletionError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserAlreadyExistsError)
+async def user_already_exists_error_handler(
+    request: Request, exc: UserAlreadyExistsError
+):
+    return JSONResponse(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserNotFoundError)
+async def user_not_found_error_handler(request: Request, exc: UserNotFoundError):
+    return JSONResponse(
+        status_code=status.HTTP_404_NOT_FOUND,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserCreationError)
+async def user_creation_error_handler(request: Request, exc: UserCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+# Health check endpoint
 @app.get("/health")
 async def health_check():
     """
@@ -56,11 +193,11 @@ async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_cli
     Returns 200 only if all dependencies (DB, MinIO) are accessible.
     """
     try:
-        await db.command("ping")
-
         minio_client.client.list_buckets()
 
-        return {"status": "ready", "mongodb": "connected", "minio": "connected"}
+        db.execute("SELECT 1")
+
+        return {"status": "ready", "db": "connected", "minio": "connected"}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

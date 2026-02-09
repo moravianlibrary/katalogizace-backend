@@ -1,0 +1,418 @@
+from typing import Annotated, Optional
+from app.api.deps import get_minio_client
+from app.minio_storage.MinIOClient import MinIOClient
+from app.repositories.book_repository import BookRepository
+from app.repositories.warning_repository import WarningRepository
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.provenance import Step
+from app.schemas.workflow.state import ProcessState, RecordState
+from app.schemas.api.responses import (
+    BookImageDeleteResponse,
+    BookUploadResponse,
+    BookImageUploadResponse,
+    CandidateProvenanceResponse,
+    BookResultResponse,
+    BookStatusResponse,
+)
+from app.exceptions import (
+    BookCreationError,
+    BookNotFoundError,
+    BatchNotFoundError,
+    BookNoImagesError,
+    WorkflowStartError,
+    ImageUploadError,
+    ImageDeleteError,
+    BookProcessingIncompleteError,
+    CandidateNotFoundError,
+    ImageNotFoundError,
+    BookDeletionError,
+)
+from fastapi import Depends, UploadFile
+from starlette.responses import StreamingResponse
+from botocore.exceptions import ClientError
+import os
+import io
+import logging
+
+from app.services.image_service import ImageService
+
+logger = logging.getLogger(__name__)
+
+
+class BookService:
+    def __init__(
+        self,
+        book_repository: Annotated[BookRepository, Depends(BookRepository)],
+        warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
+        minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
+    ):
+        self.book_repository = book_repository
+        self.warning_repository = warning_repository
+        self.minio_storage_client = minio_storage_client
+
+    async def get_books_paginated(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        process_state: Optional[ProcessState] = None,
+        record_state: Optional[RecordState] = None,
+        batch_id: int | None = None,
+    ) -> tuple[list[BookRecordInfo], int, bool, bool]:
+        books, total_count = await self.book_repository.get_books_paginated(
+            page,
+            page_size,
+            batch_id=batch_id,
+            process_state=process_state,
+            record_state=record_state,
+        )
+
+        has_next = page * page_size < total_count
+        has_prev = page > 1
+
+        return (
+            [BookRecordInfo.from_orm_model(book) for book in books],
+            total_count,
+            has_next,
+            has_prev,
+        )
+
+    async def get_book_by_id(self, book_id: int) -> Optional[BookRecord]:
+        book = await self.book_repository.get_book_by_id(book_id)
+        if not book:
+            return None
+        return BookRecord.from_orm_model(book)
+
+    async def update_book_process_state(
+        self, book_id: int, new_state: ProcessState, error_message: Optional[str] = None
+    ) -> Optional[BookRecord]:
+        updated_book = await self.book_repository.update_book_process_state(
+            book_id, new_state, error_message
+        )
+        if not updated_book:
+            return None
+        return BookRecord.from_orm_model(updated_book)
+
+    async def update_book_extracted_record(
+        self, book_id: int, extracted_MARC_record: dict
+    ) -> bool:
+        was_updated = await self.book_repository.update_book_extracted_record(
+            book_id, extracted_MARC_record
+        )
+        return was_updated
+
+    async def update_book_revision(self, book_id: int, revised_record: dict) -> bool:
+        was_updated = await self.book_repository.update_book_revision(
+            book_id, revised_record
+        )
+        return was_updated
+
+    async def update_book_provenance(
+        self, book_id: int, provenance_steps: dict[str, list[Step]]
+    ) -> bool:
+        was_updated = await self.book_repository.update_book_provenance(
+            book_id, provenance_steps
+        )
+        return was_updated
+
+    async def update_hatchet_workflow_id(
+        self, book_id: int, hatchet_workflow_id: str, new_state: ProcessState
+    ) -> Optional[BookRecord]:
+        updated_book = await self.book_repository.update_hatchet_workflow_id(
+            book_id, hatchet_workflow_id, new_state
+        )
+        if not updated_book:
+            return None
+        return BookRecord.from_orm_model(updated_book)
+
+    async def update_existing_records(
+        self, book_id: int, existing_records: list[ExistingMARCRecord]
+    ) -> bool:
+        was_updated = await self.book_repository.update_book_existing_records(
+            book_id, existing_records
+        )
+        return was_updated
+
+    async def create_book(self, batch_id: int, batch_service) -> BookRecord:
+        batch = await batch_service.get_batch_by_id(batch_id)
+        if not batch:
+            raise BatchNotFoundError(batch_id)
+
+        book_images_bucket = os.getenv("MINIO_IMAGES_BUCKET", "images")
+        new_book = await self.book_repository.create_book(batch_id, book_images_bucket)
+
+        if new_book is None:
+            raise BookCreationError("Database insertion failed")
+
+        return BookRecord.from_orm_model(new_book)
+
+    async def upload_book_image(
+        self,
+        book_id: int,
+        image_file: UploadFile,
+        image_service,
+        db,
+    ) -> BookImageUploadResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            new_images = await image_service.create_book_images(book.book_id, 1)
+            new_image = new_images[0]
+
+            content: bytes = await image_file.read()
+            image_stream = io.BytesIO(content)
+            logger.info(
+                f"Uploading image {image_file.filename} to object storage as {new_image.id}"
+            )
+
+            try:
+                self.minio_storage_client.upload_image(
+                    book.book_id, str(new_image.id), "raw", image_stream, len(content)
+                )
+            except ClientError as e:
+                await db.rollback()
+                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+                raise ImageUploadError(
+                    image_file.filename if image_file.filename else "unknown", str(e)
+                )
+
+            await image_service.commit_images()
+            return BookImageUploadResponse(book_id=book.book_id, image_id=new_image.id)
+        except Exception as e:
+            if not isinstance(e, (ImageUploadError, BookNotFoundError)):
+                await db.rollback()
+                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+                raise ImageUploadError(
+                    image_file.filename if image_file.filename else "unknown", str(e)
+                )
+            raise e
+
+    async def delete_book_image(
+        self, book_id: int, image_id: int, image_service: ImageService, db
+    ) -> BookImageDeleteResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            self.minio_storage_client.delete_book_image(book_id, str(image_id))
+            deleted = await image_service.delete_book_image(image_id)
+        except ClientError as e:
+            logger.error(
+                f"Failed to delete image {image_id} for book {book_id}: {str(e)}"
+            )
+            raise ImageDeleteError(book_id, image_id, str(e))
+        return BookImageDeleteResponse(
+            book_id=book.book_id, image_id=image_id, deleted=deleted
+        )
+
+    async def start_book_workflow(self, book_id: int) -> BookUploadResponse:
+        from app.workflows.workflow import digitization_workflow
+
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        if (
+            self.minio_storage_client.list_book_images(
+                book.images_bucket, book.book_id, "raw"
+            )
+            == []
+        ):
+            raise BookNoImagesError(book.book_id, book.images_bucket)
+
+        try:
+            workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+            book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
+            book.process_state = ProcessState.SCHEDULED
+        except Exception as e:
+            book.process_state = ProcessState.FAILED
+            logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
+            raise WorkflowStartError(book.book_id, str(e))
+        finally:
+            if book.hatchet_workflow_id:
+                await self.update_hatchet_workflow_id(
+                    book.book_id, book.hatchet_workflow_id, book.process_state
+                )
+
+        return BookUploadResponse(
+            book_id=book.book_id,
+            process_state=book.process_state,
+            record_state=book.record_state,
+            hatchet_workflow_id=book.hatchet_workflow_id,
+            batch_id=book.batch_id,
+            images=book.images,
+            created_at=book.created_at,
+        )
+
+    async def rerun_book_workflow(self, book_id: int) -> BookUploadResponse:
+        from app.workflows.workflow import digitization_workflow
+
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+            book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
+            book.process_state = ProcessState.SCHEDULED
+            book.error_message = None
+        except Exception as e:
+            book.process_state = ProcessState.FAILED
+            logger.error(
+                f"Failed to restart workflow for book {book.book_id}: {str(e)}"
+            )
+            raise WorkflowStartError(book.book_id, str(e))
+
+        if book.hatchet_workflow_id:
+            await self.update_hatchet_workflow_id(
+                book.book_id, book.hatchet_workflow_id, book.process_state
+            )
+
+        return BookUploadResponse(
+            book_id=book.book_id,
+            process_state=book.process_state,
+            record_state=book.record_state,
+            hatchet_workflow_id=book.hatchet_workflow_id,
+            batch_id=book.batch_id,
+            images=book.images,
+            created_at=book.created_at,
+        )
+
+    async def get_candidate_provenance(
+        self, book_id: int, candidate_id: str
+    ) -> CandidateProvenanceResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
+            raise BookProcessingIncompleteError(book.book_id, book.process_state)
+
+        provenance = book.provenance.get(candidate_id)
+        if not provenance:
+            raise CandidateNotFoundError(book.book_id, candidate_id)
+
+        return CandidateProvenanceResponse(
+            book_id=book.book_id,
+            candidate_id=candidate_id,
+            provenance=[Step.model_validate(step) for step in provenance],
+        )
+
+    async def get_book_result(self, book_id: int) -> BookResultResponse:
+        book: BookRecord | None = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
+            raise BookProcessingIncompleteError(book.book_id, book.process_state)
+
+        return BookResultResponse(**book.model_dump())
+
+    async def delete_book(self, book_id: int) -> bool:
+        book = await self.book_repository.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        deleted = await self.book_repository.delete_book(book_id)
+        if deleted:
+            self.minio_storage_client.delete_book_images(book_id)
+        else:
+            raise BookDeletionError(book_id)
+
+        return deleted
+
+    async def get_book_status(self, book_id: int) -> BookStatusResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            logger.error(f"Book {book_id} not found")
+            raise BookNotFoundError(book_id)
+        return BookStatusResponse(**book.model_dump())
+
+    async def submit_book_revision(
+        self, book_id: int, revised_record: dict
+    ) -> BookUploadResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        await self.update_book_revision(book_id, revised_record)
+        return BookUploadResponse(
+            book_id=book.book_id,
+            process_state=book.process_state,
+            record_state=book.record_state,
+            hatchet_workflow_id=book.hatchet_workflow_id,
+            batch_id=book.batch_id,
+            images=book.images,
+            created_at=book.created_at,
+        )
+
+    async def update_book_metadata(
+        self, book_id: int, extracted_book_bibliography: BibliographyRecord
+    ) -> Optional[BookRecord]:
+        title = extracted_book_bibliography.title
+        author = (
+            ", ".join(extracted_book_bibliography.authors)
+            if extracted_book_bibliography.authors
+            else None
+        )
+        year_of_publishing = (
+            int(extracted_book_bibliography.year_of_publishing)
+            if extracted_book_bibliography.year_of_publishing
+            else None
+        )
+
+        updated_book = await self.book_repository.update_book_extracted_metadata(
+            book_id,
+            title,
+            author,
+            year_of_publishing,
+        )
+        if not updated_book:
+            return None
+        return BookRecord.from_orm_model(updated_book)
+
+    async def get_book_image(
+        self, book_id: int, image_id: str, thumbnail: bool
+    ) -> StreamingResponse:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        prefix = "thumbnails" if thumbnail else "raw"
+        key = f"{book_id}/{prefix}/{image_id}.jpg"
+
+        try:
+            image_bytes = self.minio_storage_client.download_file(key)
+            if not image_bytes:
+                logger.warning(f"Image not found: {key} for book {book_id}")
+                raise ImageNotFoundError(book_id, key)
+            logger.info(f"Streaming image {key} for book {book_id}")
+            return StreamingResponse(
+                io.BytesIO(image_bytes),
+                media_type="image/jpeg",
+            )
+        except ClientError as e:
+            logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
+            raise ImageUploadError(f"book_{book_id}_image", str(e))
+
+    async def get_book_warnings(self, book_id: int) -> list[str]:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        return book.warnings
+
+    async def add_book_warning(self, book_id: int, warning: str) -> None:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        await self.warning_repository.create_warning(book_id, warning)
+
+    async def remove_book_warning(self, book_id: int, warning_id: int) -> None:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+        await self.warning_repository.delete_warning(book_id, warning_id)

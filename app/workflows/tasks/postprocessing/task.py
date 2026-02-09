@@ -1,8 +1,7 @@
 from hatchet_sdk import Context
-from app.models.workflow.state import ProcessState
 import logging
 from app.workflows.workflow_services import WorkflowServices
-from app.models.workflow.context import WorkflowContext
+from app.schemas.workflow.context import WorkflowContext
 from .render import (
     select_best_candidates,
     render_MARC_json_candidates,
@@ -40,8 +39,8 @@ def register(workflow, services: WorkflowServices, parents=None):
         # Save MARC record to database and mark as completed
         logger.info(f"Updating database record for book: {workflow_ctx.book_id}")
         try:
-            await services.db_service.update_book_result(
-                workflow_ctx.book_id, MARC_candidate_json, ProcessState.COMPLETED
+            await services.db_book_service.update_book_extracted_record(
+                workflow_ctx.book_id, MARC_candidate_json
             )
             logger.info(
                 f"Database updated successfully for book: {workflow_ctx.book_id}"
@@ -60,7 +59,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             logger.info(
                 f"Provenance information updated successfully for book: {workflow_ctx.book_id}"
             )
-            await services.db_service.update_book_provenance(
+            await services.db_book_service.update_book_provenance(
                 workflow_ctx.book_id, provenance_dict
             )
         except Exception as e:

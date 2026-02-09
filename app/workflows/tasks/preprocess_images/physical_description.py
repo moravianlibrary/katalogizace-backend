@@ -1,8 +1,11 @@
 from app.utils import encode_image
 from PIL import Image
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam
-from app.models.workflow.physical_description import PhysicalDescription
+from app.schemas.workflow.physical_description import (
+    PhysicalDescription,
+    PhysicalDescriptionLLM,
+)
 from typing import cast
 
 prompt_extent = """
@@ -50,7 +53,18 @@ def extract_physical_description(
     result_obj = llm_client.chat_completion_structured_output(
         model=model,
         messages=messages,
-        response_format=PhysicalDescription,
+        response_format=PhysicalDescriptionLLM,
         temperature=0.1,
     )
-    return cast(PhysicalDescription, result_obj)
+
+    # Here run the script to measure the height and width of the book
+    # TODO
+
+    # Convert PhysicalDescriptionLLM to PhysicalDescription
+    llm_result = cast(PhysicalDescriptionLLM, result_obj)
+    return PhysicalDescription(
+        last_page_number=llm_result.last_page_number,
+        pagination_type=llm_result.pagination_type,
+        height=None,  # TODO: Measure height from image
+        width=None,  # TODO: Measure width from image
+    )
