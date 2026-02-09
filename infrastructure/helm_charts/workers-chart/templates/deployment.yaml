@@ -57,15 +57,11 @@ spec:
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
-              key: MINIO_ROOT_PASSWORD
-
-        - name: MONGODB_URI
+        - name: POSTGRES_URI
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.mongodb.secretName }}
-              key: connectionString.standard
-        - name: MONGODB_DB
-          value: {{ .Values.mongodb.dbName | quote }}
+              name: postgresql-cluster-app
+              key: uri
         - name: MINIO_BUCKET_NAME
           value: {{ .Values.minio.imagesBucketName | quote }} 
         - name: API_KEY
