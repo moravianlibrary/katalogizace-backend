@@ -85,7 +85,7 @@ async def get_batch(
     return await batch_service.get_batch_by_id(batch_id)
 
 
-@router.patch(
+@router.put(
     "/{batch_id}",
     response_model=BatchInfo,
     dependencies=[

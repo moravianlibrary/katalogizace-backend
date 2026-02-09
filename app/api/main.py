@@ -38,11 +38,15 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 app = FastAPI(title="Katalogizace API")
 
+allowed_origins = os.getenv("WEBAPP_URL_CORS", "*")
+
+origins = [origin.strip() for origin in allowed_origins.split(",")]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("WEBAPP_URL_CORS", "*")],
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
     allow_headers=["*"],
 )
 
@@ -52,8 +56,6 @@ app.include_router(batches_router)
 app.include_router(catalogue_router)
 app.include_router(admin_router)
 
-
-# Setup rate limiting middleware
 app.state.limiter = limiter
 # https://github.com/laurentS/slowapi/issues/188#event-14620258333
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
