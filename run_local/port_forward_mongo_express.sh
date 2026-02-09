@@ -1,1 +1,0 @@
-kubectl port-forward -n katalogizace svc/mongo-express 8007:8081
