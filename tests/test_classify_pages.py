@@ -54,6 +54,8 @@ def test_classify_images(mock_llm_client):
 
 
 def test_assign_page_types():
+    from app.schemas.workflow.image import PageType
+
     page_names = ["img1.jpg", "img2.jpg"]
     classification = BookImagesClassificationList(
         image_classification=["FrontCover", "TitlePage"]
@@ -64,9 +66,9 @@ def test_assign_page_types():
     assert len(result) == 2
     assert isinstance(result[0], BookImage)
     assert result[0].image_id == "img1.jpg"
-    assert result[0].page_type == "FrontCover"
+    assert result[0].page_type == PageType.FRONT_COVER
     assert result[1].image_id == "img2.jpg"
-    assert result[1].page_type == "TitlePage"
+    assert result[1].page_type == PageType.TITLE_PAGE
 
 
 def test_classify_images_error(mock_llm_client):

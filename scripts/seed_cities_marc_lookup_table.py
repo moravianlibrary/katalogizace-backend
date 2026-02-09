@@ -13,7 +13,7 @@ from sqlalchemy import delete
 
 
 async def seed_cities_marc_lookup_table():
-    df = pl.read_csv("data/cities_marc_lookup_expanded.csv")
+    df = pl.read_csv("../data/cities_marc_lookup_expanded.csv")
     df = df.drop_nulls()
     async with AsyncSessionLocal() as session:
         await session.execute(delete(CityMARC))
