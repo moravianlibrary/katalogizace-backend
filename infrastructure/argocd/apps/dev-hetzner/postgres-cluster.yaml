@@ -13,6 +13,7 @@ spec:
   source:
     chart: cluster
     repoURL: https://cloudnative-pg.github.io/charts
+    targetRevision: "*"  
   project: default
   syncPolicy:
     automated:

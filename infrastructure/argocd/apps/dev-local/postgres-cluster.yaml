@@ -1,23 +1,23 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: mongodb
+  name: postgresql-cluster
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-wave: "5"
 
 spec:
   destination:
     namespace: katalogizace
     server: https://kubernetes.default.svc
   source:
-    path: infrastructure/helm_charts/mongo-chart
-    repoURL: git@github.com:trineracz/katalogizace-backend.git
-    targetRevision: dev
-    helm:
-      valueFiles:
-        - values-dev.yaml
+    chart: cluster
+    targetRevision: "*"  
+    repoURL: https://cloudnative-pg.github.io/charts
   project: default
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true

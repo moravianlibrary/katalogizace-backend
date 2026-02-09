@@ -56,7 +56,7 @@ spec:
         - name: POSTGRES_URI
           valueFrom:
             secretKeyRef:
-              name: pgdatabase-cluster-app
+              name: postgresql-cluster-app
               key: uri
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:

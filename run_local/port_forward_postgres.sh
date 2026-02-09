@@ -1,1 +1,1 @@
-kubectl port-forward service/pgdatabase-cluster-rw -n katalogizace 5432:5432
+kubectl port-forward service/postgresql-cluster-rw -n katalogizace 5432:5432
