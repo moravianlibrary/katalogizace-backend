@@ -65,7 +65,6 @@ spec:
               key: HATCHET_CLIENT_TOKEN
         - name: MINIO_BUCKET_NAME
           value: {{ .Values.minio.imagesBucketName | quote }}
-        - name: POSTGRESQL_URL
         - name: PASSWD_SECRET_KEY
           valueFrom:
             secretKeyRef:

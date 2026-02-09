@@ -57,6 +57,7 @@ spec:
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
+              key: MINIO_ROOT_PASSWORD
         - name: POSTGRES_URI
           valueFrom:
             secretKeyRef:
