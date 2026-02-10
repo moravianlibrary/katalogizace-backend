@@ -167,6 +167,26 @@ async def start_book_workflow(
     return await book_service.start_book_workflow(book_id)
 
 
+@router.post("/upload-images", response_model=BookUploadResponse)
+@limiter.limit("10/minute")
+async def upload_book_images(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    book_service: Annotated[BookService, Depends(BookService)],
+    image_service: Annotated[ImageService, Depends(ImageService)],
+    batch_service: Annotated[BatchService, Depends(BatchService)],
+    image_files: list[UploadFile],
+    batch_id: Annotated[int, Query(description="Batch ID")],
+    db=Depends(get_db),
+):
+    book = await book_service.create_book(batch_id, batch_service)
+
+    for file in image_files:
+        await book_service.upload_book_image(book.book_id, file, image_service, db)
+
+    return await book_service.start_book_workflow(book.book_id)
+
+
 @router.get(
     "/{book_id}/status",
     response_model=BookStatusResponse,
