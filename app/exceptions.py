@@ -108,7 +108,7 @@ class BookDeletionError(Exception):
         super().__init__(f"Failed to delete book with id {book_id}")
 
 
-class UserNotFoundError(Exception):
+class UserLoginError(Exception):
     """Raised when a user is not found (incorrect username or password)."""
 
     def __init__(self, username: str):
@@ -116,6 +116,18 @@ class UserNotFoundError(Exception):
         super().__init__(
             f"User with username {username} not found or incorrect password"
         )
+
+
+class UserNotFoundError(Exception):
+    def __init__(self, user_id: int):
+        self.user_id = user_id
+        super().__init__(f"User with id: {user_id} was not found.")
+
+
+class UserWithEmailNotFoundError(Exception):
+    def __init__(self, email: str):
+        self.email = email
+        super().__init__(f"User with email: {email} was not found")
 
 
 class UserAlreadyExistsError(Exception):

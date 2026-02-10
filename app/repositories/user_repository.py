@@ -69,6 +69,7 @@ class UserRepository:
 
         await self.db.commit()
         await self.db.refresh(user)
+        return user
 
     async def update_user_roles(
         self, user_id: int, roles: list[UserRole]

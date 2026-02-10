@@ -11,7 +11,13 @@ from app.schemas.user.user import (
     UserUpdate,
 )
 from typing import Annotated
-from app.exceptions import UserNotFoundError, UserAlreadyExistsError, UserCreationError
+from app.exceptions import (
+    UserLoginError,
+    UserNotFoundError,
+    UserAlreadyExistsError,
+    UserCreationError,
+    UserWithEmailNotFoundError,
+)
 from app.api.deps import settings
 from datetime import timedelta
 from app.core.auth import create_access_token, verify_password, get_password_hash
@@ -26,14 +32,14 @@ class UserService:
     async def get_user_by_email(self, email: str) -> UserInDB | None:
         user = await self.user_repository.get_user_by_email(email)
         if not user:
-            raise UserNotFoundError(email)
+            raise UserWithEmailNotFoundError(email)
         return UserInDB.model_validate(user, from_attributes=True)
 
     async def get_user_by_id(self, user_id: int) -> UserInfo | None:
         user = await self.user_repository.get_user_by_id(user_id)
         print(user)
         if not user:
-            raise UserNotFoundError("")
+            raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def create_user(self, user: UserCreateInDB) -> UserInfo | None:
@@ -45,9 +51,7 @@ class UserService:
     async def update_user(self, user_id: int, user_update: UserUpdate):
         user = await self.user_repository.update_user(user_id, user_update)
         if not user:
-            raise UserNotFoundError(
-                user_update.full_name if user_update.full_name else ""
-            )
+            raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def update_user_roles(
@@ -55,7 +59,7 @@ class UserService:
     ) -> UserInfo | None:
         user = await self.user_repository.update_user_roles(user_id, roles)
         if not user:
-            raise UserNotFoundError("")
+            raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def update_user_permissions(
@@ -63,7 +67,7 @@ class UserService:
     ) -> UserInfo | None:
         user = await self.user_repository.update_user_permissions(user_id, permissions)
         if not user:
-            raise UserNotFoundError("")
+            raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def delete_user(self, user_id: int) -> bool:
@@ -79,10 +83,10 @@ class UserService:
     async def login_user(self, username: str, password: str) -> Token:
         user = await self.get_user_by_email(username)
         if not user:
-            raise UserNotFoundError(username=username)
+            raise UserLoginError(username=username)
 
         if not verify_password(password, user.hashed_password):
-            raise UserNotFoundError(username=username)
+            raise UserLoginError(username=username)
 
         access_token_expires = timedelta(
             minutes=settings.PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
