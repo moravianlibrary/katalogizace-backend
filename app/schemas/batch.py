@@ -21,7 +21,7 @@ class BatchInfo(BaseModel):
     created_by: str  # user email
     state: BatchState = BatchState.CREATED
     created_at: datetime
-    updated_at: datetime
+    modified_at: datetime
 
 
 class BatchInfoWithBooks(BatchInfo):
