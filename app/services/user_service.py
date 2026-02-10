@@ -8,6 +8,7 @@ from app.schemas.user.user import (
     UserInDB,
     UserCreateInDB,
     UserCreate,
+    UserUpdate,
 )
 from typing import Annotated
 from app.exceptions import UserNotFoundError, UserAlreadyExistsError, UserCreationError
@@ -25,28 +26,36 @@ class UserService:
     async def get_user_by_email(self, email: str) -> UserInDB | None:
         user = await self.user_repository.get_user_by_email(email)
         if not user:
-            return None
+            raise UserNotFoundError(email)
         return UserInDB.model_validate(user, from_attributes=True)
 
     async def get_user_by_id(self, user_id: int) -> UserInfo | None:
         user = await self.user_repository.get_user_by_id(user_id)
         print(user)
         if not user:
-            return None
+            raise UserNotFoundError("")
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def create_user(self, user: UserCreateInDB) -> UserInfo | None:
         new_user = await self.user_repository.create_user(user)
         if not new_user:
-            return None
+            raise UserCreationError(user.email)
         return UserInfo.model_validate(new_user, from_attributes=True)
+
+    async def update_user(self, user_id: int, user_update: UserUpdate):
+        user = await self.user_repository.update_user(user_id, user_update)
+        if not user:
+            raise UserNotFoundError(
+                user_update.full_name if user_update.full_name else ""
+            )
+        return UserInfo.model_validate(user, from_attributes=True)
 
     async def update_user_roles(
         self, user_id: int, roles: list[UserRole]
     ) -> UserInfo | None:
         user = await self.user_repository.update_user_roles(user_id, roles)
         if not user:
-            return None
+            raise UserNotFoundError("")
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def update_user_permissions(
@@ -54,7 +63,7 @@ class UserService:
     ) -> UserInfo | None:
         user = await self.user_repository.update_user_permissions(user_id, permissions)
         if not user:
-            return None
+            raise UserNotFoundError("")
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def delete_user(self, user_id: int) -> bool:

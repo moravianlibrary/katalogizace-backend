@@ -1,7 +1,7 @@
 from fastapi import Depends
 from app.api.deps import get_db
 from app.models.user import User
-from app.schemas.user.user import UserCreateInDB, UserRole, UserPermission
+from app.schemas.user.user import UserCreateInDB, UserRole, UserPermission, UserUpdate
 from sqlalchemy import select
 from app.models.user import Role, Permission
 
@@ -40,6 +40,35 @@ class UserRepository:
         await self.db.commit()
         await self.db.refresh(db_user)
         return db_user
+
+    async def update_user(self, user_id: int, user_update: UserUpdate) -> User | None:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return None
+
+        if user_update.full_name:
+            user.full_name = user_update.full_name
+
+        if user_update.roles:
+            role_names = [role.value for role in user_update.roles]
+            result = await self.db.execute(
+                select(Role).where(Role.name.in_(role_names))
+            )
+            new_roles = result.scalars().all()
+
+            user.roles = list(new_roles)
+
+        if user_update.permissions:
+            permission_names = [perm.value for perm in user_update.permissions]
+
+            result = await self.db.execute(
+                select(Permission).where(Permission.name.in_(permission_names))
+            )
+            new_permissions = result.scalars().all()
+            user.permissions = list(new_permissions)
+
+        await self.db.commit()
+        await self.db.refresh(user)
 
     async def update_user_roles(
         self, user_id: int, roles: list[UserRole]
