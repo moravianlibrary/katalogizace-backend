@@ -55,10 +55,10 @@ class BatchRepository:
 
         if batch_update_data.name is not None:
             existing_batch.name = batch_update_data.name
-        if batch_update_data.description is not None:
-            existing_batch.description = batch_update_data.description
         if batch_update_data.state is not None:
             existing_batch.state = batch_update_data.state.value
+
+        existing_batch.description = batch_update_data.description
 
         await self.db.commit()
         await self.db.refresh(existing_batch)
