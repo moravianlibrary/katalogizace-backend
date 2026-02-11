@@ -38,7 +38,11 @@ class BatchRepository:
         count_query = select(func.count()).select_from(query.subquery())
         total_count_result = await self.db.execute(count_query)
         total_count = total_count_result.scalar()
-        query = query.offset((page - 1) * page_size).limit(page_size)
+        query = (
+            query.order_by(Batch.modified_at.desc(), Batch.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
         batches = (await self.db.execute(query)).scalars().all()
         return batches, total_count
 

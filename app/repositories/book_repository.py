@@ -62,8 +62,12 @@ class BookRepository:
         count_query = select(func.count()).select_from(query.subquery())
         total_count_result = await self.db.execute(count_query)
         total_count = total_count_result.scalar()
+        query = (
+            query.order_by(Book.modified_at.desc(), Book.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
 
-        query = query.offset((page - 1) * page_size).limit(page_size)
         result = await self.db.execute(query)
         books = result.scalars().all()
 
