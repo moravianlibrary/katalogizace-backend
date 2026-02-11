@@ -32,7 +32,7 @@ class UserService:
     async def get_user_by_email(self, email: str) -> UserInDB | None:
         user = await self.user_repository.get_user_by_email(email)
         if not user:
-            raise UserWithEmailNotFoundError(email)
+            return None
         return UserInDB.model_validate(user, from_attributes=True)
 
     async def get_user_by_id(self, user_id: int) -> UserInfo | None:
@@ -108,7 +108,8 @@ class UserService:
 
         hashed_password = get_password_hash(user_in.password)
         user_db = UserCreateInDB(
-            **user_in.model_dump(),
+            email=user_in.email,
+            full_name=user_in.full_name,
             hashed_password=hashed_password,
             roles=[UserRole.USER],
             permissions=[UserPermission.READ],

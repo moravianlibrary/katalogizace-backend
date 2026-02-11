@@ -69,8 +69,12 @@ class UserInDB(UserData):
     hashed_password: str
 
 
-class UserCreateInDB(UserInDB):
-    pass
+class UserCreateInDB(BaseModel):
+    email: str
+    full_name: str
+    hashed_password: str
+    roles: list[UserRole] = [UserRole.USER]
+    permissions: list[UserPermission] = [UserPermission.READ]
 
 
 class UserUpdate(BaseModel):
