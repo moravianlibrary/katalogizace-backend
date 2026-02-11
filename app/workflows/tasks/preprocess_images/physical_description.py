@@ -1,3 +1,4 @@
+from app.schemas.workflow.image import BookImage, PageType
 from app.utils import encode_image
 from PIL import Image
 from app.schemas.protocols import LLMClient
@@ -7,6 +8,8 @@ from app.schemas.workflow.physical_description import (
     PhysicalDescriptionLLM,
 )
 from typing import cast
+
+from app.workflows.tasks.preprocess_images.measure_book_size import measure_size
 
 prompt_extent = """
 You are a bibliographic expert helping to digitize books. You will receive an image of the last numbered page of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 
@@ -31,10 +34,28 @@ respond in JSON format containing the physical_description (containing "last_pag
 """
 
 
+def get_last_numbered_page_name(page_types: list[BookImage]) -> int | None:
+    for page in page_types:
+        if page.page_type == PageType.END_PAGE:
+            return page.image_id
+    return None
+
+
 def extract_physical_description(
-    image: Image.Image, llm_client: LLMClient, model: str
-) -> PhysicalDescription:
-    base64_img = encode_image(image)
+    non_fiducial_images: list[Image.Image],
+    page_types: list[BookImage],
+    classification_image_ids: list[int],
+    fiducial_image: Image.Image | None,
+    llm_client: LLMClient,
+    model: str,
+) -> PhysicalDescription | None:
+    last_numbered_page = get_last_numbered_page_name(page_types)
+    if last_numbered_page is None:
+        return None
+    last_numbered_page_index = classification_image_ids.index(last_numbered_page)
+    last_page_image = non_fiducial_images[last_numbered_page_index]
+
+    base64_img = encode_image(last_page_image)
 
     content = [
         {"type": "text", "text": prompt_extent},
@@ -56,15 +77,19 @@ def extract_physical_description(
         response_format=PhysicalDescriptionLLM,
         temperature=0.1,
     )
-
-    # Here run the script to measure the height and width of the book
-    # TODO
-
+    width_cm: int | None = None
+    height_cm: int | None = None
+    if fiducial_image is not None:
+        measured_size = measure_size(fiducial_image)
+        if measured_size is not None:
+            measured_width_cm, measured_height_cm = measured_size
+            width_cm = int(measured_width_cm)
+            height_cm = int(measured_height_cm)
     # Convert PhysicalDescriptionLLM to PhysicalDescription
     llm_result = cast(PhysicalDescriptionLLM, result_obj)
     return PhysicalDescription(
         last_page_number=llm_result.last_page_number,
         pagination_type=llm_result.pagination_type,
-        height=None,  # TODO: Measure height from image
-        width=None,  # TODO: Measure width from image
+        height=height_cm,
+        width=width_cm,
     )

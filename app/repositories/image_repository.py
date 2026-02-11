@@ -10,8 +10,23 @@ class ImageRepository:
     def __init__(self, db=Depends(get_db)):
         self.db = db
 
-    async def get_images_by_book_id(self, book_id: int) -> list[Image]:
-        query = select(Image).filter(Image.book_id == book_id)
+    async def get_images_by_book_id(
+        self, book_id: int, exclude_fiducial: bool
+    ) -> list[Image]:
+        query = select(Image).where(Image.book_id == book_id)
+        if exclude_fiducial:
+            query = query.where(Image.page_type.is_distinct_from(PageType.FIDUCIAL))
+        result = await self.db.execute(query)
+        images = result.scalars().all()
+        return images
+
+    async def get_fiducial_image_by_book_id(self, book_id: int) -> list[Image]:
+        query = (
+            select(Image)
+            .where(Image.book_id == book_id)
+            .where(Image.page_type == PageType.FIDUCIAL)
+        )
+
         result = await self.db.execute(query)
         images = result.scalars().all()
         return images
@@ -45,7 +60,17 @@ class ImageRepository:
 
         await self.db.commit()
 
-        return await self.get_images_by_book_id(book_id)
+        return await self.get_images_by_book_id(book_id, False)
+
+    async def create_book_image(self, book_id: int, is_fiducial: bool) -> Image:
+        image = Image(book_id=book_id)
+
+        image.page_type = PageType.FIDUCIAL if is_fiducial else None
+
+        self.db.add(image)
+        await self.db.flush()
+
+        return image
 
     async def create_book_images(self, book_id: int, count: int) -> list[Image]:
         """

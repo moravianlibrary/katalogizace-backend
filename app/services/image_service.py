@@ -10,8 +10,12 @@ class ImageService:
     ):
         self.image_repository = image_repository
 
-    async def get_images_by_book_id(self, book_id: int) -> list[BookImage]:
-        images = await self.image_repository.get_images_by_book_id(book_id)
+    async def get_images_by_book_id(
+        self, book_id: int, exclude_fiducial: bool = True
+    ) -> list[BookImage]:
+        images = await self.image_repository.get_images_by_book_id(
+            book_id, exclude_fiducial
+        )
         images = [
             BookImage(
                 image_id=image.id,
@@ -20,6 +24,13 @@ class ImageService:
             for image in images
         ]
         return images
+
+    async def get_fiducial_image_by_book_id(self, book_id: int) -> BookImage | None:
+        images = await self.image_repository.get_fiducial_image_by_book_id(book_id)
+        if images:
+            image = images[0]
+            return BookImage(image_id=image.id, page_type=image.page_type)
+        return None
 
     async def update_image_page_type(
         self, image_id: int, page_type: PageType | None
@@ -54,12 +65,20 @@ class ImageService:
             for img in db_images
         ]
 
-    async def create_book_images(self, book_id: int, count: int) -> list:
+    async def create_book_image(self, book_id: int, is_fiducial: bool) -> BookImage:
+        db_image = await self.image_repository.create_book_image(book_id, is_fiducial)
+        return BookImage(image_id=db_image.id, page_type=db_image.page_type)
+
+    async def create_book_images(self, book_id: int, count: int) -> list[BookImage]:
         """
         Create empty image records for a book.
         Returns DB Image objects with IDs that should be used for file naming.
         """
-        return await self.image_repository.create_book_images(book_id, count)
+        db_images = await self.image_repository.create_book_images(book_id, count)
+        return [
+            BookImage(image_id=image.id, page_type=image.page_type)
+            for image in db_images
+        ]
 
     async def delete_book_image(self, image_id: int) -> bool:
         """

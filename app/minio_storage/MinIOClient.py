@@ -108,11 +108,11 @@ class MinIOClient:
 
     def download_image(self, key: str) -> Optional[Image.Image]:
         img_bytes = self.download_file(key)
+        if not img_bytes:
+            return None
         return self.load_image_from_bytes(img_bytes)
 
-    def load_image_from_bytes(self, data: Optional[bytes]) -> Optional[Image.Image]:
-        if data is None:
-            return None
+    def load_image_from_bytes(self, data: bytes) -> Optional[Image.Image]:
         try:
             image = Image.open(io.BytesIO(data))
             # Apply EXIF orientation to ensure images are rotated correctly

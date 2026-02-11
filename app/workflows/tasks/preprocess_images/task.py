@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from hatchet_sdk import Context
 import logging
 from PIL import Image
@@ -16,15 +17,6 @@ from .physical_description import extract_physical_description
 from typing import Optional
 
 logger = logging.getLogger(__name__)
-
-
-def get_last_numbered_page_name(page_types: list[BookImage]) -> Optional[int]:
-    from app.schemas.workflow.image import PageType
-
-    for page in page_types:
-        if page.page_type == PageType.END_PAGE:
-            return page.image_id
-    return None
 
 
 async def upload_thumbnail(
@@ -56,6 +48,24 @@ async def upload_processed_image(
     )
 
 
+async def fetch_fiducial_image(
+    services: WorkflowServices, bucket_name: str, book_id: int
+) -> Image.Image | None:
+    db_fiducial_image = await services.image_service.get_fiducial_image_by_book_id(
+        book_id
+    )
+    fiducial_image_names = services.storage.list_book_images(
+        bucket_name, book_id, "fiducial"
+    )
+    fiducial_images = [
+        services.storage.download_image(key) for key in fiducial_image_names
+    ]
+
+    if fiducial_images:
+        return fiducial_images[0]
+    return None
+
+
 def register(workflow, services: WorkflowServices):
     @workflow.task(execution_timeout=timedelta(minutes=4))
     async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
@@ -72,57 +82,88 @@ def register(workflow, services: WorkflowServices):
         logger.info(f"Starting preprocessing for book {input.book_id}")
         images_bucket_name = os.getenv("MINIO_BUCKET_NAME", "images")
 
-        db_images = await services.image_service.get_images_by_book_id(input.book_id)
+        db_non_fiducial_images = await services.image_service.get_images_by_book_id(
+            input.book_id, exclude_fiducial=True
+        )
+        db_non_fiducial_by_id = {img.image_id: img for img in db_non_fiducial_images}
+        logger.info(
+            f"Book {input.book_id} has {len(db_non_fiducial_images)} non-fiducial DB images"
+        )
         raw_image_names = services.storage.list_book_images(
             images_bucket_name, input.book_id, "raw"
         )
-        images = [services.storage.download_image(key) for key in raw_image_names]
-
-        logger.info(f"Book {input.book_id} has {len(images)} images")
+        fiducial_image = await fetch_fiducial_image(
+            services, images_bucket_name, input.book_id
+        )
+        logger.info(f"Book {input.book_id} has {len(raw_image_names)} raw images")
 
         processed = []
-        for i, image in enumerate(images):
+        classification_image_ids: list[int] = []
+        for key in raw_image_names:
+            image = services.storage.download_image(key)
             if not image:
-                logger.warning(f"Image {i} for book {input.book_id} is empty, skipping")
+                logger.warning(
+                    f"Image {key} for book {input.book_id} is empty, skipping"
+                )
+                continue
+
+            try:
+                image_id = int(Path(key).stem)
+            except ValueError:
+                logger.warning(
+                    f"Could not parse image_id from key {key} for book {input.book_id}, skipping"
+                )
+                continue
+
+            if image_id not in db_non_fiducial_by_id:
+                logger.warning(
+                    f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {input.book_id}, skipping"
+                )
                 continue
             processed_img = preprocess_image(image)
             await upload_processed_image(
-                processed_img, input.book_id, db_images[i].image_id, services
+                processed_img,
+                input.book_id,
+                image_id,
+                services,
             )
             await upload_thumbnail(
-                processed_img, input.book_id, db_images[i].image_id, services
+                processed_img,
+                input.book_id,
+                image_id,
+                services,
             )
             processed.append(processed_img)
-
-        # Use DB image IDs for classification
-        image_ids = [img.image_id for img in db_images]
+            classification_image_ids.append(image_id)
 
         try:
             image_classification = classify_images(
                 processed, services.llm_api, services.vision_model
             )
-            page_types = assign_page_types(image_ids, image_classification)
+            book_image_types = assign_page_types(
+                classification_image_ids, image_classification
+            )
 
         except Exception as e:
             logger.error(f"Error classifying images for book {input.book_id}: {e}")
-            page_types = assign_page_types(
-                image_ids,
+            book_image_types = assign_page_types(
+                classification_image_ids,
                 BookImagesClassificationList(
                     image_classification=["Unknown"] * len(processed)
                 ),
             )
 
-        last_numbered_page = get_last_numbered_page_name(page_types)
-        physical_description = None
-        if last_numbered_page is not None:
-            last_numbered_page_index = image_ids.index(last_numbered_page)
-            last_page_image = processed[last_numbered_page_index]
-            physical_description = extract_physical_description(
-                last_page_image, services.llm_api, services.vision_model
-            )
+        physical_description = extract_physical_description(
+            processed,
+            book_image_types,
+            classification_image_ids,
+            fiducial_image,
+            services.llm_api,
+            services.vision_model,
+        )
         workflow_ctx = WorkflowContext(
             book_id=input.book_id,
-            images=page_types,
+            images=book_image_types,
             physical_description=physical_description,
             raw_ocr_text="",
             raw_extracted_bibliography=BibliographyRecord(),
@@ -138,7 +179,7 @@ def register(workflow, services: WorkflowServices):
                 page_type_data.image_id,
                 str(page_type_data.page_type) if page_type_data.page_type else None,
             )
-            for page_type_data in page_types
+            for page_type_data in book_image_types
         ]
         await services.image_service.update_book_images_classification(
             input.book_id, images_data

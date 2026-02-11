@@ -7,6 +7,7 @@ from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
+from PIL import Image
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
@@ -29,6 +30,7 @@ from app.exceptions import (
     ImageNotFoundError,
     BookDeletionError,
 )
+from app.workflows.tasks.preprocess_images.classify_pages import contains_fiducial_mark
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
@@ -151,7 +153,7 @@ class BookService:
         self,
         book_id: int,
         image_file: UploadFile,
-        image_service,
+        image_service: ImageService,
         db,
     ) -> BookImageUploadResponse:
         book = await self.get_book_by_id(book_id)
@@ -159,18 +161,24 @@ class BookService:
             raise BookNotFoundError(book_id)
 
         try:
-            new_images = await image_service.create_book_images(book.book_id, 1)
-            new_image = new_images[0]
-
             content: bytes = await image_file.read()
             image_stream = io.BytesIO(content)
+            pil_image = Image.open(image_stream)
+            is_fiducial = contains_fiducial_mark(pil_image)
+
+            new_image = await image_service.create_book_image(book.book_id, is_fiducial)
+
             logger.info(
-                f"Uploading image {image_file.filename} to object storage as {new_image.id}"
+                f"Uploading image {image_file.filename} to object storage as {new_image.image_id}"
             )
 
             try:
                 self.minio_storage_client.upload_image(
-                    book.book_id, str(new_image.id), "raw", image_stream, len(content)
+                    book.book_id,
+                    str(new_image.image_id),
+                    "raw" if not is_fiducial else "fiducial",
+                    image_stream,
+                    len(content),
                 )
             except ClientError as e:
                 await db.rollback()
@@ -180,7 +188,9 @@ class BookService:
                 )
 
             await image_service.commit_images()
-            return BookImageUploadResponse(book_id=book.book_id, image_id=new_image.id)
+            return BookImageUploadResponse(
+                book_id=book.book_id, image_id=new_image.image_id
+            )
         except Exception as e:
             if not isinstance(e, (ImageUploadError, BookNotFoundError)):
                 await db.rollback()
