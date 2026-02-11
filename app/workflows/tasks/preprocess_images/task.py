@@ -128,7 +128,7 @@ def register(workflow, services: WorkflowServices):
                 services,
             )
             await upload_thumbnail(
-                processed_img,
+                image,
                 input.book_id,
                 image_id,
                 services,
