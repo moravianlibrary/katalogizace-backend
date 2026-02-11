@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import JSON
 from .deps import get_db, get_minio_client
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router
@@ -13,6 +14,7 @@ from app.exceptions import (
     BookNotFoundError,
     BatchNotFoundError,
     BookNoImagesError,
+    UserLoginError,
     WorkflowStartError,
     ImageUploadError,
     BookProcessingIncompleteError,
@@ -165,6 +167,13 @@ async def user_not_found_error_handler(request: Request, exc: UserNotFoundError)
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
         content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(UserLoginError)
+async def user_login_error_handler(request: Request, exc: UserLoginError):
+    return JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED, content={"detail": str(exc)}
     )
 
 
