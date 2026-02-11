@@ -1,6 +1,7 @@
 from fastapi import Depends
 from app.api.deps import get_db
 from app.models.book import Book
+from app.models.batch import Batch
 from sqlalchemy import select, func
 from typing import Optional
 from app.schemas.workflow.state import ProcessState, RecordState
@@ -31,6 +32,15 @@ class BookRepository:
     async def get_book_by_batch(self, batch_id: int) -> list[Book]:
         result = await self.db.execute(select(Book).where(Book.batch_id == batch_id))
         return result.scalars().all()
+
+    async def get_batch_name_for_book(self, book_id: int) -> str | None:
+        query = (
+            select(Batch.name)
+            .join(Book, Book.batch_id == Batch.id)
+            .where(Book.id == book_id)
+        )
+        result = await self.db.execute(query)
+        return result.scalar_one_or_none()
 
     async def get_books_paginated(
         self,

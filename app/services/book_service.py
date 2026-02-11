@@ -310,7 +310,8 @@ class BookService:
         if book.process_state not in [ProcessState.COMPLETED, ProcessState.READY]:
             raise BookProcessingIncompleteError(book.book_id, book.process_state)
 
-        return BookResultResponse(**book.model_dump())
+        batch_name = await self.book_repository.get_batch_name_for_book(book_id)
+        return BookResultResponse(**book.model_dump(), batch_name=batch_name)
 
     async def delete_book(self, book_id: int) -> bool:
         book = await self.book_repository.get_book_by_id(book_id)

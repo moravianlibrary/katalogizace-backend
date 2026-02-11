@@ -44,6 +44,8 @@ class BookImageDeleteResponse(BookImageUploadResponse):
 class BookResultResponse(BookRecord):
     """Response model for book result queries."""
 
+    batch_name: str | None = None
+
     # # Exclude this field from response
     images_bucket: Annotated[str, Field(exclude=True)]
 
