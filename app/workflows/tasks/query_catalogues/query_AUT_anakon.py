@@ -33,22 +33,48 @@ def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]
                     {"term": {"library.keyword": LIBRARY}},
                     {"term": {"base.keyword": BASE}},
                     {
-                        "nested": {
-                            "path": "df_100",
-                            "query": {
-                                "bool": {
-                                    "must": [
-                                        {
-                                            "wildcard": {
-                                                "df_100.a.keyword": {
-                                                    "value": f"*{search_term}*",
-                                                    "case_insensitive": True,
-                                                }
+                        "bool": {
+                            "should": [
+                                {
+                                    "nested": {
+                                        "path": "df_100",
+                                        "query": {
+                                            "bool": {
+                                                "must": [
+                                                    {
+                                                        "wildcard": {
+                                                            "df_100.a.keyword": {
+                                                                "value": f"*{search_term}*",
+                                                                "case_insensitive": True,
+                                                            }
+                                                        }
+                                                    }
+                                                ]
                                             }
-                                        }
-                                    ]
-                                }
-                            },
+                                        },
+                                    }
+                                },
+                                {
+                                    "nested": {
+                                        "path": "df_700",
+                                        "query": {
+                                            "bool": {
+                                                "must": [
+                                                    {
+                                                        "wildcard": {
+                                                            "df_700.a.keyword": {
+                                                                "value": f"*{search_term}*",
+                                                                "case_insensitive": True,
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                    }
+                                },
+                            ],
+                            "minimum_should_match": 1,
                         }
                     },
                 ]
@@ -102,7 +128,6 @@ def filter_records_by_id_prefixes(
 def search_for_person_AUT_anakon(
     person_name: str,
 ) -> tuple[list[ExistingMARCRecord], str]:
-
     query = preprocess_name(person_name)
     response_dict_initial = fetch_response(person_name, size=0)
     total_records = (
