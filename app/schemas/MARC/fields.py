@@ -231,14 +231,14 @@ class MARC008Field(BaseModel):
         return "".join(field_008)
 
 
-class MARCSpecialField(BaseModel):
+class MARCControlField(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     MARC_code: str
     value: str
     stage: Stage
 
 
-class MARCField(BaseModel):
+class MARCDataField(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     MARC_code: str
     repeatable: bool

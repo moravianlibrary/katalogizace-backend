@@ -8,13 +8,12 @@ from app.schemas.workflow.context import WorkflowContext
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.book import BookRecord
 from app.workflows.workflow_services import WorkflowServices
-from app.schemas.workflow.image import BookImage, BookImagesClassificationList
+from app.schemas.workflow.image import BookImagesClassificationList
 from app.schemas.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
 from .classify_pages import classify_images, assign_page_types
 from .physical_description import extract_physical_description
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 

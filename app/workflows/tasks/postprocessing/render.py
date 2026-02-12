@@ -1,7 +1,7 @@
 from typing import Dict, List
 import logging
 from app.schemas.workflow.provenance import Step
-from app.schemas.MARC.fields import MARCField
+from app.schemas.MARC.fields import MARCDataField
 from app.schemas.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
@@ -60,10 +60,10 @@ def render_MARC_json_candidates(
 ) -> Dict[str, List[Dict]]:
     fields = dict()
 
-    # 1. render special fields
-    for MARC_code, MARC_special_fields in workflow_ctx.special_fields.items():
+    # 1. render control fields
+    for MARC_code, MARC_control_fields in workflow_ctx.control_fields.items():
         code_fields = []
-        for field in MARC_special_fields:
+        for field in MARC_control_fields:
             code_fields.append(
                 {
                     # "id": field.id,
@@ -202,7 +202,9 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
     return MARC_record
 
 
-def get_candidates_provenance_dict(fields: list[MARCField]) -> dict[str, list[Step]]:
+def get_candidates_provenance_dict(
+    fields: list[MARCDataField],
+) -> dict[str, list[Step]]:
     provenance_dict = {}
 
     for field in fields:

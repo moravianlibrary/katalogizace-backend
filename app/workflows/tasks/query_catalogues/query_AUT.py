@@ -58,7 +58,7 @@ def filter_people_records_100_a(
         if min_levenshtein_sim <= 0.0:
             passing_records.append(record)
             continue
-        for field in record.normal_fields:
+        for field in record.data_fields:
             if field.tag == "100":
                 for subfield in field.subfields:
                     if subfield.code == "a":

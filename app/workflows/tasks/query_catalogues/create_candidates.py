@@ -1,6 +1,6 @@
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.MARC.fields import (
-    MARCField,
+    MARCDataField,
     MARCFieldCandidate,
     FeatureValue,
     MARCFieldValue,
@@ -40,7 +40,7 @@ def process_people(
 ):
     logger.info("Starting person authority lookup and disambiguation")
 
-    def find_field_by_person_id(field: MARCField, person_id):
+    def find_field_by_person_id(field: MARCDataField, person_id):
         return field.id == person_id
 
     extracted_bib_data = workflow_ctx.raw_extracted_bibliography
@@ -52,12 +52,12 @@ def process_people(
 
     def process_with_aut_connection():
         with services.get_aut_connection() as aut_conn:
-            f700_fields: list[MARCField] = workflow_ctx.fields.get("700", [])
+            f700_fields: list[MARCDataField] = workflow_ctx.fields.get("700", [])
             if direct_creators:
                 first_author = direct_creators[0]
                 logger.info(f"Processing main author (100 field): {first_author.name}")
 
-                f100_field: MARCField = workflow_ctx.fields.get("100", [])[0]
+                f100_field: MARCDataField = workflow_ctx.fields.get("100", [])[0]
                 if not f100_field:
                     logger.warning(
                         f"No 100 field found for first author {first_author.name}"
@@ -319,7 +319,7 @@ def disambiguate_and_attach_candidates(
     candidates: list[PersonRecord],
     extracted_bib_data: BibliographyRecord,
     roles: list[Role],
-    field: MARCField,
+    field: MARCDataField,
     steps_so_far: list[Step],
     authorized_person_name: str,
 ) -> None:
@@ -375,7 +375,7 @@ def add_person_candidates(
     services,
     extracted_bib_data: BibliographyRecord,
     person_name_raw: str,
-    field: MARCField,
+    field: MARCDataField,
     roles: list[Role],
     steps_so_far: list[Step] = [],
 ):

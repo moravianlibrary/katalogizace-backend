@@ -5,8 +5,8 @@ from typing import Optional
 from app.repositories.city_marc_repository import CityMARCRepository
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.MARC.fields import (
-    MARCField,
-    MARCSpecialField,
+    MARCDataField,
+    MARCControlField,
     MARCSubfield,
     MARC008Field,
     MARCFieldValue,
@@ -43,14 +43,14 @@ def assign_f040_cataloging_source(
     library_sigla: str,
     language_of_cataloging: str = "cze",
     cataloging_rules: str = "rda",
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 040 field for cataloging source information. Based on the provided library sigla.
 
     Args:
         library_sigla (str): The library sigla associated with the book.
     Returns:
-        MARCField: The assigned MARC field
+        MARCDataField: The assigned MARC field
     """
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
@@ -78,7 +78,7 @@ def assign_f040_cataloging_source(
         ),
     )
 
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="040",
         repeatable=False,
         stage=Stage.DRAFT,
@@ -90,7 +90,7 @@ def assign_f040_cataloging_source(
 def assign_f041_language(
     language: Optional[str],
     translated_from: Optional[str],
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 041 field for language information. Based on the extracted language data.
 
@@ -99,7 +99,7 @@ def assign_f041_language(
         translated_from (Optional[str]): The original language if the text is a translation.
         processed_image_names (list[str]): List of processed image filenames for the book.
     Returns:
-        Optional[MARCField]: The assigned MARC field or None if language is not provided
+        Optional[MARCDataField]: The assigned MARC field or None if language is not provided
     """
     if language is None:
         return None
@@ -121,7 +121,7 @@ def assign_f041_language(
 
         language_of_text = language.strip().lower()
         translated_from = translated_from.strip().lower()
-        field = MARCField(
+        field = MARCDataField(
             MARC_code="041",
             repeatable=True,
             stage=Stage.DRAFT,
@@ -152,14 +152,14 @@ async def assign_f044_country_code(
     udpipe_service_url: str,
     llm_client: LLMClient,
     llm_model: str,
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 044 field for country code based on place of publishing.
     Args:
         city_marc_repository: Repository for looking up country codes
         places_of_publishing: The place of publishing extracted from the book
     Returns:
-        MARCField object representing the 044 field
+        MARCDataField object representing the 044 field
     """
     if not places_of_publishing:
         return None
@@ -205,7 +205,7 @@ async def assign_f044_country_code(
         ),
     )
 
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="044",
         repeatable=False,
         stage=Stage.DRAFT,
@@ -279,7 +279,7 @@ def assign_f264_publisher(
     udpipe_service_url: str,
     llm_client=None,
     text_model: Optional[str] = None,
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 264 field for publisher information. Based on the extracted places of publishing, publishers, and year of publishing data.
     Args:
@@ -288,7 +288,7 @@ def assign_f264_publisher(
         year_of_publishing: Year of publishing
         processed_image_names: List of processed image filenames for the book
     Returns:
-        Optional[MARCField]: The assigned MARC field or None if no relevant data is provided
+        Optional[MARCDataField]: The assigned MARC field or None if no relevant data is provided
     """
     if not places_of_publishing and not publishers and not year_of_publishing:
         return None
@@ -340,7 +340,7 @@ def assign_f264_publisher(
         ),
     )
 
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="264",
         repeatable=True,
         stage=Stage.DRAFT,
@@ -496,7 +496,7 @@ def assign_f245_title(
     normalized_original_title: Optional[str],
     responsible_persons: list[ResponsiblePerson],
     steps_title_normalization: list[Step],
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     if extracted_bib_data.title is None:
         return None
 
@@ -559,7 +559,7 @@ def assign_f245_title(
         MARC_representation=MARCFieldValue(ind1=ind1, ind2=ind2, subfields=subfields),
     )
 
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="245",
         repeatable=False,
         stage=Stage.DRAFT,
@@ -612,14 +612,14 @@ def _count_non_filing_characters(title: str) -> str:
 
 def assign_f250_edition(
     edition: Optional[str],
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 250 field for edition information. Based on the extracted edition data.
     Args:
         edition: The edition information extracted from the book
         processed_image_names: List of processed image filenames for the book
     Returns:
-        Optional[MARCField]: The assigned MARC field or None if edition is not provided
+        Optional[MARCDataField]: The assigned MARC field or None if edition is not provided
     """
     if edition is None:
         return None
@@ -644,7 +644,7 @@ def assign_f250_edition(
             subfields=[MARCSubfield(code="a", value=edition.strip())],
         ),
     )
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="250",
         repeatable=True,
         stage=Stage.DRAFT,
@@ -689,7 +689,7 @@ def f490_series_steps(
 
 def assign_f490_series(
     series: Optional[str], volume: Optional[str], llm_client: LLMClient, text_model: str
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     """
     Creates the MARC 490 field for series information. Based on the extracted series and volume data.
     Args:
@@ -697,7 +697,7 @@ def assign_f490_series(
         volume: The volume information within the series
         processed_image_names: List of processed image filenames for the book
     Returns:
-        Optional[MARCField]: The assigned MARC field or None if series is not provided
+        Optional[MARCDataField]: The assigned MARC field or None if series is not provided
     """
     if series is None:
         return None
@@ -719,7 +719,7 @@ def assign_f490_series(
         score=0.75,
         MARC_representation=MARCFieldValue(ind1="0", ind2="0", subfields=subfields),
     )
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="490",
         repeatable=True,
         stage=Stage.DRAFT,
@@ -731,7 +731,7 @@ def assign_f490_series(
 
 def create_isbn_field(
     isbn: str,
-) -> MARCField:
+) -> MARCDataField:
     """
     Creates MARC 020 field for a VALID ISBN.
     """
@@ -756,7 +756,7 @@ def create_isbn_field(
         ),
     )
 
-    return MARCField(
+    return MARCDataField(
         MARC_code="020",
         repeatable=True,
         stage=Stage.DRAFT,
@@ -767,7 +767,7 @@ def create_isbn_field(
 def assign_f020_isbn(
     connection: zoom.Connection,
     isbn: Optional[str],
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     if isbn is None:
         logger.debug("No ISBN found in extracted data")
         return None
@@ -853,7 +853,7 @@ async def assign_f300_physical_description(
     illustrated: bool,
     book_service: BookService,
     book_id: int,
-) -> Optional[MARCField]:
+) -> Optional[MARCDataField]:
     if physical_description is None:
         return None
     subfields = []
@@ -909,7 +909,7 @@ async def assign_f300_physical_description(
             subfields=subfields,
         ),
     )
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="300",
         repeatable=False,
         stage=Stage.DRAFT,
@@ -918,7 +918,7 @@ async def assign_f300_physical_description(
     return field
 
 
-def assign_f336_content_type() -> Optional[MARCField]:
+def assign_f336_content_type() -> Optional[MARCDataField]:
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
         description="Přiřazení MARC pole 336 pro typ obsahu 'text'.",
@@ -937,7 +937,7 @@ def assign_f336_content_type() -> Optional[MARCField]:
             ],
         ),
     )
-    field = MARCField(
+    field = MARCDataField(
         MARC_code="336",
         repeatable=False,
         stage=Stage.DRAFT,
@@ -996,16 +996,16 @@ def normalize_title(
 
 def assign_f003_control_number_identifier(
     MARC_organization_code: str,
-) -> MARCSpecialField:
+) -> MARCControlField:
     """
     Creates the MARC 003 field for control number identifier based on the library's MARC organization code.
     Args:
         MARC_organization_code: The MARC organization code of the library
     Returns:
-        MARCSpecialField object representing the 003 field
+        MARCControlField object representing the 003 field
     """
 
-    field_f003 = MARCSpecialField(
+    field_f003 = MARCControlField(
         MARC_code="003",
         stage=Stage.DRAFT,
         value=MARC_organization_code,
@@ -1013,16 +1013,16 @@ def assign_f003_control_number_identifier(
     return field_f003
 
 
-def assign_f005_current_date_time() -> MARCSpecialField:
+def assign_f005_current_date_time() -> MARCControlField:
     """
     Creates the MARC 005 field for current date and time.
     It needs to have 16 characters in the format YYYYMMDDHHMMSS.F.
     Returns:
-        MARCSpecialField object representing the 005 field
+        MARCControlField object representing the 005 field
     """
     current_datetime = str(datetime.now().strftime("%Y%m%d%H%M%S.%f")[:16])
 
-    field_f005 = MARCSpecialField(
+    field_f005 = MARCControlField(
         MARC_code="005",
         stage=Stage.DRAFT,
         value=current_datetime,
@@ -1055,11 +1055,11 @@ async def assign_fields(
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
     f003 = assign_f003_control_number_identifier(library_config.MARC_organization_code)
     if f003 is not None:
-        workflow_ctx.special_fields.setdefault("003", []).append(f003)
+        workflow_ctx.control_fields.setdefault("003", []).append(f003)
 
     f005 = assign_f005_current_date_time()
     if f005 is not None:
-        workflow_ctx.special_fields.setdefault("005", []).append(f005)
+        workflow_ctx.control_fields.setdefault("005", []).append(f005)
     f008 = await assign_f008_control_field(
         extracted_bibliography_data,
         city_marc_repository,
@@ -1069,12 +1069,12 @@ async def assign_fields(
     )
     if f008 is not None:
         f008_rendered = f008.build_008_string()
-        f008_field = MARCSpecialField(
+        f008_field = MARCControlField(
             MARC_code="008",
             stage=Stage.DRAFT,
             value=f008_rendered,
         )
-        workflow_ctx.special_fields.setdefault("008", []).append(f008_field)
+        workflow_ctx.control_fields.setdefault("008", []).append(f008_field)
 
     f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
     if f020 is not None:

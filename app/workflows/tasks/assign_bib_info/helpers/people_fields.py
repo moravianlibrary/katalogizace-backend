@@ -2,7 +2,7 @@ import logging
 from typing import Callable, Optional
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.MARC.fields import (
-    MARCField,
+    MARCDataField,
     MARCSubfield,
     MARCFieldValue,
     MARCFieldCandidate,
@@ -149,7 +149,7 @@ def add_person_field(
         MARC_representation=MARCFieldValue(ind1=None, ind2=None, subfields=subfields),
     )
 
-    field = MARCField(
+    field = MARCDataField(
         id=field_id,
         MARC_code=MARC_code,
         repeatable=(MARC_code == "700"),
