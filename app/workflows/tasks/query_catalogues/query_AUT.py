@@ -275,7 +275,7 @@ def search_for_person_AUT_paginated(
                     raw_data,
                     "latin-1",
                     do_quality_assessment=False,
-                    prefixes_to_skip=id_prefixes_to_exclude,
+                    id_prefixes_to_ignore=id_prefixes_to_exclude,
                     source=source,
                 )
                 if record_model:

@@ -1,6 +1,7 @@
 from PyZ3950 import zoom
 from typing import Optional, Dict, Any, Union
 import logging
+import pymarc
 
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (

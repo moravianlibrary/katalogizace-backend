@@ -43,6 +43,11 @@ spec:
           value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: UDPIPE_SERVICE_URL
           value: {{ .Values.udpipe.serviceUrl | quote }}
+        - name: ANAKON_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ACCESS_KEY
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:
             secretKeyRef:

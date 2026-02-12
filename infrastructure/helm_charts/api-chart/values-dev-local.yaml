@@ -27,3 +27,6 @@ hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
   host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
+
+anakon:
+  secretName: anakon-secret

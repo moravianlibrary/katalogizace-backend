@@ -24,6 +24,7 @@ from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
+from .query_AUT_anakon import search_for_person_AUT_anakon
 from typing import Optional
 from .disambiguate import disambiguate_LLM
 from app.utils import compare_levenshtein
@@ -260,25 +261,37 @@ def fetch_aut_from_viaf_records(
 
 
 def search_aut_candidates(
-    services: WorkflowServices, person_name_raw: str, authorized_person_name: str
+    services: WorkflowServices, person_name_raw: str, inverted_person_name: str
 ) -> tuple[list[PersonRecord], Step]:
     """
-    Search AUT directly for both raw and authorized name forms.
+    Search AUT directly for both raw and inverted name forms (surname, firstname).
     Returns AUT records and provenance step.
     """
+    # Z39.50 search
     with services.get_aut_connection() as aut_conn:
         aut_candidates_raw, _ = search_for_person_AUT(
             aut_conn, person_name_raw, or_surname=False
         )
 
-        aut_candidates_auth, _ = search_for_person_AUT(
-            aut_conn, authorized_person_name, or_surname=False
+        aut_candidates_inverted, _ = search_for_person_AUT(
+            aut_conn, inverted_person_name, or_surname=False
         )
+
+    # anakon search
+    aut_candidates_raw_anakon, _ = search_for_person_AUT_anakon(person_name_raw)
+    aut_candidates_inverted_anakon, _ = search_for_person_AUT_anakon(
+        inverted_person_name
+    )
 
     ids = []
     candidates_MARC_records = []
     candidates_info = []
-    for candidate_MARC in aut_candidates_raw + aut_candidates_auth:
+    for candidate_MARC in (
+        aut_candidates_raw
+        + aut_candidates_inverted
+        + aut_candidates_raw_anakon
+        + aut_candidates_inverted_anakon
+    ):
         if candidate_MARC.record_id not in ids:
             ids.append(candidate_MARC.record_id)
             candidate_info = extract_person_info(candidate_MARC, "AUT")
@@ -287,7 +300,7 @@ def search_aut_candidates(
 
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
-        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates_info)} záznamů.",
+        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {inverted_person_name}. Nalezeno {len(candidates_info)} záznamů.",
     )
     return candidates_info, step
 

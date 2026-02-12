@@ -48,6 +48,9 @@ from app.workflows.tasks.query_catalogues.query_AUT import (
     search_aut_by_id,
     search_aut_generic,
 )
+from app.workflows.tasks.query_catalogues.query_AUT_anakon import (
+    search_for_person_AUT_anakon_paginated,
+)
 
 from app.schemas.api.responses import (
     GetRecordByIdResponse,
@@ -78,6 +81,83 @@ class AUTMultiSearchRequest(BaseModel):
         description="List of attribute-value pairs to search. All conditions will be combined with AND logic.",
         min_length=1,
     )
+
+
+@router.get(
+    "/AUT/person-anakon/{person_name}",
+    response_model=PaginatedMARCSearchResponse,
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
+)
+@limiter.limit("30/minute")
+async def search_AUT_person_anakon(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
+    person_name: Annotated[
+        str, Path(description="The name of the person to search for in AUT")
+    ],
+    field_100_a_minimal_similarity: Annotated[
+        float | None,
+        Query(
+            ge=0.0,
+            le=1.0,
+            description="An optional filter for the minimal Levenshtein similarity between the searched name and the 100$a field in the AUT records.",
+        ),
+    ] = None,
+    page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of records per page (max 100)")
+    ] = 10,
+):
+    """
+    Search for people (AUT) by name.
+    You can optionally filter results based on the similarity of the 100$a field to the searched name.
+
+        Pagination parameters:
+        - `page`: Page number (1-indexed, default: 1)
+        - `limit`: Records per page (1-100, default: 10)
+    """
+
+    people_records, query_str, total = search_for_person_AUT_anakon_paginated(
+        person_name, page=page, limit=limit
+    )
+    if total == 0:
+        logger.error(f"No people found matching '{person_name}'")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No people found matching '{person_name}'",
+        )
+
+    if field_100_a_minimal_similarity is not None:
+        people_records = filter_people_records_100_a(
+            people_records, person_name, field_100_a_minimal_similarity
+        )
+
+    if not people_records:
+        logger.error(f"No people found matching '{person_name}'")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No people found matching '{person_name}'",
+        )
+
+    total_pages = (total + limit - 1) // limit
+    has_next = page < total_pages
+    has_prev = page > 1
+
+    logger.info(
+        f"Found {len(people_records)} people matching '{person_name}' on page {page}/{total_pages} (total: {total})"
+    )
+    return {
+        "records": people_records,
+        "query": query_str,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "has_next": has_next,
+        "has_prev": has_prev,
+    }
 
 
 @router.get(

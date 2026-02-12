@@ -58,6 +58,7 @@ async def update_user(
     request: Request,
     user_id: int,
     user_in: UserUpdate,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
     """

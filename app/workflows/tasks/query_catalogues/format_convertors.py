@@ -66,7 +66,7 @@ def parse_raw_record(
     encoding: str,
     source: str = "UNKNOWN",
     do_quality_assessment: bool = True,
-    prefixes_to_skip: Optional[List[str]] = None,
+    id_prefixes_to_ignore: Optional[List[str]] = None,
 ) -> Optional[ExistingMARCRecord]:
     raw_data = record_data.encode(encoding)
     if encoding.lower() in ("utf-8", "utf8"):
@@ -95,8 +95,8 @@ def parse_raw_record(
         logger.warning("Record ID (001) not found in MARC record")
         return None
 
-    if record_id and prefixes_to_skip:
-        for prefix in prefixes_to_skip:
+    if record_id and id_prefixes_to_ignore:
+        for prefix in id_prefixes_to_ignore:
             if record_id.startswith(prefix):
                 logger.info(f"Skipping record with ID {record_id} due to prefix filter")
                 return None

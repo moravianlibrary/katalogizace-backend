@@ -29,3 +29,6 @@ udpipe:
 
 apiAuth:
   secretName: api-auth-secret
+
+anakon:
+  secretName: anakon-secret
