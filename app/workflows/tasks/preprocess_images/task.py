@@ -8,7 +8,7 @@ from app.schemas.workflow.context import WorkflowContext
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.book import BookRecord
 from app.workflows.workflow_services import WorkflowServices
-from app.schemas.workflow.image import BookImagesClassificationList
+from app.schemas.workflow.image import BookImage, BookImagesClassificationList
 from app.schemas.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
@@ -50,9 +50,6 @@ async def upload_processed_image(
 async def fetch_fiducial_image(
     services: WorkflowServices, bucket_name: str, book_id: int
 ) -> Image.Image | None:
-    db_fiducial_image = await services.image_service.get_fiducial_image_by_book_id(
-        book_id
-    )
     fiducial_image_names = services.storage.list_book_images(
         bucket_name, book_id, "fiducial"
     )
@@ -63,6 +60,49 @@ async def fetch_fiducial_image(
     if fiducial_images:
         return fiducial_images[0]
     return None
+
+
+def parse_image_id(key: str, book_id: int) -> int | None:
+    try:
+        return int(Path(key).stem)
+    except ValueError:
+        logger.warning(
+            f"Could not parse image_id from key {key} for book {book_id}, skipping"
+        )
+        return None
+
+
+def build_fallback_page_types(processed_count: int) -> BookImagesClassificationList:
+    return BookImagesClassificationList(
+        image_classification=["Unknown"] * processed_count
+    )
+
+
+async def process_raw_image(
+    key: str,
+    book_id: int,
+    db_non_fiducial_by_id: dict[int, BookImage],
+    services: WorkflowServices,
+) -> tuple[Image.Image, int] | None:
+    image = services.storage.download_image(key)
+    if not image:
+        logger.warning(f"Image {key} for book {book_id} is empty, skipping")
+        return None
+
+    image_id = parse_image_id(key, book_id)
+    if image_id is None:
+        return None
+
+    if image_id not in db_non_fiducial_by_id:
+        logger.warning(
+            f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {book_id}, skipping"
+        )
+        return None
+
+    processed_img = preprocess_image(image)
+    await upload_processed_image(processed_img, book_id, image_id, services)
+    await upload_thumbnail(image, book_id, image_id, services)
+    return processed_img, image_id
 
 
 def register(workflow, services: WorkflowServices):
@@ -99,39 +139,12 @@ def register(workflow, services: WorkflowServices):
         processed = []
         classification_image_ids: list[int] = []
         for key in raw_image_names:
-            image = services.storage.download_image(key)
-            if not image:
-                logger.warning(
-                    f"Image {key} for book {input.book_id} is empty, skipping"
-                )
-                continue
-
-            try:
-                image_id = int(Path(key).stem)
-            except ValueError:
-                logger.warning(
-                    f"Could not parse image_id from key {key} for book {input.book_id}, skipping"
-                )
-                continue
-
-            if image_id not in db_non_fiducial_by_id:
-                logger.warning(
-                    f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {input.book_id}, skipping"
-                )
-                continue
-            processed_img = preprocess_image(image)
-            await upload_processed_image(
-                processed_img,
-                input.book_id,
-                image_id,
-                services,
+            processed_result = await process_raw_image(
+                key, input.book_id, db_non_fiducial_by_id, services
             )
-            await upload_thumbnail(
-                image,
-                input.book_id,
-                image_id,
-                services,
-            )
+            if not processed_result:
+                continue
+            processed_img, image_id = processed_result
             processed.append(processed_img)
             classification_image_ids.append(image_id)
 
@@ -147,9 +160,7 @@ def register(workflow, services: WorkflowServices):
             logger.error(f"Error classifying images for book {input.book_id}: {e}")
             book_image_types = assign_page_types(
                 classification_image_ids,
-                BookImagesClassificationList(
-                    image_classification=["Unknown"] * len(processed)
-                ),
+                build_fallback_page_types(len(processed)),
             )
 
         physical_description = extract_physical_description(

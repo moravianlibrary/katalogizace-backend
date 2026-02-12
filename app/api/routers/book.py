@@ -116,7 +116,7 @@ async def upload_book_image(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     image_service: Annotated[ImageService, Depends(ImageService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
     image_file: UploadFile,
     db=Depends(get_db),
 ):
@@ -138,8 +138,8 @@ async def delete_book_image(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     image_service: Annotated[ImageService, Depends(ImageService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
-    image_id: Annotated[int, Path(description="The UUID of the image file")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
+    image_id: Annotated[int, Path(description="The ID of the image file")],
     db=Depends(get_db),
 ):
     """
@@ -159,7 +159,7 @@ async def start_book_workflow(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
 ):
     """
     Start the digitization workflow for an existing book record.
@@ -199,7 +199,7 @@ async def get_book_status(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
 ):
     """
     Get the current status of a book cataloging task.
@@ -221,10 +221,10 @@ async def delete_book_record(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
 ):
     """
-    Delete a book record by its UUID.
+    Delete a book record by its ID.
     """
     await book_service.delete_book(book_id)
     return {"result": f"Book {book_id} deleted successfully"}
@@ -263,14 +263,14 @@ async def submit_book_revision(
 async def rerun_book_workflow(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
     book_service: Annotated[BookService, Depends(BookService)],
 ):
     """
     Rerun the digitization workflow for a previously uploaded book.
 
     Args:
-        book_id: The UUID of the book to rerun the workflow for
+        book_id: The ID of the book to rerun the workflow for
     Returns:
         BookUploadResponse with updated book information
     """
@@ -289,7 +289,7 @@ async def get_candidate_provenance(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
     candidate_id: Annotated[str, Path(description="The ID of the candidate field")],
 ):
     """ "
@@ -313,7 +313,7 @@ async def get_candidate_provenance(
 async def get_book_result(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
     book_service: Annotated[BookService, Depends(BookService)],
 ):
     """
@@ -336,15 +336,15 @@ async def get_book_image(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
-    book_id: Annotated[int, Path(description="The UUID of the book")],
-    image_id: Annotated[str, Path(description="The UUID of the image file")],
+    book_id: Annotated[int, Path(description="The ID of the book")],
+    image_id: Annotated[str, Path(description="The ID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
 ):
     """
     Stream a specific image directly through the API.
 
     Args:
-        book_id: The UUID of the book
+        book_id: The ID of the book
         image_key: The image filename
 
     Returns:
