@@ -31,6 +31,7 @@ from app.exceptions import (
     BookDeletionError,
 )
 from app.workflows.tasks.preprocess_images.classify_pages import contains_fiducial_mark
+from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
@@ -164,6 +165,9 @@ class BookService:
             content: bytes = await image_file.read()
             image_stream = io.BytesIO(content)
             pil_image = Image.open(image_stream)
+            cropped_image = crop_to_roi(pil_image)
+            cropped_image_stream = io.BytesIO()
+            cropped_image.save(cropped_image_stream, format="JPEG")
             is_fiducial = contains_fiducial_mark(pil_image)
 
             new_image = await image_service.create_book_image(book.book_id, is_fiducial)
@@ -177,7 +181,7 @@ class BookService:
                     book.book_id,
                     str(new_image.image_id),
                     "raw" if not is_fiducial else "fiducial",
-                    image_stream,
+                    cropped_image_stream,
                     len(content),
                 )
             except ClientError as e:

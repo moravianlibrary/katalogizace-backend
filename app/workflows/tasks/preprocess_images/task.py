@@ -100,11 +100,9 @@ async def process_raw_image(
         )
         return None
 
-    cropped_image = crop_to_roi(image)
-    processed_image = preprocess_image(cropped_image)
-    await upload_processed_image(processed_image, book_id, image_id, services)
-    await upload_thumbnail(cropped_image, book_id, image_id, services)
-    return processed_image, image_id
+    await upload_processed_image(image, book_id, image_id, services)
+    await upload_thumbnail(image, book_id, image_id, services)
+    return image, image_id
 
 
 def register(workflow, services: WorkflowServices):
