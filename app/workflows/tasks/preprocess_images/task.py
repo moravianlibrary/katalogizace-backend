@@ -7,6 +7,7 @@ from datetime import timedelta
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.book import BookRecord
+from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from app.workflows.workflow_services import WorkflowServices
 from app.schemas.workflow.image import BookImage, BookImagesClassificationList
 from app.schemas.workflow.state import ProcessState
@@ -99,10 +100,11 @@ async def process_raw_image(
         )
         return None
 
-    processed_img = preprocess_image(image)
-    await upload_processed_image(processed_img, book_id, image_id, services)
-    await upload_thumbnail(image, book_id, image_id, services)
-    return processed_img, image_id
+    cropped_image = crop_to_roi(image)
+    processed_image = preprocess_image(cropped_image)
+    await upload_processed_image(processed_image, book_id, image_id, services)
+    await upload_thumbnail(cropped_image, book_id, image_id, services)
+    return processed_image, image_id
 
 
 def register(workflow, services: WorkflowServices):

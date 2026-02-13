@@ -8,7 +8,7 @@ from app.schemas.workflow.image import (
     BookImagesClassificationList,
     BookImage,
 )
-from .measure_book_size import pil_image_to_opencv, detect_apriltag
+from .image_utils import pil_image_to_opencv, detect_apriltag
 import cv2
 
 prompt_classification = """
@@ -54,7 +54,6 @@ def find_img_with_fiducial_mark(images: list[Image.Image]) -> int | None:
 def classify_images(
     images: list[Image.Image], llm_client: LLMClient, model: str
 ) -> BookImagesClassificationList:
-
     base64_imgs = [encode_image(image) for image in images]
 
     content: list[ChatCompletionContentPartParam] = [

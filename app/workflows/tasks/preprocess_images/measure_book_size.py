@@ -1,9 +1,6 @@
-import pickle
-from pathlib import Path
 from typing import Sequence, TypeAlias
 
 import cv2
-import imutils
 import numpy as np
 from cv2.typing import MatLike
 from imutils import perspective
@@ -11,75 +8,19 @@ from numpy import typing as npt
 from scipy.spatial.distance import euclidean
 from PIL import Image
 
+from .image_utils import detect_apriltag, find_contours, pil_image_to_opencv
+
 TAG_SIZE_CM = 3.2
 CALIBRATION_FILE = "camera-calibration/output/calibration_data.pkl"
 
 ImageArray: TypeAlias = MatLike
 FloatArray: TypeAlias = npt.NDArray[np.float32]
 ContourArray: TypeAlias = MatLike
-CameraMatrix: TypeAlias = MatLike
-DistCoeffs: TypeAlias = MatLike
 HomographyMatrix: TypeAlias = MatLike
 TagCorners: TypeAlias = Sequence[MatLike]
 TagIds: TypeAlias = MatLike | None
 DetectedSize: TypeAlias = tuple[float, float]
 CropOffset: TypeAlias = tuple[int, int]
-
-
-def load_calibration(path: str | Path) -> tuple[CameraMatrix, DistCoeffs]:
-    with open(path, "rb") as f:
-        data = pickle.load(f)
-    return data["camera_matrix"], data["distortion_coefficients"]
-
-
-def get_undistorted_image(
-    image: ImageArray, mtx: CameraMatrix, dist: DistCoeffs
-) -> ImageArray:
-    h, w = image.shape[:2]
-    newcameramtx, roi = cv2.getOptimalNewCameraMatrix(mtx, dist, (w, h), 1, (w, h))
-
-    undistorted_img = cv2.undistort(image, mtx, dist, None, newcameramtx)
-
-    x, y, w, h = roi
-    undistorted_img = undistorted_img[y : y + h, x : x + w]
-    return undistorted_img
-
-
-def detect_apriltag(
-    gray_img: ImageArray,
-) -> tuple[TagCorners, TagIds, Sequence[MatLike]]:
-    aruco_dict = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36H11)
-    parameters = cv2.aruco.DetectorParameters()
-    detector = cv2.aruco.ArucoDetector(aruco_dict, parameters)
-    corners, ids, rejected = detector.detectMarkers(gray_img)
-    return corners, ids, rejected
-
-
-def auto_canny(gray: ImageArray, sigma: float = 0.33) -> ImageArray:
-    v = float(np.median(gray))
-    lower = int(max(0, (1.0 - sigma) * v))
-    upper = int(min(255, (1.0 + sigma) * v))
-    return cv2.Canny(gray, lower, upper)
-
-
-def find_contours(
-    gray_image: ImageArray, min_area_ratio: float = 0.01
-) -> list[MatLike]:
-    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-    gray = clahe.apply(gray_image)
-    h, w = gray.shape[:2]
-    minimal_area = (h * w) * min_area_ratio
-
-    blur = cv2.GaussianBlur(gray, (7, 7), 0)
-    edged = auto_canny(blur)
-    edged = cv2.morphologyEx(
-        edged, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8), iterations=2
-    )
-
-    cnts = cv2.findContours(edged, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    cnts = imutils.grab_contours(cnts)
-    cnts = [c for c in cnts if cv2.contourArea(c) > minimal_area]
-    return cnts
 
 
 def visualize_measurement(
@@ -182,13 +123,6 @@ def crop_around_tag_cm(
     y1 = min(h, int(cy + half_h_px))
 
     return image[y0:y1, x0:x1], (x0, y0)
-
-
-def pil_image_to_opencv(pil_image: Image.Image) -> np.ndarray:
-    opencv_image = np.array(pil_image)
-    # Convert RGB to BGR
-    opencv_image = opencv_image[:, :, ::-1].copy()
-    return opencv_image
 
 
 def measure_size(
