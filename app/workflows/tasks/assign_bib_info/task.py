@@ -77,24 +77,25 @@ def register(workflow, services: WorkflowServices, parents=None):
             #     extracted_bibliography_data,
             # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
-            await services.db_book_service.update_book_metadata(
-                input.book_id, extracted_bibliography_data
-            )
-            workflow_ctx.responsible_persons = assign_name_roles(
-                extracted_bibliography_data,
-                udpipe_service_url=services.udpipe_service_url,
-            )
-            with services.get_skc_connection() as SKC_connection:
-                await assign_fields(
-                    workflow_ctx,
-                    services.city_marc_repository,
-                    SKC_connection,
-                    services.library_config,
-                    text_model=services.text_model,
-                    udpipe_service_url=services.udpipe_service_url,
-                    book_service=services.db_book_service,
-                    llm_client=llm_client,
+            async with services.db_session_scope() as db_services:
+                await db_services.book_service.update_book_metadata(
+                    input.book_id, extracted_bibliography_data
                 )
+                workflow_ctx.responsible_persons = assign_name_roles(
+                    extracted_bibliography_data,
+                    udpipe_service_url=services.udpipe_service_url,
+                )
+                with services.get_skc_connection() as SKC_connection:
+                    await assign_fields(
+                        workflow_ctx,
+                        db_services.city_marc_repository,
+                        SKC_connection,
+                        services.library_config,
+                        text_model=services.text_model,
+                        udpipe_service_url=services.udpipe_service_url,
+                        book_service=db_services.book_service,
+                        llm_client=llm_client,
+                    )
 
             logger.info(
                 f"Successfully completed assign_bib_info task for book: {input.book_id}"

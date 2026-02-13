@@ -202,9 +202,10 @@ def register(workflow, services: WorkflowServices, parents=None):
                     )
 
             if existing_records and isinstance(existing_records, list):
-                await services.db_book_service.update_existing_records(
-                    input.book_id, existing_records
-                )
+                async with services.db_session_scope() as db_services:
+                    await db_services.book_service.update_existing_records(
+                        input.book_id, existing_records
+                    )
         except Exception as e:
             logger.error(f"Failed to search for existing records: {e}", exc_info=True)
 

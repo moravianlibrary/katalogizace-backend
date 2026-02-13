@@ -1,9 +1,16 @@
 import os
-from openai import OpenAI
-from app.minio_storage.MinIOClient import MinIOClient
-from typing import Iterable, Callable, TypeVar
-from openai.types.chat import ChatCompletionMessageParam
+import time
 import logging
+from dataclasses import dataclass
+from pathlib import Path
+from contextlib import asynccontextmanager
+from typing import Iterable, Callable, TypeVar, AsyncIterator
+from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
+from pydantic import BaseModel
+from PyZ3950 import zoom
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.minio_storage.MinIOClient import MinIOClient
 from app.repositories.book_repository import BookRepository
 from app.repositories.image_repository import ImageRepository
 from app.repositories.warning_repository import WarningRepository
@@ -12,11 +19,7 @@ from app.services.book_service import BookService
 from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
 from app.core.database.db import AsyncSessionLocal
-from PyZ3950 import zoom
-import time
-from pydantic import BaseModel
 from .config import LibraryConfig
-from pathlib import Path
 
 ###### Local .env loading ######
 # Load .env_local from project root
@@ -30,6 +33,15 @@ if env_path.exists():
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+
+@dataclass
+class WorkflowDbServices:
+    session: AsyncSession
+    book_service: BookService
+    image_service: ImageService
+    city_marc_repository: CityMARCRepository
+    warning_repository: WarningRepository
 
 
 class WorkflowServices:
@@ -55,24 +67,35 @@ class WorkflowServices:
             )
         )
 
-        self.db_session = AsyncSessionLocal()
-
-        book_repository = BookRepository(db=self.db_session)
-        image_repository = ImageRepository(db=self.db_session)
-        warning_repository = WarningRepository(db=self.db_session)
-        self.city_marc_repository = CityMARCRepository(db=self.db_session)
-
-        self.db_book_service = BookService(
-            book_repository, warning_repository, self.storage
-        )
-        self.image_service = ImageService(image_repository=image_repository)
-
         self.connection_pool = Z3950ConnectionPool()
 
+    @asynccontextmanager
+    async def db_session_scope(self) -> AsyncIterator[WorkflowDbServices]:
+        session = AsyncSessionLocal()
+        try:
+            book_repository = BookRepository(db=session)
+            image_repository = ImageRepository(db=session)
+            warning_repository = WarningRepository(db=session)
+            city_marc_repository = CityMARCRepository(db=session)
+
+            book_service = BookService(
+                book_repository, warning_repository, self.storage
+            )
+            image_service = ImageService(image_repository=image_repository)
+
+            yield WorkflowDbServices(
+                session=session,
+                book_service=book_service,
+                image_service=image_service,
+                city_marc_repository=city_marc_repository,
+                warning_repository=warning_repository,
+            )
+        finally:
+            await session.close()
+
     async def close(self):
-        """Close database session"""
-        if self.db_session:
-            await self.db_session.close()
+        """Close shared resources"""
+        self.connection_pool.close_all()
 
     def get_aut_connection(self):
         """Get AUT connection from pool"""

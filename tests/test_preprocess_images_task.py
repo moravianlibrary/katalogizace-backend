@@ -149,6 +149,7 @@ class TestPreprocessImagesTask:
         mock_services = MagicMock()
         mock_storage = mock_services.storage
         mock_storage.upload_image.return_value = None
+        mock_book_service = MagicMock()
 
         img = Image.new("RGB", (10, 10), color="white")
 
@@ -157,8 +158,8 @@ class TestPreprocessImagesTask:
         asyncio.run(
             upload_image_to_storage(
                 mock_services,
-                "book123",
-                "images-bucket",
+                mock_book_service,
+                123,
                 img,
                 "image1",
                 "processed",
@@ -166,20 +167,19 @@ class TestPreprocessImagesTask:
         )
 
         mock_storage.upload_image.assert_called_once()
-        assert mock_storage.upload_image.call_args[0][0] == "images-bucket"
-        assert mock_storage.upload_image.call_args[0][1] == "book123"
-        assert mock_storage.upload_image.call_args[0][2] == "image1"
-        assert mock_storage.upload_image.call_args[0][3] == "processed"
+        assert mock_storage.upload_image.call_args[0][0] == 123
+        assert mock_storage.upload_image.call_args[0][1] == "image1"
+        assert mock_storage.upload_image.call_args[0][2] == "processed"
 
     def test_upload_image_to_storage_error(self):
         from app.workflows.tasks.preprocess_images.upload import upload_image_to_storage
-        from app.models.workflow.state import ProcessState
+        from app.schemas.workflow.state import ProcessState
 
         mock_services = MagicMock()
         mock_storage = mock_services.storage
         mock_storage.upload_image.side_effect = Exception("Storage Error")
-        mock_db_service = mock_services.db_service
-        mock_db_service.update_book_state = AsyncMock()
+        mock_book_service = MagicMock()
+        mock_book_service.update_book_process_state = AsyncMock()
 
         img = Image.new("RGB", (10, 10), color="white")
 
@@ -189,8 +189,8 @@ class TestPreprocessImagesTask:
             asyncio.run(
                 upload_image_to_storage(
                     mock_services,
-                    "book123",
-                    "images-bucket",
+                    mock_book_service,
+                    123,
                     img,
                     "image1",
                     "processed",
@@ -198,6 +198,6 @@ class TestPreprocessImagesTask:
             )
 
         mock_storage.upload_image.assert_called_once()
-        mock_db_service.update_book_state.assert_called_once_with(
-            "book123", ProcessState.FAILED, error_message="Storage Error"
+        mock_book_service.update_book_process_state.assert_called_once_with(
+            123, ProcessState.FAILED, error_message="Storage Error"
         )
