@@ -50,46 +50,49 @@ def extract_physical_description(
     model: str,
 ) -> PhysicalDescription | None:
     last_numbered_page = get_last_numbered_page_name(page_types)
-    if last_numbered_page is None:
-        return None
-    last_numbered_page_index = classification_image_ids.index(last_numbered_page)
-    last_page_image = non_fiducial_images[last_numbered_page_index]
+    last_page_number = None
+    pagination_type = None
+    if last_numbered_page is not None:
+        last_numbered_page_index = classification_image_ids.index(last_numbered_page)
+        last_page_image = non_fiducial_images[last_numbered_page_index]
 
-    base64_img = encode_image(last_page_image)
+        base64_img = encode_image(last_page_image)
 
-    content = [
-        {"type": "text", "text": prompt_extent},
-        {
-            "type": "image_url",
-            "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
-        },
-    ]
+        content = [
+            {"type": "text", "text": prompt_extent},
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
+            },
+        ]
 
-    messages: list[ChatCompletionMessageParam] = [
-        {
-            "role": "user",
-            "content": content,
-        },
-    ]
-    result_obj = llm_client.chat_completion_structured_output(
-        model=model,
-        messages=messages,
-        response_format=PhysicalDescriptionLLM,
-        temperature=0.1,
-    )
-    width_cm: int | None = None
-    height_cm: int | None = None
+        messages: list[ChatCompletionMessageParam] = [
+            {
+                "role": "user",
+                "content": content,
+            },
+        ]
+        result_obj = llm_client.chat_completion_structured_output(
+            model=model,
+            messages=messages,
+            response_format=PhysicalDescriptionLLM,
+            temperature=0.1,
+        )
+        llm_result = cast(PhysicalDescriptionLLM, result_obj)
+        last_page_image = llm_result.last_page_number
+        pagination_type = llm_result.pagination_type
+    width_cm: float | None = None
+    height_cm: float | None = None
     if fiducial_image is not None:
         measured_size = measure_size(fiducial_image)
         if measured_size is not None:
             measured_width_cm, measured_height_cm = measured_size
-            width_cm = int(measured_width_cm)
-            height_cm = int(measured_height_cm)
+            width_cm = measured_width_cm
+            height_cm = measured_height_cm
     # Convert PhysicalDescriptionLLM to PhysicalDescription
-    llm_result = cast(PhysicalDescriptionLLM, result_obj)
     return PhysicalDescription(
-        last_page_number=llm_result.last_page_number,
-        pagination_type=llm_result.pagination_type,
+        last_page_number=last_page_number,
+        pagination_type=pagination_type,
         height=height_cm,
         width=width_cm,
     )

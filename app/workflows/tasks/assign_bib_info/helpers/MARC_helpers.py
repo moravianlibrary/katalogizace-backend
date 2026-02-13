@@ -827,25 +827,28 @@ async def assign_f008_control_field(
 
 
 async def assign_f300_physical_description(
-    physical_description: Optional[PhysicalDescription],
+    physical_description: PhysicalDescription,
     illustrated: bool,
     book_service: BookService,
     book_id: int,
 ) -> Optional[MARCDataField]:
-    if physical_description is None:
-        return None
     subfields = []
+    steps = []
+    if physical_description.pagination_type and physical_description.last_page_number:
+        step_extraction = Step(
+            kind=StepKind.EXTRACTION,
+            description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
+        )
 
-    step_extraction = Step(
-        kind=StepKind.EXTRACTION,
-        description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
-    )
-
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
-    )
-    steps = [step_extraction, step_assignment]
+        step_assignment = Step(
+            kind=StepKind.ASSIGNMENT,
+            description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
+        )
+        steps = [step_extraction, step_assignment]
+        subfield_a = MARCSubfield(
+            code="a", value=f"{physical_description.last_page_number} stran"
+        )
+        subfields.append(subfield_a)
 
     if physical_description.height is None:
         await book_service.add_book_warning(
@@ -853,7 +856,7 @@ async def assign_f300_physical_description(
         )
     else:
         height = physical_description.height
-        height = math.ceil(height) if height >= 10 else math.floor(height * 10.0)
+        height = math.ceil(height) if height >= 10.0 else math.floor(height * 10.0)
         unit = "cm" if height >= 10 else "mm"
         subfield_c = MARCSubfield(code="c", value=f"{height} {unit}")
         subfields.append(subfield_c)
@@ -862,7 +865,6 @@ async def assign_f300_physical_description(
             description=f"Fyzický popis: výška '{physical_description.height}', změřena z fotografií.",
         )
         steps.append(step_height_extraction)
-    steps.append(step_assignment)
     if illustrated:
         steps.append(
             Step(
@@ -873,10 +875,6 @@ async def assign_f300_physical_description(
         subfield_b = MARCSubfield(code="b", value="ilustrace")
         subfields.append(subfield_b)
 
-    subfield_a = MARCSubfield(
-        code="a", value=f"{physical_description.last_page_number} stran"
-    )
-    subfields.append(subfield_a)
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,

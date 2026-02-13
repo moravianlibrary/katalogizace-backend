@@ -9,6 +9,9 @@ from scipy.spatial.distance import euclidean
 from PIL import Image
 
 from .image_utils import detect_apriltag, find_contours, pil_image_to_opencv
+import logging
+
+logger = logging.getLogger(__name__)
 
 TAG_SIZE_CM = 3.2
 CALIBRATION_FILE = "camera-calibration/output/calibration_data.pkl"
@@ -157,5 +160,9 @@ def measure_size(
         return None
 
     width_cm, height_cm = measure_book_size(book_cnt, h_matrix, roi)
+
+    logger.info(
+        f"Book size measurement: width: {width_cm} cm   |  height: {height_cm} cm"
+    )
 
     return width_cm, height_cm
