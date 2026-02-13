@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, cast
 from hatchet_sdk import Context
 from datetime import timedelta
 from app.schemas.catalogues.authority import Role
@@ -139,9 +139,10 @@ async def search_multiple_catalogues(
     for catalog_name, records in zip(catalog_names, results):
         if isinstance(records, Exception):
             logger.error(f"Error searching {catalog_name}: {records}", exc_info=records)
-        elif records:
-            logger.info(f"Found {len(records)} records in {catalog_name}")
-            all_existing_records.extend(records)
+        elif isinstance(records, list) and records:
+            records_list = cast(list[ExistingMARCRecord], records)
+            logger.info(f"Found {len(records_list)} records in {catalog_name}")
+            all_existing_records.extend(records_list)
 
     logger.info(
         f"Found {len(all_existing_records)} total existing book records across all catalogs"
@@ -197,7 +198,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     logger.info(
                         f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
                     )
-                    existing_records = search_multiple_catalogues(
+                    existing_records = await search_multiple_catalogues(
                         services, title_without_subtitle, authors_names, year, isbn
                     )
 
