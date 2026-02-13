@@ -20,6 +20,10 @@ class ImageRepository:
         images = result.scalars().all()
         return images
 
+    async def get_image_by_id(self, image_id: int) -> Image | None:
+        image = await self.db.get(Image, image_id)
+        return image
+
     async def get_fiducial_image_by_book_id(self, book_id: int) -> list[Image]:
         query = (
             select(Image)

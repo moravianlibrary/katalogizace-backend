@@ -9,7 +9,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.book import BookRecord
 from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from app.workflows.workflow_services import WorkflowServices
-from app.schemas.workflow.image import BookImage, BookImagesClassificationList
+from app.schemas.workflow.image import BookImage, BookImagesClassificationList, PageType
 from app.schemas.workflow.state import ProcessState
 from .image_utils import preprocess_image, create_thumbnail
 from .upload import upload_image_to_storage
@@ -133,10 +133,14 @@ def register(workflow, services: WorkflowServices):
         images_bucket_name = os.getenv("MINIO_BUCKET_NAME", "images")
 
         async with services.db_session_scope() as db_services:
-            db_non_fiducial_images = (
-                await db_services.image_service.get_images_by_book_id(
-                    input.book_id, exclude_fiducial=True
-                )
+            db_images = await db_services.image_service.get_images_by_book_id(
+                input.book_id, False
+            )
+            db_fiducial_image = list(
+                filter(lambda img: img.page_type == PageType.FIDUCIAL, db_images)
+            )
+            db_non_fiducial_images = list(
+                filter(lambda img: img.page_type != PageType.FIDUCIAL, db_images)
             )
             db_non_fiducial_by_id = {
                 img.image_id: img for img in db_non_fiducial_images
@@ -150,6 +154,14 @@ def register(workflow, services: WorkflowServices):
             fiducial_image = await fetch_fiducial_image(
                 services, images_bucket_name, input.book_id
             )
+            if db_fiducial_image and fiducial_image:
+                await upload_thumbnail(
+                    fiducial_image,
+                    input.book_id,
+                    db_fiducial_image[0].image_id,
+                    services,
+                    db_services.book_service,
+                )
             logger.info(f"Book {input.book_id} has {len(raw_image_names)} raw images")
 
             processed = []

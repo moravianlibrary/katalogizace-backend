@@ -38,6 +38,7 @@ from botocore.exceptions import ClientError
 import os
 import io
 import logging
+from app.schemas.workflow.image import BookImage, PageType
 
 from app.services.image_service import ImageService
 
@@ -50,8 +51,10 @@ class BookService:
         book_repository: Annotated[BookRepository, Depends(BookRepository)],
         warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
         minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
+        image_service: Annotated[ImageService, Depends(ImageService)],
     ):
         self.book_repository = book_repository
+        self.image_service = image_service
         self.warning_repository = warning_repository
         self.minio_storage_client = minio_storage_client
 
@@ -391,13 +394,21 @@ class BookService:
         return BookRecord.from_orm_model(updated_book)
 
     async def get_book_image(
-        self, book_id: int, image_id: str, thumbnail: bool
+        self, book_id: int, image_id: int, thumbnail: bool
     ) -> StreamingResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
 
-        prefix = "thumbnails" if thumbnail else "raw"
+        image: BookImage | None = await self.image_service.get_image_by_id(image_id)
+        if not image:
+            raise ImageNotFoundError(book_id, str(image_id))
+        prefix = "raw"
+        if thumbnail:
+            prefix = "thumbnails"
+        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
+            prefix = "fiducial"
+
         key = f"{book_id}/{prefix}/{image_id}.jpg"
 
         try:

@@ -337,7 +337,7 @@ async def get_book_image(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     book_id: Annotated[int, Path(description="The ID of the book")],
-    image_id: Annotated[str, Path(description="The ID of the image file")],
+    image_id: Annotated[int, Path(description="The ID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
 ):
     """

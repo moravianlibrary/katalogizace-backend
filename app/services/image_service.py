@@ -25,6 +25,13 @@ class ImageService:
         ]
         return images
 
+    async def get_image_by_id(self, image_id: int) -> BookImage | None:
+        image_db = await self.image_repository.get_image_by_id(image_id)
+        if not image_db:
+            return None
+
+        return BookImage(image_id=image_db.id, page_type=image_db.page_type)
+
     async def get_fiducial_image_by_book_id(self, book_id: int) -> BookImage | None:
         images = await self.image_repository.get_fiducial_image_by_book_id(book_id)
         if images:

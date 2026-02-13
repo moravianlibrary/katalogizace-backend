@@ -78,10 +78,10 @@ class WorkflowServices:
             warning_repository = WarningRepository(db=session)
             city_marc_repository = CityMARCRepository(db=session)
 
-            book_service = BookService(
-                book_repository, warning_repository, self.storage
-            )
             image_service = ImageService(image_repository=image_repository)
+            book_service = BookService(
+                book_repository, warning_repository, self.storage, image_service
+            )
 
             yield WorkflowDbServices(
                 session=session,
