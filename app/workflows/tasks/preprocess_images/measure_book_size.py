@@ -131,7 +131,7 @@ def measure_size(
     image = pil_image_to_opencv(pil_image)
     if image is None or not image.any():
         return None
-    image = rotate_image(image)
+    # image = rotate_image(image)
 
     # image = get_undistorted_image(image, mtx, dist)
 
