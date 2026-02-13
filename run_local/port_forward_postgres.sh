@@ -1,1 +1,5 @@
-kubectl port-forward service/postgresql-cluster-rw -n katalogizace 5432:5432
+#!/bin/sh
+
+set -euo pipefail
+
+kubectl port-forward -n katalogizace service/postgresql-cluster-rw 5432:5432
