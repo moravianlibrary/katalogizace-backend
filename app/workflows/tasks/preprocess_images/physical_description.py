@@ -48,7 +48,7 @@ def extract_physical_description(
     fiducial_image: Image.Image | None,
     llm_client: LLMClient,
     model: str,
-) -> PhysicalDescription | None:
+) -> tuple[PhysicalDescription, Image.Image | None] | None:
     last_numbered_page = get_last_numbered_page_name(page_types)
     last_page_number = None
     pagination_type = None
@@ -83,10 +83,11 @@ def extract_physical_description(
         pagination_type = llm_result.pagination_type
     width_cm: float | None = None
     height_cm: float | None = None
+    annotated_img = None
     if fiducial_image is not None:
         measured_size = measure_size(fiducial_image)
         if measured_size is not None:
-            measured_width_cm, measured_height_cm = measured_size
+            measured_width_cm, measured_height_cm, annotated_img = measured_size
             width_cm = measured_width_cm
             height_cm = measured_height_cm
     # Convert PhysicalDescriptionLLM to PhysicalDescription
@@ -95,4 +96,4 @@ def extract_physical_description(
         pagination_type=pagination_type,
         height=height_cm,
         width=width_cm,
-    )
+    ), annotated_img

@@ -58,6 +58,25 @@ async def upload_processed_image(
     )
 
 
+async def upload_fiducial_image(
+    image: Image.Image,
+    book_id: int,
+    image_id: int,
+    services: WorkflowServices,
+    book_service,
+):
+    image = image.convert("RGB")
+    img_id = str(image_id)
+    await upload_image_to_storage(
+        services,
+        book_service,
+        book_id,
+        image,
+        img_id,
+        "fiducial",
+    )
+
+
 async def fetch_fiducial_image(
     services: WorkflowServices, bucket_name: str, book_id: int
 ) -> Image.Image | None:
@@ -195,7 +214,7 @@ def register(workflow, services: WorkflowServices):
                     build_fallback_page_types(len(processed)),
                 )
 
-            physical_description = extract_physical_description(
+            physical_description, annotated_fiducial = extract_physical_description(
                 processed,
                 book_image_types,
                 classification_image_ids,
@@ -203,6 +222,25 @@ def register(workflow, services: WorkflowServices):
                 services.llm_api,
                 services.vision_model,
             )
+            if annotated_fiducial is not None:
+                annotated_image = await db_services.image_service.create_book_image(
+                    input.book_id, True
+                )
+                await upload_fiducial_image(
+                    annotated_fiducial,
+                    input.book_id,
+                    annotated_image.image_id,
+                    services,
+                    db_services.book_service,
+                )
+                await upload_thumbnail(
+                    annotated_fiducial,
+                    input.book_id,
+                    annotated_image.image_id,
+                    services,
+                    db_services.book_service,
+                )
+                await db_services.image_service.commit_images()
             workflow_ctx = WorkflowContext(
                 book_id=input.book_id,
                 images=book_image_types,

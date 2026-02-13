@@ -8,7 +8,12 @@ from numpy import typing as npt
 from scipy.spatial.distance import euclidean
 from PIL import Image
 
-from .image_utils import detect_apriltag, find_contours, pil_image_to_opencv
+from .image_utils import (
+    detect_apriltag,
+    find_contours,
+    pil_image_to_opencv,
+    opencv_image_to_pil,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -23,37 +28,40 @@ HomographyMatrix: TypeAlias = MatLike
 TagCorners: TypeAlias = Sequence[MatLike]
 TagIds: TypeAlias = MatLike | None
 DetectedSize: TypeAlias = tuple[float, float]
+DetectedMeasurement: TypeAlias = tuple[float, float, ImageArray]
+DetectedMeasurementOut: TypeAlias = tuple[float, float, Image.Image]
 CropOffset: TypeAlias = tuple[int, int]
 
 
 def visualize_measurement(
     image: ImageArray, box_pts: FloatArray, width_cm: float, height_cm: float
-) -> None:
-    cv2.drawContours(image, [box_pts.astype("int")], -1, (0, 255, 0), 2)
+) -> ImageArray:
+    annotated = image.copy()
+    cv2.drawContours(annotated, [box_pts.astype("int")], -1, (0, 255, 0), 2)
 
     mid_x = int((box_pts[0][0] + box_pts[2][0]) / 2)
     mid_y = int((box_pts[0][1] + box_pts[2][1]) / 2)
 
     text = f"{width_cm:.1f}cm x {height_cm:.1f}cm"
     cv2.putText(
-        image,
+        annotated,
         text,
-        (mid_x - 60, mid_y - 900),
+        (mid_x - 180, mid_y),
         cv2.FONT_HERSHEY_SIMPLEX,
-        1.8,
+        1.4,
         (0, 0, 255),
         3,
     )
 
     print(f"Book Detected: {width_cm:.2f}cm x {height_cm:.2f}cm")
+    return annotated
 
 
 def measure_book_size(
     book_cnt: ContourArray,
     h_matrix: HomographyMatrix,
     image: ImageArray,
-    visualize: bool = False,
-) -> DetectedSize:
+) -> DetectedMeasurement:
     box = cv2.minAreaRect(book_cnt)
 
     box_pts = cv2.boxPoints(box)
@@ -70,10 +78,9 @@ def measure_book_size(
     width_cm = (euclidean(tl, tr) + euclidean(bl, br)) / 2
     height_cm = (euclidean(tr, br) + euclidean(tl, bl)) / 2
 
-    if visualize:
-        visualize_measurement(image, box_pts, width_cm, height_cm)
+    annotated = visualize_measurement(image, box_pts, width_cm, height_cm)
 
-    return width_cm, height_cm
+    return width_cm, height_cm, annotated
 
 
 def calculate_homography(
@@ -130,7 +137,7 @@ def crop_around_tag_cm(
 
 def measure_size(
     pil_image: Image.Image,
-) -> DetectedSize | None:
+) -> DetectedMeasurementOut | None:
     image = pil_image_to_opencv(pil_image)
     if image is None or not image.any():
         return None
@@ -159,10 +166,12 @@ def measure_size(
     if h_matrix is None:
         return None
 
-    width_cm, height_cm = measure_book_size(book_cnt, h_matrix, roi)
+    width_cm, height_cm, annotated = measure_book_size(book_cnt, h_matrix, roi)
 
     logger.info(
         f"Book size measurement: width: {width_cm} cm   |  height: {height_cm} cm"
     )
 
-    return width_cm, height_cm
+    annotated_pil = opencv_image_to_pil(annotated)
+
+    return width_cm, height_cm, annotated_pil
