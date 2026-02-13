@@ -186,7 +186,7 @@ class BookRepository:
         if not book:
             return False
 
-        book.existing_records = existing_records
+        book.existing_MARC_records = existing_records
         await self.db.commit()
         await self.db.refresh(book)
         return True
