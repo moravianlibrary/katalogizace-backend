@@ -1,10 +1,12 @@
 import logging
+from typing import cast
 from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionContentPartParam,
 )
 from app.schemas.protocols import LLMClient
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.title_normalization import TitleNormalizationLLM
 from app.utils import try_and_parse_response
 
 logger = logging.getLogger(__name__)
@@ -62,27 +64,56 @@ def normalize_publishing_place_llm(
         return place
 
 
-def normalize_title_llm(title: str, llm_client: LLMClient, model: str) -> str:
+def normalize_title_llm(
+    title: str,
+    subtitle: str | None,
+    llm_client: LLMClient,
+    model: str,
+    language_hint: str,
+) -> TitleNormalizationLLM:
+    payload = {
+        "title": title,
+        "subtitle": subtitle or "",
+        "language_hint": language_hint,
+    }
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
-            "content": "Jsi pomocník pro normalizaci názvů titulů. Tvým úkolem je převést zadaný název do správné podoby. Odpovídej pouze normalizovaným názvem, nic jiného.",
+            "content": (
+                "You normalize book titles. Return ONLY JSON with keys "
+                '"normalized_title" and "normalized_subtitle".'
+            ),
         },
         {
             "role": "user",
-            "content": f"Převeď název titulu '{title}' do správné podoby (správná kapitalizace), odstranění přebytečné interpunkce. Pokud je již ve správné podobě, vrať jej beze změny.",
+            "content": (
+                "Rules:\n"
+                "- Preserve word order, punctuation, and diacritics.\n"
+                "- Do NOT remove or add words.\n"
+                "- ONLY fix capitalization (sentence case for the language).\n"
+                "- Keep acronyms ALL CAPS if they appear all-caps in input.\n"
+                "- Do NOT drop leading conjunctions/prepositions.\n\n"
+                f"Input JSON: {payload}"
+            ),
         },
     ]
     try:
-        normalized_title = llm_client.chat_completion(
+        result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
+            response_format=TitleNormalizationLLM,
             temperature=0.1,
         )
-        return normalized_title.strip()
+        return cast(TitleNormalizationLLM, result_obj)
     except Exception as e:
-        logger.error(f"LLM normalization failed for {title}: {e}")
-        return title
+        logger.warning(
+            "Structured LLM normalization failed, falling back to original values: %s",
+            e,
+        )
+        return TitleNormalizationLLM(
+            normalized_title=title,
+            normalized_subtitle=subtitle or "",
+        )
 
 
 def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> str:

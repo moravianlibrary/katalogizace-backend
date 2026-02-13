@@ -350,28 +350,6 @@ def assign_f264_publisher(
     return field
 
 
-def get_normalized_title(
-    title: str, llm_client: LLMClient, text_model: str
-) -> tuple[str, Optional[Step]]:
-    try:
-        normalized_name = normalize_title_llm(
-            title,
-            llm_client,
-            text_model,
-        )
-        logger.info(f"Normalized title from '{title}' to '{normalized_name}'")
-        if normalized_name.lower() == title.lower().replace(".", "").strip():
-            step_normalization = Step(
-                kind=StepKind.NORMALIZATION,
-                description=f"Normalizace názvu '{title}' na '{normalized_name}'.",
-            )
-            return normalized_name, step_normalization
-        return title, None
-    except Exception as e:
-        logger.error(f"Failed to normalize title using LLM: {e}", exc_info=True)
-        return title, None
-
-
 def f245_title_responsibility_statement(
     responsible_persons: list[ResponsiblePerson],
 ) -> Optional[MARCSubfield]:
@@ -958,36 +936,36 @@ def normalize_title(
     llm_client: LLMClient,
     text_model: str,
 ) -> list[Step]:
-    title = workflow_ctx.raw_extracted_bibliography.title
     steps = []
-    if not title:
+    raw = workflow_ctx.raw_extracted_bibliography
+    if not raw.title:
         return steps
-    normalized_title, step_normalization = get_normalized_title(
-        title, llm_client, text_model
+    result = normalize_title_llm(
+        raw.title.strip(),
+        raw.subtitle.strip() if raw.subtitle else None,
+        llm_client,
+        text_model,
+        raw.language if raw.language else "cs",
     )
-    if step_normalization:
-        steps.append(step_normalization)
+    normalized_title = result.normalized_title
+    normalized_subtitle = result.normalized_subtitle
+    if normalized_title != raw.title:
+        steps.append(
+            Step(
+                kind=StepKind.NORMALIZATION,
+                description=f"Normalizace názvu '{raw.title}' na '{normalized_title}'.",
+            )
+        )
     workflow_ctx.normalized_title = normalized_title
-
-    subtitle = workflow_ctx.raw_extracted_bibliography.subtitle
-    if subtitle:
-        subtitle = subtitle.strip()
-        normalized_subtitle, step_normalization = get_normalized_title(
-            subtitle, llm_client, text_model
-        )
-        if step_normalization:
-            steps.append(step_normalization)
+    if raw.subtitle:
+        if normalized_subtitle != raw.subtitle:
+            steps.append(
+                Step(
+                    kind=StepKind.NORMALIZATION,
+                    description=f"Normalizace podnázvu '{raw.subtitle}' na '{normalized_subtitle}'.",
+                )
+            )
         workflow_ctx.normalized_subtitle = normalized_subtitle
-
-    if workflow_ctx.raw_extracted_bibliography.original_title:
-        original_title = workflow_ctx.raw_extracted_bibliography.original_title.strip()
-        normalized_original_title, step_normalization = get_normalized_title(
-            original_title, llm_client, text_model
-        )
-        if step_normalization:
-            steps.append(step_normalization)
-        workflow_ctx.normalized_original_title = normalized_original_title
-
     return steps
 
 
