@@ -48,8 +48,12 @@ from app.workflows.tasks.query_catalogues.query_AUT import (
     search_aut_by_id,
     search_aut_generic,
 )
-from app.workflows.tasks.query_catalogues.query_AUT_anakon import (
+from app.workflows.tasks.query_catalogues.query_anakon import (
     search_for_person_AUT_anakon_paginated,
+    anakon_search_autocomplete,
+    AutocompleteResponse,
+    AutoCompleteContext,
+    AnakonOpendataBases,
 )
 
 from app.schemas.api.responses import (
@@ -84,6 +88,33 @@ class AUTMultiSearchRequest(BaseModel):
 
 
 @router.get(
+    "/anakon/autocomplete",
+    response_model=AutocompleteResponse,
+)
+async def autocomplete_anakon(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    query: Annotated[str, Query(description="The query you wish to search for")],
+    field: Annotated[str, Query(description="The MARC field you wish to search in")],
+    subfield: Annotated[
+        str,
+        Query(description="The MARC subfield within the field you wish to search in"),
+    ],
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of results (max 100)")
+    ] = 20,
+    bases: Annotated[
+        list[AnakonOpendataBases], Query(description="the catalogue bases to search in")
+    ] = ["SKC"],
+):
+    return anakon_search_autocomplete(
+        AutoCompleteContext(
+            query=query, field=field, subfield=subfield, limit=limit, bases=bases
+        )
+    )
+
+
+@router.get(
     "/AUT/person-anakon/{person_name}",
     response_model=PaginatedMARCSearchResponse,
     dependencies=[
@@ -94,7 +125,6 @@ class AUTMultiSearchRequest(BaseModel):
 async def search_AUT_person_anakon(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
-    AUT_connection: Annotated[Connection, Depends(get_AUT_zoom_connection)],
     person_name: Annotated[
         str, Path(description="The name of the person to search for in AUT")
     ],

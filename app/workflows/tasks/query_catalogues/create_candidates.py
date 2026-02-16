@@ -24,7 +24,7 @@ from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
-from .query_AUT_anakon import search_for_person_AUT_anakon
+from .query_anakon import search_for_person_AUT_anakon
 from typing import Optional
 from .disambiguate import disambiguate_LLM
 from app.utils import compare_levenshtein

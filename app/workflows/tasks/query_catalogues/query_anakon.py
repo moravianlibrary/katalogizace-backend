@@ -1,7 +1,8 @@
-from typing import Any
+from typing import Any, Literal
 
 import requests
 
+from pydantic import BaseModel, field_validator
 
 from app.schemas.MARC.fields import MARCSubfield
 from app.schemas.MARC.records import (
@@ -15,14 +16,18 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-BASE = "AUT"
 SOURCE = "Anakon"
-LIBRARY = "opendata"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
 AUTH_HEADER = {"Authorization": f"Basic {os.getenv('ANAKON_ACCESS_KEY')}"}
 
 
-def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]:
+def build_AUT_search_payload(
+    query: str,
+    size: int,
+    take_from: int,
+    base: str = "AUT",
+    library: str = "opendata",
+) -> dict[str, Any]:
     return {
         "size": size,
         "track_total_hits": True,
@@ -30,8 +35,8 @@ def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]
         "query": {
             "bool": {
                 "must": [
-                    {"term": {"library.keyword": LIBRARY}},
-                    {"term": {"base.keyword": BASE}},
+                    {"term": {"library.keyword": library}},
+                    {"term": {"base.keyword": base}},
                     {
                         "bool": {
                             "should": [
@@ -44,7 +49,7 @@ def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]
                                                     {
                                                         "wildcard": {
                                                             "df_100.a.keyword": {
-                                                                "value": f"*{search_term}*",
+                                                                "value": f"*{query}*",
                                                                 "case_insensitive": True,
                                                             }
                                                         }
@@ -63,7 +68,7 @@ def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]
                                                     {
                                                         "wildcard": {
                                                             "df_700.a.keyword": {
-                                                                "value": f"*{search_term}*",
+                                                                "value": f"*{query}*",
                                                                 "case_insensitive": True,
                                                             }
                                                         }
@@ -83,15 +88,143 @@ def build_payload(search_term: str, size: int, take_from: int) -> dict[str, Any]
     }
 
 
-def fetch_response(
-    search_term: str, size: int = 100, take_from: int = 0
-) -> dict[str, Any]:
+AnakonOpendataBases = Literal["SKC", "NKC", "AUT", "SCK"]
+
+
+class AutoCompleteContext(BaseModel):
+    query: str
+    field: str
+    subfield: str
+    limit: int = 20
+    bases: list[AnakonOpendataBases]
+
+
+class AutocompleteSuggestion(BaseModel):
+    value: str
+    count: int
+
+
+class AutocompleteResponse(BaseModel):
+    query: str
+    field: str
+    subfield: str
+    suggestions: list[AutocompleteSuggestion]
+
+
+def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
+    anakon_field = f"df_{context.field}"
+    return {
+        "size": 0,
+        "query": {
+            "bool": {
+                "filter": [
+                    {"term": {"library.keyword": "opendata"}},
+                    {"terms": {"base.keyword": context.bases}},
+                    {
+                        "nested": {
+                            "path": f"{anakon_field}",
+                            "query": {
+                                "wildcard": {
+                                    f"{anakon_field}.{context.subfield}.keyword": {
+                                        "value": f"{context.query}*",
+                                        "case_insensitive": True,
+                                    }
+                                }
+                            },
+                        }
+                    },
+                ]
+            }
+        },
+        "aggs": {
+            "sample": {
+                "sampler": {"shard_size": 5000},
+                "aggs": {
+                    "query_aggregation": {
+                        "nested": {"path": f"{anakon_field}"},
+                        "aggs": {
+                            "only_matching": {
+                                "filter": {
+                                    "wildcard": {
+                                        f"{anakon_field}.{context.subfield}.keyword": {
+                                            "value": f"{context.query}*",
+                                            "case_insensitive": True,
+                                        }
+                                    }
+                                },
+                                "aggs": {
+                                    "values": {
+                                        "terms": {
+                                            "field": f"{anakon_field}.{context.subfield}.keyword",
+                                            "size": context.limit,
+                                            "shard_size": 500,
+                                            "order": {"_count": "desc"},
+                                        }
+                                    }
+                                },
+                            }
+                        },
+                    }
+                },
+            }
+        },
+    }
+
+
+def anakon_search_autocomplete(context: AutoCompleteContext) -> AutocompleteResponse:
+    payload = build_autocomplete_payload(context)
+    response_dict = fetch_post_response(payload)
+    suggestions = process_autocompletion_response(response_dict)
+    return AutocompleteResponse(
+        query=context.query,
+        field=context.field,
+        subfield=context.subfield,
+        suggestions=suggestions,
+    )
+
+
+def process_autocompletion_response(
+    response_dict: dict[str, Any],
+) -> list[AutocompleteSuggestion]:
+    total_doc_hits = response_dict.get("hits", {}).get("total", {}).get("value", None)
+    if not total_doc_hits:
+        return []
+
+    buckets = (
+        response_dict.get("aggregations", {})
+        .get("sample", {})
+        .get("query_aggregation", {})
+        .get("only_matching", {})
+        .get("values", {})
+        .get("buckets", [])
+    )
+    if not buckets:
+        return []
+
+    hits = []
+    for hit in buckets:
+        hits.append(
+            AutocompleteSuggestion(
+                value=hit.get("key", ""), count=hit.get("doc_count", 0)
+            )
+        )
+    return hits
+
+
+def fetch_post_response(payload) -> dict[str, Any]:
     response = requests.post(
         URL,
         headers=AUTH_HEADER,
-        json=build_payload(search_term, size, take_from),
+        json=payload,
         timeout=30,
     )
+    if not response.ok:
+        logger.error(
+            "Anakon request failed: status=%s body=%s payload=%s",
+            response.status_code,
+            response.text,
+            payload,
+        )
     response.raise_for_status()
     return response.json()
 
@@ -129,14 +262,16 @@ def search_for_person_AUT_anakon(
     person_name: str,
 ) -> tuple[list[ExistingMARCRecord], str]:
     query = preprocess_name(person_name)
-    response_dict_initial = fetch_response(person_name, size=0)
+    payload_initial = build_AUT_search_payload(person_name, size=0, take_from=0)
+    response_dict_initial = fetch_post_response(payload_initial)
     total_records = (
         response_dict_initial.get("hits", {}).get("total", {}).get("value", {})
     )
     if not total_records:
         return [], query
 
-    response_dict = fetch_response(query, total_records)
+    payload = build_AUT_search_payload(person_name, size=total_records, take_from=0)
+    response_dict = fetch_post_response(payload)
     records = parse_hits(response_dict)
     records = filter_records_by_id_prefixes(records, AUTHORITY_ID_PREFIX_TO_SKIP)
     logger.info(f"ANAKON found {len(records)} records | query: {query}")
@@ -149,7 +284,9 @@ def search_for_person_AUT_anakon_paginated(
     query = preprocess_name(person_name)
     start_idx = (page - 1) * limit
 
-    response_dict = fetch_response(person_name, size=limit, take_from=start_idx)
+    payload = build_AUT_search_payload(person_name, size=limit, take_from=start_idx)
+
+    response_dict = fetch_post_response(payload)
     total_records = response_dict.get("hits", {}).get("total", {}).get("value", {})
     print(f"QUERY: {query}, TOTAL: {total_records}")
     if not total_records:
@@ -159,7 +296,9 @@ def search_for_person_AUT_anakon_paginated(
     return records, query, total_records
 
 
-def build_marc_record(source_payload: dict[str, Any]) -> ExistingMARCRecord:
+def build_marc_record(
+    source_payload: dict[str, Any], base: str = "AUT", source: str = "Anakon"
+) -> ExistingMARCRecord:
     control_fields_source = {
         field_name.replace("cf_", ""): val
         for field_name, val in source_payload.items()
@@ -200,7 +339,7 @@ def build_marc_record(source_payload: dict[str, Any]) -> ExistingMARCRecord:
     return ExistingMARCRecord(
         record_id=record_id,
         leader=source_payload.get("leader", ""),
-        source=f"{BASE} ({SOURCE})",
+        source=f"{base} ({source})",
         data_fields=data_fields,
         control_fields=control_fields,
     )
