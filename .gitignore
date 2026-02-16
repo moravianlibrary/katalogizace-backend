@@ -20,3 +20,7 @@ no-git/
 .pytest_cache/
 .venv/
 *.tgz
+
+data/
+
+log

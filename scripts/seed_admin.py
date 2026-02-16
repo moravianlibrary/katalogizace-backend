@@ -1,0 +1,42 @@
+from pathlib import Path
+import asyncio
+import sys
+
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from app.models.user import User
+from app.models.user import Permission
+from app.models.user import Role
+from app.core.auth import get_password_hash
+from app.core.database.db import AsyncSessionLocal
+
+
+async def seed_admin():
+    admin_email = "admin@test.com"
+    admin_password = "test"
+    hashed_password = get_password_hash(admin_password)
+    roles_to_seed = ["admin", "user"]
+    permissions_to_seed = ["read", "write", "delete", "save"]
+    async with AsyncSessionLocal() as session:
+        role_objects = []
+        for role in roles_to_seed:
+            role_obj = Role(name=role)
+            session.add(role_obj)
+            role_objects.append(role_obj)
+
+        permission_objects = []
+        for permission in permissions_to_seed:
+            perm_obj = Permission(name=permission)
+            session.add(perm_obj)
+            permission_objects.append(perm_obj)
+
+        admin = User(email=admin_email, hashed_password=hashed_password)
+        admin.roles = role_objects
+        admin.permissions = permission_objects
+        session.add(admin)
+        await session.commit()
+
+
+if __name__ == "__main__":
+    asyncio.run(seed_admin())
