@@ -48,7 +48,7 @@ def extract_physical_description(
     fiducial_image: Image.Image | None,
     llm_client: LLMClient,
     model: str,
-) -> tuple[PhysicalDescription, Image.Image | None] | None:
+) -> tuple[PhysicalDescription, Image.Image | None]:
     last_numbered_page = get_last_numbered_page_name(page_types)
     last_page_number = None
     pagination_type = None
