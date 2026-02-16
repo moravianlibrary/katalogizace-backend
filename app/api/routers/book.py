@@ -85,7 +85,7 @@ async def list_books(
 
 
 @router.post(
-    "/create",
+    "/",
     response_model=BookCreateResponse,
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
@@ -105,7 +105,7 @@ async def create_book_record(
 
 
 @router.post(
-    "/{book_id}/upload-image",
+    "/{book_id}/image",
     response_model=BookImageUploadResponse,
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
@@ -127,7 +127,7 @@ async def upload_book_image(
 
 
 @router.delete(
-    "/{book_id}/{image_id}/delete-image",
+    "/{book_id}/{image_id}/",
     response_model=BookImageDeleteResponse,
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
@@ -149,7 +149,7 @@ async def delete_book_image(
 
 
 @router.post(
-    "/{book_id}/start-workflow",
+    "/{book_id}/workflow",
     response_model=BookUploadResponse,
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
@@ -167,7 +167,7 @@ async def start_book_workflow(
     return await book_service.start_book_workflow(book_id)
 
 
-@router.post("/upload-images", response_model=BookUploadResponse)
+@router.post("/images", response_model=BookUploadResponse)
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
