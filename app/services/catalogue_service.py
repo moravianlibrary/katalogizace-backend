@@ -30,6 +30,7 @@ from app.workflows.tasks.query_catalogues.query_SUDOC import (
 )
 from app.workflows.tasks.query_catalogues.query_anakon import (
     AutoCompleteContext,
+    AnakonRequestError,
     anakon_search_autocomplete,
     search_for_person_AUT_anakon_paginated,
 )
@@ -53,7 +54,12 @@ class AuthorityProvider(str, Enum):
 
 class CatalogueService:
     def autocomplete_anakon(self, context: AutoCompleteContext):
-        return anakon_search_autocomplete(context)
+        try:
+            result = anakon_search_autocomplete(context)
+        except AnakonRequestError as e:
+            self._raise_http_upstream_error(e)
+
+        return result
 
     def search_bibliographic_records(
         self,
@@ -234,9 +240,12 @@ class CatalogueService:
         use_anakon: bool,
     ) -> dict:
         if use_anakon:
-            people_records, query_str, total = search_for_person_AUT_anakon_paginated(
-                person_name, page=page, limit=limit
-            )
+            try:
+                people_records, query_str, total = search_for_person_AUT_anakon_paginated(
+                    person_name, page=page, limit=limit
+                )
+            except AnakonRequestError as e:
+                self._raise_http_upstream_error(e)
         else:
             people_records, query_str, total = search_for_person_AUT_paginated(
                 self._require_connection(aut_connection, "AUT"),
@@ -361,3 +370,9 @@ class CatalogueService:
             "has_next": has_next,
             "has_prev": has_prev,
         }
+
+    def _raise_http_upstream_error(self, error: AnakonRequestError) -> None:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail=error.detail,
+        ) from error

@@ -1,6 +1,7 @@
 from typing import Any
 
 import requests
+from requests import HTTPError
 
 from app.schemas.catalogues.anakon import (
     AutoCompleteContext,
@@ -22,6 +23,19 @@ logger = logging.getLogger(__name__)
 SOURCE = "Anakon"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
 AUTH_HEADER = {"Authorization": f"Basic {os.getenv('ANAKON_ACCESS_KEY')}"}
+
+
+class AnakonRequestError(Exception):
+    def __init__(
+        self,
+        status_code: int,
+        detail: str = "Anakon request failed",
+        response_body: str | None = None,
+    ):
+        self.status_code = status_code
+        self.detail = detail
+        self.response_body = response_body
+        super().__init__(detail)
 
 
 def build_AUT_search_payload(
@@ -205,7 +219,14 @@ def fetch_post_response(payload) -> dict[str, Any]:
             response.text,
             payload,
         )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except HTTPError as e:
+        raise AnakonRequestError(
+            status_code=response.status_code,
+            detail=f"Anakon request failed with status {response.status_code}",
+            response_body=response.text,
+        ) from e
     return response.json()
 
 
