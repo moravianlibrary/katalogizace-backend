@@ -17,6 +17,8 @@ from app.exceptions import (
     UserLoginError,
     WorkflowStartError,
     ImageUploadError,
+    ImageDeleteError,
+    ImageDownloadError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
@@ -72,6 +74,7 @@ async def book_not_found_handler(request: Request, exc: BookNotFoundError):
     )
 
 
+@app.exception_handler(BookCreationError)
 async def book_creation_error_handler(request: Request, exc: BookCreationError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -79,6 +82,7 @@ async def book_creation_error_handler(request: Request, exc: BookCreationError):
     )
 
 
+@app.exception_handler(BatchCreationError)
 async def batch_creation_error_handler(request: Request, exc: BatchCreationError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -138,6 +142,22 @@ async def workflow_start_error_handler(request: Request, exc: WorkflowStartError
 
 @app.exception_handler(ImageUploadError)
 async def image_upload_error_handler(request: Request, exc: ImageUploadError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(ImageDeleteError)
+async def image_delete_error_handler(request: Request, exc: ImageDeleteError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(ImageDownloadError)
+async def image_download_error_handler(request: Request, exc: ImageDownloadError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": str(exc)},
@@ -212,3 +232,4 @@ async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_cli
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Service not ready: {str(e)}",
         )
+

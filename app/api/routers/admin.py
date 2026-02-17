@@ -7,6 +7,7 @@ import logging
 from app.api.authz import RoleChecker
 from app.api.auth_operations import get_current_user
 from app.services.user_service import UserService
+from app.exceptions import UserNotFoundError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -101,6 +102,8 @@ async def delete_user(
             detail=f"User with id {user_id} not found.",
         )
 
-    await user_service.delete_user(user_id)
+    was_deleted = await user_service.delete_user(user_id)
+    if not was_deleted:
+        raise UserNotFoundError(user_id)
     logger.info(f"User {user.id} deleted by {current_user.email}")
     return {"result": f"User with id {user.id} deleted successfully"}

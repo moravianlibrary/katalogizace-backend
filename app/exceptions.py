@@ -69,6 +69,18 @@ class ImageDeleteError(Exception):
         )
 
 
+class ImageDownloadError(Exception):
+    """Raised when image download/streaming fails."""
+
+    def __init__(self, book_id: int, image_key: str, reason: str):
+        self.book_id = book_id
+        self.image_key = image_key
+        self.reason = reason
+        super().__init__(
+            f"Failed to download image {image_key} for book {book_id}: {reason}"
+        )
+
+
 class BookProcessingIncompleteError(Exception):
     """Raised when attempting to access results before processing is complete."""
 

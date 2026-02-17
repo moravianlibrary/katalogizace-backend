@@ -25,6 +25,7 @@ from app.exceptions import (
     WorkflowStartError,
     ImageUploadError,
     ImageDeleteError,
+    ImageDownloadError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
@@ -248,6 +249,9 @@ class BookService:
         except Exception as e:
             book.process_state = ProcessState.FAILED
             logger.error(f"Failed to start workflow for book {book.book_id}: {str(e)}")
+            await self.update_book_process_state(
+                book.book_id, ProcessState.FAILED, str(e)
+            )
             raise WorkflowStartError(book.book_id, str(e))
         finally:
             if book.hatchet_workflow_id:
@@ -281,6 +285,9 @@ class BookService:
             book.process_state = ProcessState.FAILED
             logger.error(
                 f"Failed to restart workflow for book {book.book_id}: {str(e)}"
+            )
+            await self.update_book_process_state(
+                book.book_id, ProcessState.FAILED, str(e)
             )
             raise WorkflowStartError(book.book_id, str(e))
 
@@ -423,7 +430,7 @@ class BookService:
             )
         except ClientError as e:
             logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
-            raise ImageUploadError(f"book_{book_id}_image", str(e))
+            raise ImageDownloadError(book_id, key, str(e))
 
     async def get_book_warnings(self, book_id: int) -> list[str]:
         book = await self.get_book_by_id(book_id)
