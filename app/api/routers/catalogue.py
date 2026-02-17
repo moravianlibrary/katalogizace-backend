@@ -18,7 +18,7 @@ from app.services.catalogue_service import (
     BibliographicProvider,
     CatalogueService,
 )
-from app.workflows.tasks.query_catalogues.query_anakon import (
+from app.schemas.catalogues.anakon import (
     AnakonOpendataBases,
     AutoCompleteContext,
     AutocompleteResponse,

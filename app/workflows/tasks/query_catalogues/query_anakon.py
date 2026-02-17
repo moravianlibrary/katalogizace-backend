@@ -1,9 +1,12 @@
-from typing import Any, Literal
+from typing import Any
 
 import requests
 
-from pydantic import BaseModel, field_validator
-
+from app.schemas.catalogues.anakon import (
+    AutoCompleteContext,
+    AutocompleteResponse,
+    AutocompleteSuggestion,
+)
 from app.schemas.MARC.fields import MARCSubfield
 from app.schemas.MARC.records import (
     ExistingMARCRecord,
@@ -86,29 +89,6 @@ def build_AUT_search_payload(
             }
         },
     }
-
-
-AnakonOpendataBases = Literal["SKC", "NKC", "AUT", "SCK"]
-
-
-class AutoCompleteContext(BaseModel):
-    query: str
-    field: str
-    subfield: str
-    limit: int = 20
-    bases: list[AnakonOpendataBases]
-
-
-class AutocompleteSuggestion(BaseModel):
-    value: str
-    count: int
-
-
-class AutocompleteResponse(BaseModel):
-    query: str
-    field: str
-    subfield: str
-    suggestions: list[AutocompleteSuggestion]
 
 
 def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
