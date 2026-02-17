@@ -320,7 +320,6 @@ def register(workflow, services: WorkflowServices):
 
         logger.info(f"Starting preprocessing for book {input.book_id}")
         images_bucket_name = os.getenv("MINIO_BUCKET_NAME", "images")
-
         async with services.db_session_scope() as db_services:
             setup = await load_preprocess_setup(
                 input.book_id,

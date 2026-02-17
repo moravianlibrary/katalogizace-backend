@@ -32,3 +32,6 @@ postprocessing_task = register_postprocessing(
     services,
     parents=[query_catalogues_task],
 )
+
+# register @digitization_workflow.on_failure_task.
+from .tasks.on_failure_task import task as _on_failure_task  # noqa: F401,E402

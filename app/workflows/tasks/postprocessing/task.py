@@ -51,6 +51,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     f"Failed to update database with MARC record for book {workflow_ctx.book_id}: {e}",
                     exc_info=True,
                 )
+                raise
 
             try:
                 provenance_dict = get_candidates_provenance_dict(
@@ -72,6 +73,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     f"Failed to update database with provenance for book {workflow_ctx.book_id}: {e}",
                     exc_info=True,
                 )
+                raise
 
         logger.info(
             f"Successfully completed postprocessing task for book: {input.book_id}"

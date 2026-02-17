@@ -40,4 +40,4 @@ async def upload_image_to_storage(
         await book_service.update_book_process_state(
             book_id, ProcessState.FAILED, error_message=str(e)
         )
-        raise e
+        raise

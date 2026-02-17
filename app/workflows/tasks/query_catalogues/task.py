@@ -166,27 +166,28 @@ def register(workflow, services: WorkflowServices, parents=None):
                 parent_task_output
             )
             logger.debug("Successfully validated workflow context from parent task")
-        except Exception as e:
-            raise e
+        except Exception:
+            raise
 
         extracted_bib_data = workflow_ctx.raw_extracted_bibliography
+        authors = list(
+            filter(
+                lambda person: Role.AUTHOR in person.roles,
+                workflow_ctx.responsible_persons,
+            )
+        )
+        authors_names = [author.lemmatized_name for author in authors]
+        title = get_title_for_search(workflow_ctx)
+        year = extracted_bib_data.year_of_publishing
+        isbn = extracted_bib_data.isbn
+
+        logger.info(
+            f"Searching for existing records: title='{title}', "
+            f"authors={authors_names}, year={year}, isbn={isbn}"
+        )
+
+        existing_records: list[ExistingMARCRecord] = []
         try:
-            authors = list(
-                filter(
-                    lambda person: Role.AUTHOR in person.roles,
-                    workflow_ctx.responsible_persons,
-                )
-            )
-            authors_names = [author.lemmatized_name for author in authors]
-            title = get_title_for_search(workflow_ctx)
-            year = extracted_bib_data.year_of_publishing
-            isbn = extracted_bib_data.isbn
-
-            logger.info(
-                f"Searching for existing records: title='{title}', "
-                f"authors={authors_names}, year={year}, isbn={isbn}"
-            )
-
             existing_records = await search_multiple_catalogues(
                 services, title, authors_names, year, isbn
             )
@@ -201,14 +202,28 @@ def register(workflow, services: WorkflowServices, parents=None):
                     existing_records = await search_multiple_catalogues(
                         services, title_without_subtitle, authors_names, year, isbn
                     )
+        except Exception as e:
+            logger.error(
+                "Catalogue search failed for book %s.",
+                input.book_id,
+                e,
+                exc_info=True,
+            )
 
-            if existing_records and isinstance(existing_records, list):
+        if existing_records:
+            try:
                 async with services.db_session_scope() as db_services:
                     await db_services.book_service.update_existing_records(
                         input.book_id, existing_records
                     )
-        except Exception as e:
-            logger.error(f"Failed to search for existing records: {e}", exc_info=True)
+            except Exception as e:
+                logger.error(
+                    "Failed to persist existing records for book %s: %s",
+                    input.book_id,
+                    e,
+                    exc_info=True,
+                )
+                raise
 
         try:
             process_people(workflow_ctx, services)
@@ -220,7 +235,6 @@ def register(workflow, services: WorkflowServices, parents=None):
                 f"Failed to complete query_catalogues task for book {input.book_id}: {e}",
                 exc_info=True,
             )
-            raise e
 
         return workflow_ctx
 

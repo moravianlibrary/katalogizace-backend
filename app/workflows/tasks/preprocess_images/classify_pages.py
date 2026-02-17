@@ -81,8 +81,8 @@ def classify_images(
             temperature=0.1,
         )
         result_obj = cast(BookImagesClassificationList, result_obj)
-    except Exception as e:
-        raise e
+    except Exception:
+        raise
     return result_obj
 
 

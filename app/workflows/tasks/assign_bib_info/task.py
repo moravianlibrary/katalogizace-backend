@@ -40,7 +40,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             logger.debug("Successfully validated workflow context from parent task")
         except Exception as e:
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
-            raise e
+            raise
 
         images_for_extraction = [
             f"{input.book_id}/processed/{img.image_id}.jpg"
@@ -106,6 +106,6 @@ def register(workflow, services: WorkflowServices, parents=None):
                 f"Failed to complete assign_bib_info task for book {input.book_id}: {e}",
                 exc_info=True,
             )
-            raise e
+            raise
 
     return assign_bib_info

@@ -1,16 +1,30 @@
 from hatchet_sdk import Context
-from app.schemas.workflow.state import ProcessState
 from hatchet_sdk.exceptions import TaskRunError
+from app.schemas.workflow.state import ProcessState
 from app.workflows.workflow import digitization_workflow
-from app.workflows.tasks.preprocess_images.task import preprocess_task
-from app.workflows.tasks.assign_bib_info.task import assign_bib_info_task
-from app.workflows.tasks.query_catalogues.task import query_catalogues_task
-from app.workflows.tasks.postprocessing.task import postprocessing_task
+
 from app.workflows.workflow_services import WorkflowServices
 import logging
 
 logger = logging.getLogger(__name__)
 services = WorkflowServices()
+
+
+def _extract_failure_details(task_run_errors) -> tuple[str, str]:
+    if not task_run_errors:
+        return "unknown", "Workflow failed"
+
+    if isinstance(task_run_errors, dict):
+        task_name, serialized_error = next(iter(task_run_errors.items()))
+        parsed_error = TaskRunError.deserialize(serialized_error)
+        if parsed_error.exc:
+            return task_name, f"Task {task_name} failed: {parsed_error.exc}"
+        return task_name, "Workflow failed"
+
+    logger.warning(
+        "Unexpected type for task_run_errors: %s", type(task_run_errors).__name__
+    )
+    return "unknown", "Workflow failed"
 
 
 @digitization_workflow.on_failure_task()
@@ -31,19 +45,9 @@ async def handle_workflow_failure(input, ctx: Context) -> dict:
     error_message = "Workflow failed"
     failed_task_name = "unknown"
 
-    for task in [
-        preprocess_task,
-        # OCR_task,
-        assign_bib_info_task,
-        query_catalogues_task,
-        postprocessing_task,
-    ]:
-        error = ctx.get_task_run_error(task)
-        if error and isinstance(error, TaskRunError):
-            error_message = f"Task {task.name} failed: {error.exc}"
-            failed_task_name = task.name
-            logger.error(f"Error details: {error_message}")
-            break
+    task_run_errors = getattr(ctx, "task_run_errors", None)
+    failed_task_name, error_message = _extract_failure_details(task_run_errors)
+    logger.error(f"Error details: {error_message}")
 
     if book_id:
         try:
