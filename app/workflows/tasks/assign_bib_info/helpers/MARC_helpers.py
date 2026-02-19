@@ -1103,14 +1103,15 @@ async def assign_fields(
         workflow_ctx.fields.setdefault("264", []).append(f264)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
-    f300 = await assign_f300_physical_description(
-        workflow_ctx.physical_description,
-        illustrated,
-        book_service,
-        workflow_ctx.book_id,
-    )
-    if f300 is not None:
-        workflow_ctx.fields.setdefault("300", []).append(f300)
+    if workflow_ctx.physical_description is not None:
+        f300 = await assign_f300_physical_description(
+            workflow_ctx.physical_description,
+            illustrated,
+            book_service,
+            workflow_ctx.book_id,
+        )
+        if f300 is not None:
+            workflow_ctx.fields.setdefault("300", []).append(f300)
 
     f336 = assign_f336_content_type()
     if f336 is not None:
