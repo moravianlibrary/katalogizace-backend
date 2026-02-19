@@ -61,7 +61,7 @@ spec:
         - name: POSTGRES_URI
           valueFrom:
             secretKeyRef:
-              name: postgresql-cluster-app
+              name: {{ .Values.postgresql.secretName }}
               key: uri
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:

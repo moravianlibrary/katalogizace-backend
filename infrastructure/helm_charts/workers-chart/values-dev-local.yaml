@@ -9,9 +9,12 @@ service:
 
 selectorLabels:
   app: workers
-mongodb:
-  secretName: mongodb-replica-set-katalogizace-katalogizace-user
-  dbName: katalogizace
+
+
+
+postgresql:
+  secretName: postgresql-cluster-app
+
 minio:
   endpoint: "https://minio.katalogizace.svc.cluster.local:443"
   secretName: minio-credentials-secret

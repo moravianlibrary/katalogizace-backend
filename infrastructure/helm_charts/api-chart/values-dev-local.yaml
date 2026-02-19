@@ -14,9 +14,9 @@ ingress:
   host: ai-katalogizace-api.trinera.cloud
   tlsSecretName: ai-katalogizace-api.trinera.cloud-tls
 
-mongodb:
-  secretName: mongodb-replica-set-katalogizace-katalogizace-user
-  dbName: katalogizace
+postgresql:
+  secretName: postgresql-cluster-app
+
 apiAuth:
   secretName: api-auth-secret
 minio:
