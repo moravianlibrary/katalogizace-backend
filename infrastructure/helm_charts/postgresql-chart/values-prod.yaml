@@ -1,0 +1,46 @@
+cluster:
+  instances: 3
+
+  storage:
+    size: 20Gi
+
+  walStorage:
+    size: 30Gi
+
+  bootstrap:
+    initdb:
+      database: katalogizace
+      owner: katalogizace
+      secret:
+        name: cnpg-app-user
+
+  backup:
+    retentionPolicy: "30d"
+    barmanObjectStore:
+      destinationPath: "s3://postgres-backups/prod"
+      endpointURL: "https://minio.katalogizace.svc.cluster.local:443"
+      endpointCA:
+        create: false
+        name: minio-ca
+        key: ca.crt
+      s3Credentials:
+        accessKeyId:
+          name: cnpg-minio-backup-creds
+          key: ACCESS_KEY_ID
+        secretAccessKey:
+          name: cnpg-minio-backup-creds
+          key: ACCESS_SECRET_KEY
+      wal:
+        compression: gzip
+      data:
+        compression: bzip2
+        immediateCheckpoint: false
+        jobs: 4
+
+backups:
+  enabled: true
+  name: postgresql-cluster-daily
+  cluster:
+    name: postgresql-cluster
+  schedule: "0 0 1 * * *"
+  backupOwnerReference: self

@@ -10,10 +10,16 @@ spec:
   destination:
     namespace: katalogizace
     server: https://kubernetes.default.svc
-  source:
-    chart: cluster
-    repoURL: https://cloudnative-pg.github.io/charts
-    targetRevision: "*"  
+  sources:
+    - repoURL: https://cloudnative-pg.github.io/charts
+      chart: cluster
+      targetRevision: "*"
+      helm:
+        valueFiles:
+          - $values/infrastructure/helm_charts/postgresql-chart/values-dev.yaml
+    - repoURL: git@github.com:trineracz/katalogizace-backend.git
+      targetRevision: dev
+      ref: values
   project: default
   syncPolicy:
     automated:
