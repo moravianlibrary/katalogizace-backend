@@ -1,5 +1,5 @@
 from fastapi import Depends
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.models.book import Book
 from app.models.batch import Batch
 from sqlalchemy import select, func

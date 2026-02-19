@@ -18,9 +18,11 @@ from app.exceptions import (
     UserCreationError,
     UserWithEmailNotFoundError,
 )
-from app.api.deps import settings
 from datetime import timedelta
 from app.core.auth import create_access_token, verify_password, get_password_hash
+from app.core.settings import get_api_auth_settings
+
+auth_settings = get_api_auth_settings()
 
 
 class UserService:
@@ -89,7 +91,7 @@ class UserService:
             raise UserLoginError(username=username)
 
         access_token_expires = timedelta(
-            minutes=settings.PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+            minutes=auth_settings.passwd_access_token_expire_minutes
         )
         access_token = create_access_token(
             data={

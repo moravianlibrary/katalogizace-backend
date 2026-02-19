@@ -1,16 +1,11 @@
-import os
-
 import pytest
 from fastapi.testclient import TestClient
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.api.main import app
 from tests.test_db import get_test_session, reset_database
 from tests.test_db import TestingSessionLocal
 from app.models.user import User, Role, Permission
 from app.core.auth import get_password_hash
-
-# env var that needs to be set
-os.environ.setdefault("PASSWD_SECRET_KEY", "test-secret-key")
 
 
 @pytest.fixture

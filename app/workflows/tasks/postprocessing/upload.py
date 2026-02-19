@@ -3,9 +3,10 @@ import json
 import logging
 from app.workflows.workflow_services import WorkflowServices
 from app.schemas.workflow.context import WorkflowContext
-import os
+from app.core.settings import get_common_settings
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
 
 
 def upload_to_object_storage(
@@ -27,7 +28,7 @@ def upload_to_object_storage(
     logger.info("Uploading files to storage")
     try:
         services.storage.upload_text_file(
-            os.getenv("MINIO_BUCKET_NAME", "images"),
+            common_settings.minio_bucket_name,
             workflow_ctx.book_id,
             "record_MARC.txt",
             data=MARC_text,
@@ -40,7 +41,7 @@ def upload_to_object_storage(
     try:
         MARC_json_str = json.dumps(MARC_json, indent=2, ensure_ascii=False)
         services.storage.upload_text_file(
-            os.getenv("MINIO_BUCKET_NAME", "images"),
+            common_settings.minio_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_selected.json",
             data=MARC_json_str,
@@ -53,7 +54,7 @@ def upload_to_object_storage(
     try:
         workflow_dump = workflow_ctx.model_dump_json(indent=2)
         services.storage.upload_text_file(
-            os.getenv("MINIO_BUCKET_NAME", "images"),
+            common_settings.minio_bucket_name,
             workflow_ctx.book_id,
             "record_workflow_context_dump.json",
             data=workflow_dump,
@@ -70,7 +71,7 @@ def upload_to_object_storage(
             MARC_candidate_json, indent=2, ensure_ascii=False
         )
         services.storage.upload_text_file(
-            os.getenv("MINIO_BUCKET_NAME", "images"),
+            common_settings.minio_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_candidates.json",
             data=MARC_candidate_json_str,

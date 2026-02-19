@@ -28,8 +28,5 @@ llm:
 udpipe:
   serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"
 
-apiAuth:
-  secretName: api-auth-secret
-
 anakon:
   secretName: anakon-secret

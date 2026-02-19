@@ -15,14 +15,17 @@ from app.schemas.MARC.records import (
     ExistingMARCRecordDataField,
 )
 from app.workflows.tasks.query_catalogues.query_AUT import AUTHORITY_ID_PREFIX_TO_SKIP
-import os
 import logging
+from app.core.settings import get_workflow_settings
 
 logger = logging.getLogger(__name__)
+workflow_settings = get_workflow_settings()
 
 SOURCE = "Anakon"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
-AUTH_HEADER = {"Authorization": f"Basic {os.getenv('ANAKON_ACCESS_KEY')}"}
+
+def get_auth_header() -> dict[str, str]:
+    return {"Authorization": f"Basic {workflow_settings.anakon_access_key}"}
 
 
 class AnakonRequestError(Exception):
@@ -208,7 +211,7 @@ def process_autocompletion_response(
 def fetch_post_response(payload) -> dict[str, Any]:
     response = requests.post(
         URL,
-        headers=AUTH_HEADER,
+        headers=get_auth_header(),
         json=payload,
         timeout=30,
     )

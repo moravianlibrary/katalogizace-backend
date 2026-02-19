@@ -1,4 +1,3 @@
-import os
 import logging
 from dataclasses import dataclass
 from datetime import timedelta
@@ -14,6 +13,7 @@ from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.image import BookImage, BookImagesClassificationList, PageType
 from app.schemas.workflow.state import ProcessState
 from app.workflows.workflow_services import WorkflowServices
+from app.core.settings import get_common_settings
 
 from .classify_pages import assign_page_types, classify_images
 from .image_utils import create_thumbnail
@@ -21,6 +21,7 @@ from .physical_description import extract_physical_description
 from .upload import upload_image_to_storage
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
 
 
 @dataclass
@@ -319,7 +320,7 @@ def register(workflow, services: WorkflowServices):
         """
 
         logger.info(f"Starting preprocessing for book {input.book_id}")
-        images_bucket_name = os.getenv("MINIO_BUCKET_NAME", "images")
+        images_bucket_name = common_settings.minio_bucket_name
         async with services.db_session_scope() as db_services:
             setup = await load_preprocess_setup(
                 input.book_id,

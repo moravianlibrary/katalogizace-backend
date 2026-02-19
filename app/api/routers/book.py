@@ -13,7 +13,7 @@ from typing import Optional, Annotated
 from app.schemas.user.user import UserInfo, UserPermission
 from app.api.authz import PermissionChecker
 from app.schemas.workflow.state import ProcessState, RecordState
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.api.auth_operations import get_current_user
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.api.responses import (

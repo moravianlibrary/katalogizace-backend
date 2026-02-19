@@ -1,4 +1,5 @@
 import math
+from app.core.settings import LibrarySettings
 from app.services.book_service import BookService
 import logging
 from typing import Optional
@@ -24,7 +25,6 @@ from app.schemas.workflow.physical_description import PhysicalDescription
 from app.workflows.tasks.query_catalogues.query_SKC import (
     validate_isbn,
 )
-from app.workflows.config import LibraryConfig
 from .field_008 import assign_country_code
 
 from app.schemas.protocols import LLMClient
@@ -1007,7 +1007,7 @@ async def assign_fields(
     workflow_ctx: WorkflowContext,
     city_marc_repository: CityMARCRepository,
     SKC_connection,
-    library_config: LibraryConfig,
+    library_config: LibrarySettings,
     text_model: str,
     llm_client: LLMClient,
     book_service: BookService,

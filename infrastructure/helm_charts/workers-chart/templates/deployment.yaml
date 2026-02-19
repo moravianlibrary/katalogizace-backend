@@ -82,21 +82,5 @@ spec:
               key: API_BASE_URL
         - name: API_MODEL
           value: {{ .Values.llm.model | quote }}
-        # WIP: for now, workers need the same env vars as the API 
-        - name: PASSWD_SECRET_KEY
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.apiAuth.secretName }}
-              key: PASSWD_SECRET_KEY
-        - name: PASSWD_ALGORITHM
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.apiAuth.secretName }}
-              key: PASSWD_ALGORITHM
-        - name: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
-          valueFrom:
-            secretKeyRef:
-              name: {{ .Values.apiAuth.secretName }}
-              key: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
         ports:
         - containerPort: {{ .Values.service.targetPort }}

@@ -1,8 +1,6 @@
-import os
 import time
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Iterable, Callable, TypeVar, AsyncIterator
 from openai import OpenAI
@@ -19,18 +17,17 @@ from app.services.book_service import BookService
 from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
 from app.core.database.db import AsyncSessionLocal
-from .config import LibraryConfig
+from app.core.settings import (
+    get_common_settings,
+    get_workflow_settings,
+    get_library_settings,
+)
 
-###### Local .env loading ######
-# Load .env_local from project root
-from dotenv import load_dotenv
-
-env_path = Path(__file__).parent.parent.parent / ".env_local"
-if env_path.exists():
-    load_dotenv(env_path)
-##################################
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
+workflow_settings = get_workflow_settings()
+
 
 T = TypeVar("T")
 
@@ -47,23 +44,21 @@ class WorkflowDbServices:
 class WorkflowServices:
     def __init__(self):
         self._cities_MARC_lookup = None  # lazy loaded when first accessed
-        self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
-        self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
-        self.library_config = LibraryConfig()
-        self.udpipe_service_url = os.getenv(
-            "UDPIPE_SERVICE_URL", "http://localhost:8001"
-        )
+        self.vision_model = workflow_settings.api_model
+        self.text_model = workflow_settings.api_model
+        self.library_config = get_library_settings()
+        self.udpipe_service_url = workflow_settings.udpipe_service_url
         self.storage = MinIOClient(
-            endpoint_url=os.getenv("MINIO_ENDPOINT"),
-            access_key=os.getenv("MINIO_ACCESS_KEY"),
-            secret_key=os.getenv("MINIO_SECRET_KEY"),
-            bucket_name=os.getenv("MINIO_BUCKET_NAME", "images"),
+            endpoint_url=common_settings.minio_endpoint,
+            access_key=common_settings.minio_access_key,
+            secret_key=common_settings.minio_secret_key,
+            bucket_name=common_settings.minio_bucket_name,
         )
 
         self.llm_api = LLMAdapter(
             OpenAI(
-                base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
-                api_key=os.getenv("API_KEY", "lm-studio"),
+                base_url=workflow_settings.api_base_url,
+                api_key=workflow_settings.api_key,
             )
         )
 

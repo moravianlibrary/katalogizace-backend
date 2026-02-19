@@ -1,5 +1,5 @@
 from fastapi import Depends
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.models.user import User
 from app.schemas.user.user import UserCreateInDB, UserRole, UserPermission, UserUpdate
 from sqlalchemy import select

@@ -1,5 +1,4 @@
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import query
 
 
 def test_get_books_empty(client: TestClient, auth_headers):

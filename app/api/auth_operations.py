@@ -6,7 +6,10 @@ from jwt.exceptions import InvalidTokenError
 from app.schemas.user.user import UserInfo
 from app.services.user_service import UserService
 from app.schemas.api.authz import TokenData
-from app.api.deps import oauth2_scheme, settings
+from app.api.deps import oauth2_scheme
+from app.core.settings import get_api_auth_settings
+
+auth_settings = get_api_auth_settings()
 
 
 async def get_current_user(
@@ -19,7 +22,9 @@ async def get_current_user(
     )
     try:
         payload = jwt.decode(
-            token, settings.PASSWD_SECRET_KEY, algorithms=[settings.PASSWD_ALGORITHM]
+            token,
+            auth_settings.passwd_secret_key,
+            algorithms=[auth_settings.passwd_algorithm],
         )
         username = payload.get("sub")
         if username is None:

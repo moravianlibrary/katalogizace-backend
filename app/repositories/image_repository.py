@@ -1,6 +1,6 @@
 from fastapi import Depends
 from sqlalchemy import select
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.models.image import Image
 from typing import Optional
 from app.schemas.workflow.image import PageType

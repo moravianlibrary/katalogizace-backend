@@ -2,7 +2,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import JSON
-from .deps import get_db, get_minio_client
+from app.core.dependencies import get_db, get_minio_client
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
@@ -31,8 +31,8 @@ import urllib3
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from .limiter import limiter
-import os
 from app.logs import setup_logging
+from app.core.settings import get_common_settings
 
 setup_logging()
 
@@ -42,7 +42,8 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 app = FastAPI(title="Katalogizace API")
 
-allowed_origins = os.getenv("WEBAPP_URL_CORS", "*")
+common_settings = get_common_settings()
+allowed_origins = common_settings.webapp_url_cors
 
 origins = [origin.strip() for origin in allowed_origins.split(",")]
 
@@ -232,4 +233,3 @@ async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_cli
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Service not ready: {str(e)}",
         )
-

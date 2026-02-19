@@ -1,5 +1,5 @@
 from fastapi import Depends
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.models.warnings import BookWarning
 
 

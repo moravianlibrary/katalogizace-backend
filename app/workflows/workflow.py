@@ -1,15 +1,16 @@
 from hatchet_sdk import Hatchet, ClientConfig
-import os
 from .workflow_services import WorkflowServices
 import logging
 from .tasks.preprocess_images.task import register as register_preprocess
 from .tasks.assign_bib_info.task import register as register_bib_assign
 from .tasks.query_catalogues.task import register as register_query_catalogues
 from .tasks.postprocessing.task import register as register_postprocessing
+from app.core.settings import get_worker_settings
 
 hatchet = Hatchet(config=ClientConfig(logger=logging.getLogger()))
 
-hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
+worker_settings = get_worker_settings()
+hatchet.config.host_port = worker_settings.hatchet_client_host
 
 services = WorkflowServices()
 

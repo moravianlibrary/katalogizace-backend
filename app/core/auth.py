@@ -1,6 +1,11 @@
 from datetime import datetime, timedelta, timezone
 import jwt
-from app.api.deps import password_hash, settings
+from pwdlib import PasswordHash
+
+from app.core.settings import get_api_auth_settings
+
+password_hash = PasswordHash.recommended()
+auth_settings = get_api_auth_settings()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -29,6 +34,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
         expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
     encoded_jwt = jwt.encode(
-        to_encode, settings.PASSWD_SECRET_KEY, algorithm=settings.PASSWD_ALGORITHM
+        to_encode,
+        auth_settings.passwd_secret_key,
+        algorithm=auth_settings.passwd_algorithm,
     )
     return encoded_jwt

@@ -1,5 +1,5 @@
 from typing import Annotated, Optional
-from app.api.deps import get_minio_client
+from app.core.dependencies import get_minio_client
 from app.minio_storage.MinIOClient import MinIOClient
 from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
@@ -36,14 +36,15 @@ from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
-import os
 import io
 import logging
 from app.schemas.workflow.image import BookImage, PageType
+from app.core.settings import get_common_settings
 
 from app.services.image_service import ImageService
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
 
 
 class BookService:
@@ -148,7 +149,7 @@ class BookService:
         if not batch:
             raise BatchNotFoundError(batch_id)
 
-        book_images_bucket = os.getenv("MINIO_IMAGES_BUCKET", "images")
+        book_images_bucket = common_settings.book_images_bucket
         new_book = await self.book_repository.create_book(
             batch_id, book_images_bucket, auto_commit=auto_commit
         )

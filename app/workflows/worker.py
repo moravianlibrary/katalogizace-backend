@@ -1,13 +1,14 @@
 from hatchet_sdk import Hatchet
-import os
 from app.workflows.workflow import digitization_workflow
 from app.logs import setup_logging
+from app.core.settings import get_worker_settings
 
 setup_logging()
 
 hatchet = Hatchet()
 
-hatchet.config.host_port = os.environ["HATCHET_CLIENT_HOST"]
+worker_settings = get_worker_settings()
+hatchet.config.host_port = worker_settings.hatchet_client_host
 
 
 def main() -> None:

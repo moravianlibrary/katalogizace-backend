@@ -1,5 +1,5 @@
 from fastapi import Depends
-from app.api.deps import get_minio_client
+from app.core.dependencies import get_minio_client
 from app.minio_storage.MinIOClient import MinIOClient
 from app.repositories.batch_repository import BatchRepository
 from app.schemas.batch import (

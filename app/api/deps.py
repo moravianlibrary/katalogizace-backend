@@ -1,7 +1,4 @@
 from pwdlib import PasswordHash
-from pydantic_settings import BaseSettings
-from app.core.database.db import AsyncSessionLocal
-import os
 from fastapi.security import (
     HTTPBearer,
     OAuth2PasswordBearer,
@@ -9,41 +6,13 @@ from fastapi.security import (
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
-
 from PyZ3950.zoom import Connection
-from pathlib import Path
-
-from dotenv import load_dotenv
-
-###### Local .env loading ######
-# Load .env_local from project root
-env_path = Path(__file__).parent.parent.parent / ".env_local"
-if env_path.exists():
-    load_dotenv(env_path)
-################################
-
-
-class Settings(BaseSettings):
-    PASSWD_SECRET_KEY: str | None = os.getenv("PASSWD_SECRET_KEY")
-    if not PASSWD_SECRET_KEY:
-        raise ValueError("PASSWD_SECRET_KEY environment variable is not set")
-    PASSWD_ALGORITHM: str = os.getenv("PASSWD_ALGORITHM", "HS256")
-    PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
-        os.getenv("PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES", "10080")
-    )
-
-
-settings = Settings()
+from app.core.dependencies import get_db
 bearer = HTTPBearer(auto_error=False)
 password_hash = PasswordHash.recommended()
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/login")
 require_token = oauth2_scheme
-
-
-async def get_db():
-    async with AsyncSessionLocal() as session:
-        yield session
 
 
 def get_AUT_zoom_connection():
@@ -85,15 +54,3 @@ def get_SUDOC_zoom_connection():
     connection.elementSetName = "F"
     configure_utf8_connection(connection)
     return connection
-
-
-def get_minio_client():
-    from app.minio_storage.MinIOClient import MinIOClient
-
-    minio_client = MinIOClient(
-        endpoint_url=os.getenv("MINIO_ENDPOINT"),
-        access_key=os.getenv("MINIO_ACCESS_KEY"),
-        secret_key=os.getenv("MINIO_SECRET_KEY"),
-        bucket_name=os.getenv("MINIO_BUCKET_NAME", "images"),
-    )
-    return minio_client

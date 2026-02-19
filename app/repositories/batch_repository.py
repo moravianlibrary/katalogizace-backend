@@ -1,6 +1,6 @@
 from fastapi import Depends
 from sqlalchemy import func, select
-from app.api.deps import get_db
+from app.core.dependencies import get_db
 from app.models.batch import Batch
 from app.schemas.batch import BatchCreate, BatchState, BatchUpdate
 from typing import Optional

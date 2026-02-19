@@ -1,29 +1,20 @@
-import os
 from logging.config import fileConfig
-from pathlib import Path
-
-from dotenv import load_dotenv
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
 from alembic import context
+from app.core.settings import get_common_settings, load_project_dotenv
 
-# Load environment variables from .env_local if it exists
-env_file = Path(__file__).resolve().parents[2] / ".env_local"
-if env_file.exists():
-    load_dotenv(env_file)
+load_project_dotenv()
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
 
-# Override sqlalchemy.url with environment variable if set
-# Convert async driver (asyncpg) to sync (psycopg2) for Alembic
-if os.getenv("POSTGRES_URI"):
-    db_url = os.getenv("POSTGRES_URI", "")
-    # Replace asyncpg with psycopg2 for synchronous Alembic migrations
-    db_url = db_url.replace("postgresql+asyncpg://", "postgresql://")
-    config.set_main_option("sqlalchemy.url", db_url)
+# Override sqlalchemy.url with environment variable if set.
+# Convert async driver (asyncpg) to sync (psycopg2) for Alembic.
+db_url = get_common_settings().database_uri.replace("postgresql+asyncpg://", "postgresql://")
+config.set_main_option("sqlalchemy.url", db_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
