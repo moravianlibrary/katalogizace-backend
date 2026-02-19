@@ -92,6 +92,7 @@ async def list_books(
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_201_CREATED,
 )
 async def create_book_record(
     request: Request,
@@ -112,6 +113,7 @@ async def create_book_record(
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_201_CREATED,
 )
 async def upload_book_image(
     request: Request,
@@ -134,6 +136,7 @@ async def upload_book_image(
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_200_OK,
 )
 async def delete_book_image(
     request: Request,
@@ -156,6 +159,7 @@ async def delete_book_image(
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_202_ACCEPTED,
 )
 async def start_book_workflow(
     request: Request,
@@ -169,7 +173,9 @@ async def start_book_workflow(
     return await book_service.start_book_workflow(book_id)
 
 
-@router.post("/images", response_model=BookUploadResponse)
+@router.post(
+    "/images", response_model=BookUploadResponse, status_code=status.HTTP_202_ACCEPTED
+)
 @limiter.limit("10/minute")
 async def upload_book_images(
     request: Request,
@@ -286,6 +292,7 @@ async def submit_book_revision(
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_202_ACCEPTED,
 )
 @limiter.limit("10/minute")
 async def rerun_book_workflow(

@@ -22,6 +22,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
     ],
+    status_code=status.HTTP_201_CREATED,
 )
 async def create_batch(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
