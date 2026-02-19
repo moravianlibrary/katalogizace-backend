@@ -1,8 +1,8 @@
+# Stage 1 - install dependencies (uv sync)
 FROM ghcr.io/astral-sh/uv:python3.13-bookworm AS base
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
-    openssl \
     && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
@@ -13,11 +13,12 @@ ENV UV_LINK_MODE=copy \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /src
-COPY uv.lock* pyproject.toml /src/
+COPY pyproject.toml uv.lock /src/
 RUN uv sync --locked --no-dev
 
+# Stage 2 - copy installed dependencies 
+# if no dependency is updated, the first stage will be cached
 FROM base AS runner
-
 COPY app /src/app/
 
 # Create a non-root user
@@ -28,19 +29,3 @@ USER appuser
 WORKDIR /src
 
 # The command is defined in the Helm chart / Deployment
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
