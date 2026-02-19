@@ -185,18 +185,19 @@ async def upload_book_images(
     uploaded_image_ids: list[int] = []
 
     try:
-        async with db.begin():
-            book = await book_service.create_book(
-                batch_id, batch_service, auto_commit=False
-            )
-            book_id = book.book_id
+        book = await book_service.create_book(
+            batch_id, batch_service, auto_commit=False
+        )
+        book_id = book.book_id
 
-            for file in image_files:
-                uploaded = await book_service.upload_book_image(
-                    book.book_id, file, image_service, db, auto_commit=False
-                )
-                uploaded_image_ids.append(uploaded.image_id)
+        for file in image_files:
+            uploaded = await book_service.upload_book_image(
+                book.book_id, file, image_service, db, auto_commit=False
+            )
+            uploaded_image_ids.append(uploaded.image_id)
+        await db.commit()
     except Exception:
+        await db.rollback()
         if book_id is not None:
             for image_id in uploaded_image_ids:
                 try:
@@ -211,12 +212,6 @@ async def upload_book_images(
                     )
         raise
 
-    assert book_id is not None
-    if book_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create book record for uploaded images",
-        )
     return await book_service.start_book_workflow(book_id)
 
 
