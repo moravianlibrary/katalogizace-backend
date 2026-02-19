@@ -95,58 +95,74 @@ myminio-tenant-tls                   Opaque               2      7m13s
 sh.helm.release.v1.minio-tenant.v1   helm.sh/release.v1   1      7m23s
 ```
 
-### 2. Installation of MongoDB community
+### 2. Installation of CloudNativePG cluster 
 
-See for more instructions [https://github.com/mongodb/mongodb-kubernetes-operator](https://github.com/mongodb/mongodb-kubernetes-operator)
+For more instructions see upstream docs:
+- https://github.com/cloudnative-pg/charts/blob/main/charts/cluster/README.md
+- https://github.com/cloudnative-pg/charts/blob/main/charts/cluster/docs/Getting%20Started.md
 
 
-> Prerequisites: correctly installed and set up `MongoDB Community Kubernetes Operator`
+> Prerequisites: correctly installed and set up minio tenant
 
-### 2.1 Installation of MongoDB Community Kubernetes Operator
+### 2.1 Installation of CloudNativePG Operator
 
 The operator can be installed using Helm.
 
-First, add the [MongoDB Helm Charts for Kubernetes](https://mongodb.github.io/helm-charts/) repository to Helm by running the following:
-
 ```bash
-helm repo add mongodb https://mongodb.github.io/helm-charts
+helm repo add cnpg https://cloudnative-pg.github.io/charts
+helm repo update
+
+helm upgrade --install cnpg \
+  cnpg/cloudnative-pg \
+  --namespace cnpg-system \
+  --create-namespace
 ```
 
-The operator can now be installed with:
+### 2.2 Prepare MinIO backup bucket and credentials
 
+Create a bucket in MinIO called `postgres-backups`.
+
+Create CNPG backup credentials secret in the target namespace (here: `katalogizace`):
+
+!!! Use the correct minio secret credentials for a dedicated minio user for backups
 ```bash
-helm install community-operator mongodb/community-operator --namespace mongodb-operator --create-namespace --set operator.watchNamespace="*"
+kubectl create secret generic cnpg-minio-backup-creds \
+  -n katalogizace \
+  --from-literal=ACCESS_KEY_ID='miniokatalogizacebackup' \
+  --from-literal=ACCESS_SECRET_KEY='miniokatalogizacepasswordbackup123'
 ```
 
+### 2.2 Deploy CloudNativePG cluster 
 
-### 2.2 Deploy MongoDB ReplicaSet
+The `postgresql-chart/` contains the following values manifests:
 
-The `mongo-chart/templates` contains the following resources manifests:
+- `values-dev.yaml`: dev/local sizing + daily backup
+- `values-prod.yaml`: production sizing + daily backup
 
-- `replica-set.yaml` - resource specifying the MongoDB ReplicaSet
-- `mongodb-creds-example.yaml` - example secret for MongoDB credentials
-- `serviceaccount.yaml` - ServiceAccount and RBAC permissions required by MongoDB pods
-
-To deploy the ReplicaSet, first create a secret for MongoDB credentials. You can use the example file `mongodb-creds-example.yaml` as a template. Make sure to change the password to a secure one.
-
-The name of the secret must match the name specified in `replica-set.yaml` under `spec.credentialsSecret`.
-
+#### Dev/local
 
 ```bash
-helm install mongo mongo-chart --namespace katalogizace --values mongo-chart/values-dev.yaml
+helm upgrade --install postgresql-cluster \
+  cnpg/cluster \
+  --namespace katalogizace \
+  --create-namespace \
+  -f infrastructure/helm_charts/postgresql-chart/values-dev.yaml
 ```
 
-MongoDB will create a secret with the connection string. The name of the secret follows the pattern <metadata.name>-<auth-db>-<username>.
-
-The `auth-db` and `username` are specified in the values file.
-
-e.g. `mongodb-replica-set-katalogizace-katalogizace-user`
-
-You can retrieve the connection string with:
+#### Production
 
 ```bash
-kubectl get secret -n katalogizace mongodb-replica-set-katalogizace-katalogizace-user -o jsonpath="{.data.connectionString}" | base64 --decode
+helm upgrade --install postgresql-cluster \
+  cnpg/cluster \
+  --namespace katalogizace \
+  --create-namespace \
+  -f infrastructure/helm_charts/postgresql-chart/values-prod.yaml
 ```
+
+The connection secrets are located in the `postgresql-cluster-app` secret
+
+Get the connection uri string with `kubectl get secret -n katalogizace postgresql-cluster-app -o jsonpath="{.data.uri}" | base64 --decode`
+
 
 ### 3. Hatchet 
 
@@ -215,7 +231,7 @@ helm install udpipe2 udpipe-chart --namespace katalogizace --values udpipe-chart
 `api-chart` is a Helm chart for deploying the FastAPI backend application.
 
 > Prerequisites: correctly created secrets:
-- `mongodb-replica-set-katalogizace-katalogizace-user` - MongoDB connection string secret created by the MongoDB chart
+- `postgresql-cluster-app` - Postgresql connection secret created during its deployment 
 - `api-auth-secret` - secret for API authentication. Example manifest can be found at `api-chart/templates/api-auth-secret.example.yaml`
     - `PASSWD_SECRET_KEY` - secret key for JWT token generation. To generate, run e.g. `openssl rand -hex 32`
     - `PASSWD_ALGORITHM` - algorithm for JWT token generation. e.g. `HS256`
@@ -237,7 +253,7 @@ helm install fastapi api-chart --namespace katalogizace --values api-chart/value
 `workers-chart` is a Helm chart for deploying the background workers for processing tasks.
 
 > Prerequisites: correctly created secrets:
-- `mongodb-replica-set-katalogizace-katalogizace-user` - MongoDB connection string secret created by the MongoDB chart
+- `postgresql-cluster-app` - Postgresql connection secret created during its deployment 
 - `llm-api` - secret for LLM API credentials. Must contain the following keys:
     - `API_KEY` - API key for the LLM service
     - `API_BASE_URL` - base URL for the LLM service
@@ -245,7 +261,6 @@ helm install fastapi api-chart --namespace katalogizace --values api-chart/value
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials created in step 4.1
 
 
-the mongodb name is specified in the values file under `mongodb.dbName`
 
 
 Deploy the chart with:
@@ -303,14 +318,14 @@ Prerequisites: You need to have the following secrets created in the `katalogiza
     - `API_BASE_URL` - base URL for the LLM service
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials
 
-Plus all the secrets required for minio, mongodb, hatchet and the FastAPI backend as described in the Helm deployment section.
+Plus all the secrets required for minio, postgresql, hatchet and the FastAPI backend as described in the Helm deployment section.
 
 There are separate manifests for each component of the stack:
 - `minio-operator.yaml` - minio operator deployment
 - `minio-tenant.yaml` - minio tenant deployment
 
-- `mongodb-operator.yaml` - mongodb community operator deployment
-- `mongodb.yaml` - mongodb replica set deployment
+- `postgres-operator.yaml` - cloudnative PG operator deployment
+- `postgres-cluster.yaml` - cloudnative PG cluster deployment
 
 - `hatchet.yaml` - hatchet application deployment
 - `udpipe2.yaml` - udpipe2 application deployment
