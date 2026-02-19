@@ -19,6 +19,7 @@ cluster:
     barmanObjectStore:
       destinationPath: "s3://postgres-backups/prod"
       endpointURL: "https://minio.katalogizace.svc.cluster.local:443"
+      region: "us-east-1"
       endpointCA:
         create: false
         name: minio-ca

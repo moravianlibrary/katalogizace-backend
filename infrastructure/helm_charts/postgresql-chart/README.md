@@ -12,6 +12,7 @@ Upstream docs:
 
 Both values files are configured to back up to:
 - endpoint: `https://minio.katalogizace.svc.cluster.local:443`
+- region: `us-east-1` (required by chart validation for S3-compatible endpoints)
 - bucket/prefix: `s3://postgres-backups/<env>`
 - credentials secret: `cnpg-minio-backup-creds`
 
