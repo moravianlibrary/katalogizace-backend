@@ -15,6 +15,7 @@ Both values files are configured to back up to:
 - region: `us-east-1` (required by chart validation for S3-compatible endpoints)
 - bucket/prefix: `s3://postgres-backups/<env>`
 - credentials secret: `cnpg-minio-backup-creds`
+- encryption: disabled (MinIO without KMS)
 
 ## 1) Install CNPG operator
 
@@ -39,6 +40,13 @@ kubectl create secret generic cnpg-minio-backup-creds \
   -n katalogizace \
   --from-literal=ACCESS_KEY_ID='miniokatalogizace' \
   --from-literal=ACCESS_SECRET_KEY='miniokatalogizacepassword123'
+```
+
+Create CA secret for MinIO TLS validation:
+
+```bash
+kubectl -n katalogizace create secret generic minio-ca \
+  --from-file=ca.crt=<(kubectl -n katalogizace get configmap kube-root-ca.crt -o jsonpath='{.data.ca\.crt}')
 ```
 
 

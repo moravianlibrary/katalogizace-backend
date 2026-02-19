@@ -36,8 +36,10 @@ backups:
     name: cnpg-minio-backup-creds
   wal:
     compression: gzip
+    encryption: ""
   data:
     compression: gzip
+    encryption: ""
     immediateCheckpoint: false
     jobs: 2
   scheduledBackups:
