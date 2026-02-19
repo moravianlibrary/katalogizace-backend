@@ -13,7 +13,12 @@ class BookRepository:
     def __init__(self, db=Depends(get_db)):
         self.db = db
 
-    async def create_book(self, batch_id: int, images_bucket: str = "images") -> Book:
+    async def create_book(
+        self,
+        batch_id: int,
+        images_bucket: str = "images",
+        auto_commit: bool = True,
+    ) -> Book:
         new_book = Book(
             batch_id=batch_id,
             process_state=ProcessState.CREATED.value,
@@ -21,7 +26,9 @@ class BookRepository:
             images_bucket=images_bucket,
         )
         self.db.add(new_book)
-        await self.db.commit()
+        await self.db.flush()
+        if auto_commit:
+            await self.db.commit()
         await self.db.refresh(new_book)
         return new_book
 

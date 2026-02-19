@@ -1,6 +1,7 @@
 import logging
 from fastapi import (
     APIRouter,
+    HTTPException,
     Path,
     Query,
     Depends,
@@ -29,6 +30,7 @@ from app.services.batch_service import BatchService
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
 from app.api.limiter import limiter
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
@@ -127,7 +129,7 @@ async def upload_book_image(
 
 
 @router.delete(
-    "/{book_id}/{image_id}/",
+    "/{book_id}/{image_id}",
     response_model=BookImageDeleteResponse,
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
@@ -177,14 +179,45 @@ async def upload_book_images(
     batch_service: Annotated[BatchService, Depends(BatchService)],
     image_files: list[UploadFile],
     batch_id: Annotated[int, Query(description="Batch ID")],
-    db=Depends(get_db),
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    book = await book_service.create_book(batch_id, batch_service)
+    book_id: int | None = None
+    uploaded_image_ids: list[int] = []
 
-    for file in image_files:
-        await book_service.upload_book_image(book.book_id, file, image_service, db)
+    try:
+        async with db.begin():
+            book = await book_service.create_book(
+                batch_id, batch_service, auto_commit=False
+            )
+            book_id = book.book_id
 
-    return await book_service.start_book_workflow(book.book_id)
+            for file in image_files:
+                uploaded = await book_service.upload_book_image(
+                    book.book_id, file, image_service, db, auto_commit=False
+                )
+                uploaded_image_ids.append(uploaded.image_id)
+    except Exception:
+        if book_id is not None:
+            for image_id in uploaded_image_ids:
+                try:
+                    book_service.minio_storage_client.delete_book_image(
+                        book_id, str(image_id)
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed cleanup for uploaded image %s on book %s",
+                        image_id,
+                        book_id,
+                    )
+        raise
+
+    assert book_id is not None
+    if book_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create book record for uploaded images",
+        )
+    return await book_service.start_book_workflow(book_id)
 
 
 @router.get(
@@ -252,7 +285,7 @@ async def submit_book_revision(
     return await book_service.submit_book_revision(book_id, revised_record.model_dump())
 
 
-@router.get(
+@router.post(
     "/{book_id}/rerun",
     response_model=BookUploadResponse,
     dependencies=[

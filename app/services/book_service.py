@@ -141,13 +141,17 @@ class BookService:
         )
         return was_updated
 
-    async def create_book(self, batch_id: int, batch_service) -> BookRecord:
+    async def create_book(
+        self, batch_id: int, batch_service, auto_commit: bool = True
+    ) -> BookRecord:
         batch = await batch_service.get_batch_by_id(batch_id)
         if not batch:
             raise BatchNotFoundError(batch_id)
 
         book_images_bucket = os.getenv("MINIO_IMAGES_BUCKET", "images")
-        new_book = await self.book_repository.create_book(batch_id, book_images_bucket)
+        new_book = await self.book_repository.create_book(
+            batch_id, book_images_bucket, auto_commit=auto_commit
+        )
 
         if new_book is None:
             raise BookCreationError("Database insertion failed")
@@ -160,6 +164,7 @@ class BookService:
         image_file: UploadFile,
         image_service: ImageService,
         db,
+        auto_commit: bool = True,
     ) -> BookImageUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
@@ -195,7 +200,8 @@ class BookService:
                     image_file.filename if image_file.filename else "unknown", str(e)
                 )
 
-            await image_service.commit_images()
+            if auto_commit:
+                await image_service.commit_images()
             return BookImageUploadResponse(
                 book_id=book.book_id, image_id=new_image.image_id
             )
