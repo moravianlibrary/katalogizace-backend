@@ -1,3 +1,6 @@
+type: postgresql
+mode: standalone
+
 cluster:
   instances: 3
 
@@ -14,34 +17,31 @@ cluster:
       secret:
         name: cnpg-app-user
 
-  backup:
-    retentionPolicy: "14d"
-    barmanObjectStore:
-      destinationPath: "s3://postgres-backups/dev-local"
-      endpointURL: "https://minio.katalogizace.svc.cluster.local:443"
-      region: "us-east-1"
-      endpointCA:
-        create: false
-        name: minio-ca
-        key: ca.crt
-      s3Credentials:
-        accessKeyId:
-          name: cnpg-minio-backup-creds
-          key: ACCESS_KEY_ID
-        secretAccessKey:
-          name: cnpg-minio-backup-creds
-          key: ACCESS_SECRET_KEY
-      wal:
-        compression: gzip
-      data:
-        compression: gzip
-        immediateCheckpoint: false
-        jobs: 2
-
 backups:
   enabled: true
-  name: postgresql-cluster-daily
-  cluster:
-    name: postgresql-cluster
-  schedule: "0 0 2 * * *"
-  backupOwnerReference: self
+  provider: s3
+  endpointURL: "https://minio.katalogizace.svc.cluster.local:443"
+  destinationPath: "s3://postgres-backups"
+  retentionPolicy: "14d"
+  endpointCA:
+    create: false
+    name: minio-ca
+    key: ca.crt
+  s3:
+    region: "us-east-1"
+    bucket: "postgres-backups"
+    path: "/dev-local"
+  secret:
+    create: false
+    name: cnpg-minio-backup-creds
+  wal:
+    compression: gzip
+  data:
+    compression: gzip
+    immediateCheckpoint: false
+    jobs: 2
+  scheduledBackups:
+    - name: daily-backup
+      schedule: "0 0 2 * * *"
+      backupOwnerReference: self
+      method: barmanObjectStore
