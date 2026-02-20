@@ -296,9 +296,13 @@ def assign_f264_publisher(
     # $a - Place of publication
     subfields = []
     if places_of_publishing:
-        for place in places_of_publishing:
-            place = place.strip()
-            subfields.append(MARCSubfield(code="a", value=place))
+        for i, place in enumerate(places_of_publishing):
+            place_value = place.strip()
+            if i < len(places_of_publishing) - 1:
+                place_value += " ;"
+            else:
+                place_value += " :"
+            subfields.append(MARCSubfield(code="a", value=place_value))
 
     # $b - Publisher name
     normalized_publishers = []
@@ -319,6 +323,7 @@ def assign_f264_publisher(
                 logger.info(
                     f"Normalized publisher name from '{publisher}' to '{publisher_normalized}'"
                 )
+            publisher_normalized += ","
             subfields.append(MARCSubfield(code="b", value=publisher_normalized))
 
     steps = f264_publisher_steps(
@@ -632,6 +637,92 @@ def assign_f250_edition(
     return field
 
 
+def assign_f336_content_type() -> MARCDataField:
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 336 pro typ obsahu 'text'.",
+    )
+    candidate = MARCFieldCandidate(
+        provenance=[step_assignment],
+        is_extracted=False,
+        score=1.0,
+        MARC_representation=MARCFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[
+                MARCSubfield(code="a", value="text"),
+                MARCSubfield(code="b", value="txt"),
+                MARCSubfield(code="2", value="rdacontent"),
+            ],
+        ),
+    )
+    field = MARCDataField(
+        MARC_code="336",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
+def assign_f337_media_type() -> MARCDataField:
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 337 - typ média - bez média",
+    )
+    subfields = [
+        MARCSubfield(code="a", value="bez média"),
+        MARCSubfield(code="b", value="n"),
+        MARCSubfield(code="2", value="rdamedia"),
+    ]
+    candidate = MARCFieldCandidate(
+        provenance=[step_assignment],
+        is_extracted=False,
+        score=1.0,
+        MARC_representation=MARCFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[subfields],
+        ),
+    )
+    field = MARCDataField(
+        MARC_code="337",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
+def assign_f338_carrier_type() -> MARCDataField:
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description="Přiřazení MARC pole 338 - typ nosiče - svazek",
+    )
+    subfields = [
+        MARCSubfield(code="a", value="svazek"),
+        MARCSubfield(code="b", value="nc"),
+        MARCSubfield(code="2", value="rdacarrier"),
+    ]
+    candidate = MARCFieldCandidate(
+        provenance=[step_assignment],
+        is_extracted=False,
+        score=1.0,
+        MARC_representation=MARCFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=[subfields],
+        ),
+    )
+    field = MARCDataField(
+        MARC_code="338",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
+
+
 def f490_series_steps(
     series: str, series_normalized_name: Optional[str], volume: Optional[str]
 ) -> list[Step]:
@@ -899,34 +990,6 @@ async def assign_f300_physical_description(
     return field
 
 
-def assign_f336_content_type() -> Optional[MARCDataField]:
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description="Přiřazení MARC pole 336 pro typ obsahu 'text'.",
-    )
-    candidate = MARCFieldCandidate(
-        provenance=[step_assignment],
-        is_extracted=False,
-        score=1.0,
-        MARC_representation=MARCFieldValue(
-            ind1=None,
-            ind2=None,
-            subfields=[
-                MARCSubfield(code="a", value="text"),
-                MARCSubfield(code="b", value="txt"),
-                MARCSubfield(code="2", value="rdacontent"),
-            ],
-        ),
-    )
-    field = MARCDataField(
-        MARC_code="336",
-        repeatable=False,
-        stage=Stage.DRAFT,
-        candidates=[candidate],
-    )
-    return field
-
-
 def is_role_present(responsible_persons: list[ResponsiblePerson], role: Role) -> bool:
     for person in responsible_persons:
         if role in person.roles:
@@ -1124,8 +1187,13 @@ async def assign_fields(
         )
 
     f336 = assign_f336_content_type()
-    if f336 is not None:
-        workflow_ctx.fields.setdefault("336", []).append(f336)
+    workflow_ctx.fields.setdefault("336", []).append(f336)
+
+    f337 = assign_f337_media_type()
+    workflow_ctx.fields.setdefault("337", []).append(f337)
+
+    f338 = assign_f338_carrier_type()
+    workflow_ctx.fields.setdefault("338", []).append(f338)
 
     f490 = assign_f490_series(
         extracted_bibliography_data.series,
