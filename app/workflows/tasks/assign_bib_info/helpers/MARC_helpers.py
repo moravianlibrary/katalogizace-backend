@@ -849,10 +849,15 @@ async def assign_f300_physical_description(
             code="a", value=f"{physical_description.last_page_number} stran"
         )
         subfields.append(subfield_a)
+    else:
+        await book_service.add_book_warning(
+            book_id,
+            "Fyzický popis (pole 300): počet stran (podpole $a) a nebylo možné určit.",
+        )
 
     if physical_description.height is None:
         await book_service.add_book_warning(
-            book_id, "Fyzický popis (pole 300): $c rozměr nebyl změřen."
+            book_id, "Fyzický popis (pole 300): rozměr (podpole $c) nebyl změřen."
         )
     else:
         height = physical_description.height
@@ -1112,6 +1117,11 @@ async def assign_fields(
         )
         if f300 is not None:
             workflow_ctx.fields.setdefault("300", []).append(f300)
+    else:
+        await book_service.add_book_warning(
+            workflow_ctx.book_id,
+            "Fyzický popis (pole 300): počet stran a velikost nebylo možné určit.",
+        )
 
     f336 = assign_f336_content_type()
     if f336 is not None:
