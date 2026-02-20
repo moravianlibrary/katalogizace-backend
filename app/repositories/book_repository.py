@@ -138,7 +138,7 @@ class BookRepository:
         if not book:
             return False
 
-        book.revised_record = revised_record
+        book.last_edited_record = revised_record
         await self.db.commit()
         await self.db.refresh(book)
         return True
