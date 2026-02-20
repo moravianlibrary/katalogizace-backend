@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -39,8 +40,8 @@ async def upload_thumbnail(
     services: WorkflowServices,
     book_service: Any,
 ) -> None:
-    image = image.convert("RGB")
-    thumb = create_thumbnail(image)
+    image = await asyncio.to_thread(image.convert, "RGB")
+    thumb = await asyncio.to_thread(create_thumbnail, image)
     await upload_image_to_storage(
         services,
         book_service,
@@ -58,7 +59,7 @@ async def upload_processed_image(
     services: WorkflowServices,
     book_service: Any,
 ) -> None:
-    image = image.convert("RGB")
+    image = await asyncio.to_thread(image.convert, "RGB")
     await upload_image_to_storage(
         services,
         book_service,
@@ -76,7 +77,7 @@ async def upload_fiducial_image(
     services: WorkflowServices,
     book_service: Any,
 ) -> None:
-    image = image.convert("RGB")
+    image = await asyncio.to_thread(image.convert, "RGB")
     await upload_image_to_storage(
         services,
         book_service,
@@ -90,12 +91,18 @@ async def upload_fiducial_image(
 async def fetch_fiducial_image(
     services: WorkflowServices, bucket_name: str, book_id: int
 ) -> Image.Image | None:
-    fiducial_image_names = services.storage.list_book_images(
-        bucket_name, book_id, "fiducial"
+    fiducial_image_names = await asyncio.to_thread(
+        services.storage.list_book_images,
+        bucket_name,
+        book_id,
+        "fiducial",
     )
-    fiducial_images = [
-        services.storage.download_image(key) for key in fiducial_image_names
-    ]
+    fiducial_images = await asyncio.gather(
+        *[
+            asyncio.to_thread(services.storage.download_image, key)
+            for key in fiducial_image_names
+        ]
+    )
 
     if fiducial_images:
         return fiducial_images[0]
@@ -125,7 +132,7 @@ async def process_raw_image(
     services: WorkflowServices,
     book_service: Any,
 ) -> tuple[Image.Image, int] | None:
-    image = services.storage.download_image(key)
+    image = await asyncio.to_thread(services.storage.download_image, key)
     if not image:
         logger.warning(f"Image {key} for book {book_id} is empty, skipping")
         return None
@@ -164,8 +171,11 @@ async def load_preprocess_setup(
         f"Book {book_id} has {len(db_non_fiducial_images)} non-fiducial DB images"
     )
 
-    raw_image_names = services.storage.list_book_images(
-        images_bucket_name, book_id, "raw"
+    raw_image_names = await asyncio.to_thread(
+        services.storage.list_book_images,
+        images_bucket_name,
+        book_id,
+        "raw",
     )
     fiducial_image = await fetch_fiducial_image(services, images_bucket_name, book_id)
 
@@ -224,15 +234,18 @@ async def collect_processed_images(
     return processed, classification_image_ids
 
 
-def run_image_classification(
+async def run_image_classification(
     processed: list[Image.Image],
     classification_image_ids: list[int],
     book_id: int,
     services: WorkflowServices,
 ) -> list[BookImage]:
     try:
-        image_classification = classify_images(
-            processed, services.llm_api, services.vision_model
+        image_classification = await asyncio.to_thread(
+            classify_images,
+            processed,
+            services.llm_api,
+            services.vision_model,
         )
         return assign_page_types(classification_image_ids, image_classification)
     except Exception as error:
@@ -341,14 +354,15 @@ def register(workflow, services: WorkflowServices):
                 services,
                 db_services.book_service,
             )
-            book_image_types = run_image_classification(
+            book_image_types = await run_image_classification(
                 processed,
                 classification_image_ids,
                 input.book_id,
                 services,
             )
 
-            physical_description, annotated_fiducial = extract_physical_description(
+            physical_description, annotated_fiducial = await asyncio.to_thread(
+                extract_physical_description,
                 processed,
                 book_image_types,
                 classification_image_ids,

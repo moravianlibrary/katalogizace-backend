@@ -226,7 +226,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                 raise
 
         try:
-            process_people(workflow_ctx, services)
+            await asyncio.to_thread(process_people, workflow_ctx, services)
             logger.info(
                 f"Successfully completed query_catalogues task for book: {input.book_id}"
             )

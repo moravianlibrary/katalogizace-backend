@@ -9,6 +9,7 @@ from .helpers.image_helpers import download_images, get_images_for_extraction
 from .helpers.llm_helpers import extract_bib_info
 from .helpers.MARC_helpers import assign_fields
 from .helpers.people_fields import assign_name_roles
+import asyncio
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +51,11 @@ def register(workflow, services: WorkflowServices, parents=None):
             or img.page_type == "Unknown"
         ]
         if not images_for_extraction:
-            images_for_extraction = services.storage.list_book_images(
-                input.images_bucket, input.book_id, "processed"
+            images_for_extraction = await asyncio.to_thread(
+                services.storage.list_book_images,
+                input.images_bucket,
+                input.book_id,
+                "processed",
             )
         logger.info(
             f"Found {len(images_for_extraction)} processed images for book {input.book_id}"
@@ -59,10 +63,16 @@ def register(workflow, services: WorkflowServices, parents=None):
         llm_client = services.llm_api
         extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
         try:
-            images = download_images(services.storage, images_for_extraction)
+            images = await asyncio.to_thread(
+                download_images, services.storage, images_for_extraction
+            )
             base64_images = get_images_for_extraction(images)
-            extracted_bibliography_data = extract_bib_info(
-                llm_client, services.vision_model, extraction_prompt, base64_images
+            extracted_bibliography_data = await asyncio.to_thread(
+                extract_bib_info,
+                llm_client,
+                services.vision_model,
+                extraction_prompt,
+                base64_images,
             )
             # cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
             # print(
@@ -81,7 +91,8 @@ def register(workflow, services: WorkflowServices, parents=None):
                 await db_services.book_service.update_book_metadata(
                     input.book_id, extracted_bibliography_data
                 )
-                workflow_ctx.responsible_persons = assign_name_roles(
+                workflow_ctx.responsible_persons = await asyncio.to_thread(
+                    assign_name_roles,
                     extracted_bibliography_data,
                     udpipe_service_url=services.udpipe_service_url,
                 )

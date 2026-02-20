@@ -1,5 +1,6 @@
 from PIL import Image
 import logging
+import asyncio
 from app.schemas.workflow.state import ProcessState
 from app.workflows.workflow_services import WorkflowServices
 from .image_utils import get_image_bytes_io
@@ -28,7 +29,8 @@ async def upload_image_to_storage(
     """
     byte_io = get_image_bytes_io(image)
     try:
-        services.storage.upload_image(
+        await asyncio.to_thread(
+            services.storage.upload_image,
             book_id,
             image_name,
             folder,
