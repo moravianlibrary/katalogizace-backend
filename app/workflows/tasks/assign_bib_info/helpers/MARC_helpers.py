@@ -682,7 +682,7 @@ def assign_f337_media_type() -> MARCDataField:
         MARC_representation=MARCFieldValue(
             ind1=None,
             ind2=None,
-            subfields=[subfields],
+            subfields=subfields,
         ),
     )
     field = MARCDataField(
@@ -711,7 +711,7 @@ def assign_f338_carrier_type() -> MARCDataField:
         MARC_representation=MARCFieldValue(
             ind1=None,
             ind2=None,
-            subfields=[subfields],
+            subfields=subfields,
         ),
     )
     field = MARCDataField(
