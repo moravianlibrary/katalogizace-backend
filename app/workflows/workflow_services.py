@@ -1,4 +1,5 @@
 import logging
+import time
 from dataclasses import dataclass
 from contextlib import asynccontextmanager
 from typing import Iterable, Callable, TypeVar, AsyncIterator
@@ -21,9 +22,6 @@ from app.core.settings import (
     get_workflow_settings,
     get_library_settings,
 )
-
-import asyncio
-
 logger = logging.getLogger(__name__)
 common_settings = get_common_settings()
 workflow_settings = get_workflow_settings()
@@ -110,7 +108,7 @@ class WorkflowServices:
             "carmin.sudoc.abes.fr", 210, "abes-z39-public"
         )
 
-    async def with_z3950_retry(
+    def with_z3950_retry(
         self,
         operation: Callable[[], T],
         max_retries: int = 3,
@@ -130,7 +128,7 @@ class WorkflowServices:
                         f"{operation_name} failed (attempt {attempt + 1}/{max_retries + 1}): {e}. "
                         f"Retrying in {delay}s..."
                     )
-                    await asyncio.sleep(delay)
+                    time.sleep(delay)
                     delay *= 2
                 else:
                     logger.error(

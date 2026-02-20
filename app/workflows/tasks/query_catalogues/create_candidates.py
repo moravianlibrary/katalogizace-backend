@@ -35,7 +35,7 @@ BIRTH_BUFFER = 10
 logger = logging.getLogger(__name__)
 
 
-async def process_people(
+def process_people(
     workflow_ctx: WorkflowContext,
     services: WorkflowServices,
 ):
@@ -150,7 +150,7 @@ async def process_people(
                         )
 
     # Wrap the entire AUT connection operation with retry logic
-    await services.with_z3950_retry(
+    services.with_z3950_retry(
         process_with_aut_connection,
         max_retries=3,
         operation_name="Process people with AUT connection",
