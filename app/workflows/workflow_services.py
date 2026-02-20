@@ -22,6 +22,7 @@ from app.core.settings import (
     get_workflow_settings,
     get_library_settings,
 )
+
 logger = logging.getLogger(__name__)
 common_settings = get_common_settings()
 workflow_settings = get_workflow_settings()
@@ -111,7 +112,7 @@ class WorkflowServices:
     def with_z3950_retry(
         self,
         operation: Callable[[], T],
-        max_retries: int = 3,
+        max_retries: int = 2,
         initial_delay: float = 1.0,
         operation_name: str = "Z39.50 operation",
     ) -> T:
