@@ -79,7 +79,7 @@ def extract_physical_description(
             temperature=0.1,
         )
         llm_result = cast(PhysicalDescriptionLLM, result_obj)
-        last_page_image = llm_result.last_page_number
+        last_page_number = llm_result.last_page_number
         pagination_type = llm_result.pagination_type
     width_cm: float | None = None
     height_cm: float | None = None
