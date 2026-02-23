@@ -24,6 +24,7 @@ workflow_settings = get_workflow_settings()
 SOURCE = "Anakon"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
 
+
 def get_auth_header() -> dict[str, str]:
     return {"Authorization": f"Basic {workflow_settings.anakon_access_key}"}
 
@@ -109,7 +110,11 @@ def build_AUT_search_payload(
 
 
 def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
-    anakon_field = f"df_{context.field}"
+    anakon_field = (
+        f"cf_{context.field}"
+        if context.field in ["001", "003", "005", "006", "007", "008"]
+        else f"df_{context.field}"
+    )
     return {
         "size": 0,
         "query": {
