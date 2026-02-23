@@ -14,6 +14,7 @@ from app.core.database.db import AsyncSessionLocal
 
 async def seed_admin():
     admin_email = "admin@test.com"
+    admin_full_name = "ADMIN"
     admin_password = "test"
     hashed_password = get_password_hash(admin_password)
     roles_to_seed = ["admin", "user"]
@@ -31,7 +32,11 @@ async def seed_admin():
             session.add(perm_obj)
             permission_objects.append(perm_obj)
 
-        admin = User(email=admin_email, hashed_password=hashed_password)
+        admin = User(
+            email=admin_email,
+            full_name=admin_full_name,
+            hashed_password=hashed_password,
+        )
         admin.roles = role_objects
         admin.permissions = permission_objects
         session.add(admin)
