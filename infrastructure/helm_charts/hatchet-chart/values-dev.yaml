@@ -18,7 +18,9 @@ hatchet:
     # defaultAdminEmail: "example@example.com"
     # defaultAdminPassword: "password123"
 
-    env: {}
+    env:
+      # Local postgres can report GMT; disable strict UTC check to let bootstrap finish.
+      DATABASE_ENFORCE_UTC_TIMEZONE: "false"
 
   # Override API and Engine to also load from the sealed secret
   api:
