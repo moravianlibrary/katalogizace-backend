@@ -175,10 +175,13 @@ class BookService:
             content: bytes = await image_file.read()
             image_stream = io.BytesIO(content)
             pil_image = Image.open(image_stream)
-            cropped_image = crop_to_roi(pil_image)
-            cropped_image_stream = io.BytesIO()
-            cropped_image.save(cropped_image_stream, format="JPEG")
             is_fiducial = contains_fiducial_mark(pil_image)
+            image_stream = io.BytesIO()
+            if not is_fiducial:
+                cropped_image = crop_to_roi(pil_image)
+                cropped_image.save(image_stream, format="JPEG")
+            else:
+                pil_image.save(image_stream, format="JPEG")
 
             new_image = await image_service.create_book_image(book.book_id, is_fiducial)
 
@@ -191,7 +194,7 @@ class BookService:
                     book.book_id,
                     str(new_image.image_id),
                     "raw" if not is_fiducial else "fiducial",
-                    cropped_image_stream,
+                    image_stream,
                     len(content),
                 )
             except ClientError as e:
