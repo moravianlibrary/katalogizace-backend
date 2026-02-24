@@ -21,6 +21,8 @@ from app.services.catalogue_service import (
 from app.schemas.catalogues.anakon import (
     AnakonOpendataBases,
     AutoCompleteContext,
+    AutoCompleteSpecificContext,
+    Autocomplete650Suggestion,
     AutocompleteResponse,
 )
 
@@ -60,6 +62,32 @@ async def autocomplete_anakon(
             limit=limit,
             bases=bases,
         )
+    )
+
+
+@router.get(
+    "/anakon/autocomplete/650",
+    response_model=list[Autocomplete650Suggestion],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
+)
+@limiter.limit("30/minute")
+async def autocomplete_anakon_650(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
+    query: Annotated[str, Query(description="The query you wish to search for")],
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of results (max 100)")
+    ] = 20,
+    dictionary: Annotated[
+        Literal["czenas", "eczenas"],
+        Query(description="the dictionary you want to use"),
+    ] = "czenas",
+) -> list[Autocomplete650Suggestion]:
+    return catalogue_service.autocomplete_anakon_650(
+        AutoCompleteSpecificContext(query=query, limit=limit, dictionary=dictionary)
     )
 
 

@@ -5,6 +5,8 @@ from requests import HTTPError
 
 from app.schemas.catalogues.anakon import (
     AutoCompleteContext,
+    AutoCompleteSpecificContext,
+    Autocomplete650Suggestion,
     AutocompleteResponse,
     AutocompleteSuggestion,
 )
@@ -109,8 +111,10 @@ def build_AUT_search_payload(
     }
 
 
-def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
-    anakon_field = (
+def build_autocomplete_payload(
+    context: AutoCompleteContext, library: str = "opendata"
+) -> dict[str, Any]:
+    field = (
         f"cf_{context.field}"
         if context.field in ["001", "003", "005", "006", "007", "008"]
         else f"df_{context.field}"
@@ -120,14 +124,14 @@ def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
         "query": {
             "bool": {
                 "filter": [
-                    {"term": {"library.keyword": "opendata"}},
+                    {"term": {"library.keyword": library}},
                     {"terms": {"base.keyword": context.bases}},
                     {
                         "nested": {
-                            "path": f"{anakon_field}",
+                            "path": f"{field}",
                             "query": {
                                 "wildcard": {
-                                    f"{anakon_field}.{context.subfield}.keyword": {
+                                    f"{field}.{context.subfield}.keyword": {
                                         "value": f"{context.query}*",
                                         "case_insensitive": True,
                                     }
@@ -143,12 +147,12 @@ def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
                 "sampler": {"shard_size": 5000},
                 "aggs": {
                     "query_aggregation": {
-                        "nested": {"path": f"{anakon_field}"},
+                        "nested": {"path": f"{field}"},
                         "aggs": {
                             "only_matching": {
                                 "filter": {
                                     "wildcard": {
-                                        f"{anakon_field}.{context.subfield}.keyword": {
+                                        f"{field}.{context.subfield}.keyword": {
                                             "value": f"{context.query}*",
                                             "case_insensitive": True,
                                         }
@@ -157,7 +161,7 @@ def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
                                 "aggs": {
                                     "values": {
                                         "terms": {
-                                            "field": f"{anakon_field}.{context.subfield}.keyword",
+                                            "field": f"{field}.{context.subfield}.keyword",
                                             "size": context.limit,
                                             "shard_size": 500,
                                             "order": {"_count": "desc"},
@@ -171,6 +175,135 @@ def build_autocomplete_payload(context: AutoCompleteContext) -> dict[str, Any]:
             }
         },
     }
+
+
+def build_650_autocomplete_payload(
+    context: AutoCompleteSpecificContext,
+) -> dict[str, Any]:
+    payload = {
+        "size": 0,
+        "track_total_hits": True,
+        "from": 0,
+        "query": {
+            "bool": {
+                "must": [
+                    {"term": {"library.keyword": "mzk"}},
+                    {"term": {"base.keyword": "MZK01"}},
+                    {
+                        "nested": {
+                            "path": "df_650",
+                            "query": {
+                                "bool": {
+                                    "must": [
+                                        {
+                                            "wildcard": {
+                                                "df_650.a.keyword": {
+                                                    "value": f"{context.query}*",
+                                                    "case_insensitive": True,
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                        }
+                    },
+                ]
+            }
+        },
+        "aggs": {
+            "df_650_nested": {
+                "nested": {"path": "df_650"},
+                "aggs": {
+                    "only_matching": {
+                        "filter": {
+                            "wildcard": {
+                                "df_650.a.keyword": {
+                                    "value": f"{context.query}*",
+                                    "case_insensitive": True,
+                                }
+                            }
+                        },
+                        "aggs": {
+                            "df_650.a": {
+                                "terms": {
+                                    "field": "df_650.a.keyword",
+                                    "size": context.limit * 10,
+                                },  # I'm taking more than the limit so that I can be sure that enough results survive the filtering
+                                "aggs": {
+                                    "df_650.7": {
+                                        "terms": {
+                                            "field": "df_650.7.keyword",
+                                            "size": context.limit * 10,
+                                        },
+                                        "aggs": {"to_root": {"reverse_nested": {}}},
+                                    }
+                                },
+                            }
+                        },
+                    }
+                },
+            }
+        },
+    }
+    return payload
+
+
+def fetch_post_response(payload) -> dict[str, Any]:
+    response = requests.post(
+        URL,
+        headers=get_auth_header(),
+        json=payload,
+        timeout=30,
+    )
+    if not response.ok:
+        logger.error(
+            "Anakon request failed: status=%s body=%s payload=%s",
+            response.status_code,
+            response.text,
+            payload,
+        )
+    try:
+        response.raise_for_status()
+    except HTTPError as e:
+        raise AnakonRequestError(
+            status_code=response.status_code,
+            detail=f"Anakon request failed with status {response.status_code}",
+            response_body=response.text,
+        ) from e
+    return response.json()
+
+
+def anakon_search_650_autocomplete(
+    context: AutoCompleteSpecificContext,
+) -> list[Autocomplete650Suggestion]:
+
+    payload = build_650_autocomplete_payload(context)
+    response_dict = fetch_post_response(payload)
+    buckets = (
+        response_dict.get("aggregations", {})
+        .get("df_650_nested", {})
+        .get("only_matching", {})
+        .get("df_650.a", {})
+        .get("buckets", [])
+    )
+    results: list[Autocomplete650Suggestion] = []
+    for bucket in buckets:
+        df_650_a_key = bucket.get("key")
+        df_650_7_keys = [
+            sub_bucket.get("key")
+            for sub_bucket in bucket.get("df_650.7", {}).get("buckets", [])
+        ]
+        df_650_7_key = None
+        if df_650_7_keys:
+            df_650_7_key = df_650_7_keys[0]
+        if context.dictionary == "czenas" and df_650_7_key is not None:
+            results.append(Autocomplete650Suggestion(a=df_650_a_key, id_7=df_650_7_key))
+        elif context.dictionary == "eczenas" and df_650_7_key is None:
+            results.append(Autocomplete650Suggestion(a=df_650_a_key, id_7=None))
+        if len(results) == context.limit:
+            break
+    return results
 
 
 def anakon_search_autocomplete(context: AutoCompleteContext) -> AutocompleteResponse:
@@ -211,31 +344,6 @@ def process_autocompletion_response(
             )
         )
     return hits
-
-
-def fetch_post_response(payload) -> dict[str, Any]:
-    response = requests.post(
-        URL,
-        headers=get_auth_header(),
-        json=payload,
-        timeout=30,
-    )
-    if not response.ok:
-        logger.error(
-            "Anakon request failed: status=%s body=%s payload=%s",
-            response.status_code,
-            response.text,
-            payload,
-        )
-    try:
-        response.raise_for_status()
-    except HTTPError as e:
-        raise AnakonRequestError(
-            status_code=response.status_code,
-            detail=f"Anakon request failed with status {response.status_code}",
-            response_body=response.text,
-        ) from e
-    return response.json()
 
 
 def preprocess_name(name: str) -> str:

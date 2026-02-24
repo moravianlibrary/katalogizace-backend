@@ -2,6 +2,10 @@ import logging
 from enum import Enum
 from typing import Callable, Literal, TypeAlias
 
+from app.schemas.catalogues.anakon import (
+    Autocomplete650Suggestion,
+    AutocompleteResponse,
+)
 from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
 
@@ -30,8 +34,10 @@ from app.workflows.tasks.query_catalogues.query_SUDOC import (
 )
 from app.workflows.tasks.query_catalogues.query_anakon import (
     AutoCompleteContext,
+    AutoCompleteSpecificContext,
     AnakonRequestError,
     anakon_search_autocomplete,
+    anakon_search_650_autocomplete,
     search_for_person_AUT_anakon_paginated,
 )
 
@@ -53,12 +59,21 @@ class AuthorityProvider(str, Enum):
 
 
 class CatalogueService:
-    def autocomplete_anakon(self, context: AutoCompleteContext):
+    def autocomplete_anakon(self, context: AutoCompleteContext) -> AutocompleteResponse:
         try:
             result = anakon_search_autocomplete(context)
         except AnakonRequestError as e:
             self._raise_http_upstream_error(e)
 
+        return result
+
+    def autocomplete_anakon_650(
+        self, context: AutoCompleteSpecificContext
+    ) -> list[Autocomplete650Suggestion]:
+        try:
+            result = anakon_search_650_autocomplete(context)
+        except AnakonRequestError as e:
+            self._raise_http_upstream_error(e)
         return result
 
     def search_bibliographic_records(
@@ -241,8 +256,10 @@ class CatalogueService:
     ) -> dict:
         if use_anakon:
             try:
-                people_records, query_str, total = search_for_person_AUT_anakon_paginated(
-                    person_name, page=page, limit=limit
+                people_records, query_str, total = (
+                    search_for_person_AUT_anakon_paginated(
+                        person_name, page=page, limit=limit
+                    )
                 )
             except AnakonRequestError as e:
                 self._raise_http_upstream_error(e)
