@@ -1,0 +1,247 @@
+import pytest
+
+from app.models.batch import Batch
+from app.models.user import User
+from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
+from typing import Generator, Any
+from app.repositories.book_repository import BookRepository
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.workflow.provenance import Step, StepKind
+from app.schemas.workflow.state import ProcessState, RecordState
+
+
+@pytest.fixture
+def book_repository() -> Generator[BookRepository, Any, Any]:
+    reset_database()
+    session = TestingSessionLocal()
+    adapter = AsyncSessionAdapter(session)
+    repo = BookRepository(db=adapter)
+    try:
+        yield repo
+    finally:
+        session.close()
+
+
+async def create_book(
+    book_repository: BookRepository, batch_id: int, images_bucket: str = "images"
+):
+    created_book = await book_repository.create_book(batch_id, images_bucket)
+    return created_book
+
+
+def create_batch(*, name: str = "batch") -> int:
+    session = TestingSessionLocal()
+    try:
+        user = User(
+            email=f"{name.replace(' ', '-')}-owner@example.com",
+            full_name=f"{name} owner",
+            hashed_password="hashed",
+        )
+        session.add(user)
+        session.flush()
+
+        batch = Batch(
+            name=name,
+            description=f"{name} description",
+            created_by=user.email,
+        )
+        session.add(batch)
+        session.commit()
+        session.refresh(batch)
+        return batch.id
+    finally:
+        session.close()
+
+
+@pytest.mark.asyncio
+async def test_create_book_sets_defaults(book_repository: BookRepository):
+    batch_id = create_batch(name="defaults")
+    created_book = await create_book(book_repository, batch_id, "images")
+
+    assert created_book is not None
+    assert created_book.batch_id == batch_id
+    assert created_book.images_bucket == "images"
+    assert created_book.process_state == ProcessState.CREATED
+    assert created_book.record_state == RecordState.NEW
+    assert created_book.id is not None
+
+
+@pytest.mark.asyncio
+async def test_get_book_by_id_and_missing(book_repository: BookRepository):
+    batch_id = create_batch(name="by-id")
+    created_book = await create_book(book_repository, batch_id)
+
+    fetched = await book_repository.get_book_by_id(created_book.id)
+    missing = await book_repository.get_book_by_id(999999)
+
+    assert fetched is not None
+    assert fetched.id == created_book.id
+    assert missing is None
+
+
+@pytest.mark.asyncio
+async def test_get_book_by_batch_returns_only_matching_batch(book_repository: BookRepository):
+    batch_a = create_batch(name="batch-a")
+    batch_b = create_batch(name="batch-b")
+    book_a1 = await create_book(book_repository, batch_a)
+    book_a2 = await create_book(book_repository, batch_a)
+    await create_book(book_repository, batch_b)
+
+    books_in_a = await book_repository.get_book_by_batch(batch_a)
+    ids_in_a = {book.id for book in books_in_a}
+
+    assert ids_in_a == {book_a1.id, book_a2.id}
+
+
+@pytest.mark.asyncio
+async def test_get_batch_name_for_book_and_missing(book_repository: BookRepository):
+    batch_id = create_batch(name="named batch")
+    created_book = await create_book(book_repository, batch_id)
+
+    name = await book_repository.get_batch_name_for_book(created_book.id)
+    missing = await book_repository.get_batch_name_for_book(999999)
+
+    assert name == "named batch"
+    assert missing is None
+
+
+@pytest.mark.asyncio
+async def test_get_books_paginated_with_filters(book_repository: BookRepository):
+    batch_a = create_batch(name="filter-a")
+    batch_b = create_batch(name="filter-b")
+    matching = await create_book(book_repository, batch_a)
+    non_matching_state = await create_book(book_repository, batch_a)
+    await create_book(book_repository, batch_b)
+
+    await book_repository.update_book_process_state(
+        non_matching_state.id, ProcessState.COMPLETED
+    )
+
+    books, total = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        process_state=ProcessState.CREATED,
+        record_state=RecordState.NEW,
+        batch_id=batch_a,
+    )
+
+    assert total == 1
+    assert len(books) == 1
+    assert books[0].id == matching.id
+
+
+@pytest.mark.asyncio
+async def test_update_book_process_state_updates_error(book_repository: BookRepository):
+    batch_id = create_batch(name="process-state")
+    created_book = await create_book(book_repository, batch_id)
+
+    updated = await book_repository.update_book_process_state(
+        created_book.id,
+        ProcessState.FAILED,
+        "processing failed",
+    )
+
+    assert updated is not None
+    assert updated.process_state == ProcessState.FAILED
+    assert updated.error_message == "processing failed"
+
+
+@pytest.mark.asyncio
+async def test_update_book_record_state_missing_returns_none(book_repository: BookRepository):
+    updated = await book_repository.update_book_record_state(999999, RecordState.REVIEWED)
+    assert updated is None
+
+
+@pytest.mark.asyncio
+async def test_update_book_extracted_record_updates_payload_and_state(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="extracted")
+    created_book = await create_book(book_repository, batch_id)
+    payload = {"fields": [{"tag": "245", "value": "Title"}]}
+
+    was_updated = await book_repository.update_book_extracted_record(
+        created_book.id,
+        payload,
+        process_state=ProcessState.READY,
+    )
+    refreshed = await book_repository.get_book_by_id(created_book.id)
+
+    assert was_updated is True
+    assert refreshed is not None
+    assert refreshed.extracted_MARC_record == payload
+    assert refreshed.process_state == ProcessState.READY
+
+
+@pytest.mark.asyncio
+async def test_update_book_revision_and_metadata(book_repository: BookRepository):
+    batch_id = create_batch(name="revision-metadata")
+    created_book = await create_book(book_repository, batch_id)
+    revised = {"record_id": "r-1", "leader": "abc"}
+
+    revision_ok = await book_repository.update_book_revision(created_book.id, revised)
+    updated = await book_repository.update_book_extracted_metadata(
+        created_book.id,
+        "The Title",
+        "The Author",
+        1899,
+    )
+
+    assert revision_ok is True
+    assert updated is not None
+    assert updated.last_edited_record == revised
+    assert updated.title == "The Title"
+    assert updated.author == "The Author"
+    assert updated.year_of_publishing == 1899
+
+
+@pytest.mark.asyncio
+async def test_update_workflow_id_provenance_and_existing_records(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="workflow-provenance")
+    created_book = await create_book(book_repository, batch_id)
+    provenance = {
+        "100_a": [
+            Step(kind=StepKind.EXTRACTION, description="OCR extract").model_dump()
+        ]
+    }
+    existing_records = [
+        ExistingMARCRecord(record_id="1", leader="leader", source="NKC"),
+        ExistingMARCRecord(record_id="2", leader="leader", source="LOC"),
+    ]
+
+    workflow_updated = await book_repository.update_hatchet_workflow_id(
+        created_book.id, "wf-999", ProcessState.SCHEDULED
+    )
+    provenance_ok = await book_repository.update_book_provenance(
+        created_book.id, provenance
+    )
+    existing_ok = await book_repository.update_book_existing_records(
+        created_book.id, existing_records
+    )
+    refreshed = await book_repository.get_book_by_id(created_book.id)
+
+    assert workflow_updated is not None
+    assert workflow_updated.hatchet_workflow_id == "wf-999"
+    assert workflow_updated.process_state == ProcessState.SCHEDULED
+    assert provenance_ok is True
+    assert existing_ok is True
+    assert refreshed is not None
+    assert refreshed.provenance == provenance
+    assert refreshed.existing_MARC_records == [r.model_dump() for r in existing_records]
+
+
+@pytest.mark.asyncio
+async def test_delete_book_existing_and_missing(book_repository: BookRepository):
+    batch_id = create_batch(name="delete")
+    created_book = await create_book(book_repository, batch_id)
+
+    deleted_existing = await book_repository.delete_book(created_book.id)
+    deleted_missing = await book_repository.delete_book(999999)
+    fetched_after_delete = await book_repository.get_book_by_id(created_book.id)
+
+    assert deleted_existing is True
+    assert deleted_missing is False
+    assert fetched_after_delete is None
+    assert created_book is not None
