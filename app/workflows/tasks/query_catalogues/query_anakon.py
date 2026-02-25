@@ -4,8 +4,10 @@ import requests
 from requests import HTTPError
 
 from app.schemas.catalogues.anakon import (
-    AutoCompleteContext,
-    AutoCompleteDictionaryContext,
+    AutocompleteContext,
+    AutocompletePersonContext,
+    AutocompletePersonSuggestion,
+    AutocompleteDictionaryContext,
     AutocompleteDictionarySuggestion,
     AutocompleteResponse,
     AutocompleteSuggestion,
@@ -112,7 +114,7 @@ def build_AUT_search_payload(
 
 
 def build_autocomplete_payload(
-    context: AutoCompleteContext, library: str = "opendata"
+    context: AutocompleteContext, library: str = "opendata"
 ) -> dict[str, Any]:
     field = (
         f"cf_{context.field}"
@@ -177,8 +179,176 @@ def build_autocomplete_payload(
     }
 
 
+def build_person_autocomplete_payload(
+    context: AutocompletePersonContext,
+) -> dict[str, Any]:
+    payload = {
+        "size": 0,
+        "track_total_hits": True,
+        "from": 0,
+        "query": {
+            "bool": {
+                "must": [
+                    {"term": {"library.keyword": "opendata"}},
+                    {
+                        "bool": {
+                            "should": [
+                                {"term": {"base.keyword": "AUT"}},
+                                {"term": {"base.keyword": "NKC"}},
+                                {"term": {"base.keyword": "SCK"}},
+                                {"term": {"base.keyword": "SKC"}},
+                            ],
+                            "minimum_should_match": 1,
+                        }
+                    },
+                    {
+                        "bool": {
+                            "should": [
+                                {
+                                    "nested": {
+                                        "path": "df_100",
+                                        "query": {
+                                            "bool": {
+                                                "must": [
+                                                    {
+                                                        "wildcard": {
+                                                            "df_100.a.keyword": {
+                                                                "value": f"{context.query}*",
+                                                                "case_insensitive": True,
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                    }
+                                },
+                                {
+                                    "nested": {
+                                        "path": "df_700",
+                                        "query": {
+                                            "bool": {
+                                                "must": [
+                                                    {
+                                                        "wildcard": {
+                                                            "df_700.a.keyword": {
+                                                                "value": f"{context.query}*",
+                                                                "case_insensitive": True,
+                                                            }
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        },
+                                    }
+                                },
+                            ],
+                            "minimum_should_match": 1,
+                        }
+                    },
+                ]
+            }
+        },
+        "aggs": {
+            "df_100_nested": {
+                "nested": {"path": "df_100"},
+                "aggs": {
+                    "only_matching_with_7": {
+                        "filter": {
+                            "bool": {
+                                "must": [
+                                    {
+                                        "wildcard": {
+                                            "df_100.a.keyword": {
+                                                "value": f"{context.query}*",
+                                                "case_insensitive": True,
+                                            }
+                                        }
+                                    },
+                                    {"exists": {"field": "df_100.7.keyword"}},
+                                ]
+                            }
+                        },
+                        "aggs": {
+                            "df_100.a": {
+                                "terms": {
+                                    "field": "df_100.a.keyword",
+                                    "size": context.limit,
+                                },
+                                "aggs": {
+                                    "df_100.7": {
+                                        "terms": {
+                                            "field": "df_100.7.keyword",
+                                            "size": context.limit,
+                                        },
+                                        "aggs": {
+                                            "df_100.d": {
+                                                "terms": {
+                                                    "field": "df_100.d.keyword",
+                                                    "size": context.limit,
+                                                },
+                                            }
+                                        },
+                                    }
+                                },
+                            }
+                        },
+                    },
+                },
+            },
+            "df_700_nested": {
+                "nested": {"path": "df_700"},
+                "aggs": {
+                    "only_matching_with_7": {
+                        "filter": {
+                            "bool": {
+                                "must": [
+                                    {
+                                        "wildcard": {
+                                            "df_700.a.keyword": {
+                                                "value": f"{context}*",
+                                                "case_insensitive": True,
+                                            }
+                                        }
+                                    },
+                                    {"exists": {"field": "df_700.7.keyword"}},
+                                ]
+                            }
+                        },
+                        "aggs": {
+                            "df_700.a": {
+                                "terms": {
+                                    "field": "df_700.a.keyword",
+                                    "size": context.limit,
+                                },
+                                "aggs": {
+                                    "df_700.7": {
+                                        "terms": {
+                                            "field": "df_700.7.keyword",
+                                            "size": context.limit,
+                                        },
+                                        "aggs": {
+                                            "df_700.d": {
+                                                "terms": {
+                                                    "field": "df_700.d.keyword",
+                                                    "size": context.limit,
+                                                },
+                                            }
+                                        },
+                                    }
+                                },
+                            }
+                        },
+                    }
+                },
+            },
+        },
+    }
+    return payload
+
+
 def build_dictionary_autocomplete_payload(
-    context: AutoCompleteDictionaryContext,
+    context: AutocompleteDictionaryContext,
 ) -> dict[str, Any]:
     """
     Autocomplete for 650, 651 and 655
@@ -279,7 +449,7 @@ def fetch_post_response(payload) -> dict[str, Any]:
 
 
 def anakon_search_dictionary_autocomplete(
-    context: AutoCompleteDictionaryContext,
+    context: AutocompleteDictionaryContext,
 ) -> list[AutocompleteDictionarySuggestion]:
     """
     Autocomplete for fields 650, 651, 655
@@ -287,7 +457,6 @@ def anakon_search_dictionary_autocomplete(
     """
 
     payload = build_dictionary_autocomplete_payload(context)
-    print(payload)
     response_dict = fetch_post_response(payload)
     buckets = (
         response_dict.get("aggregations", {})
@@ -319,7 +488,55 @@ def anakon_search_dictionary_autocomplete(
     return results
 
 
-def anakon_search_autocomplete(context: AutoCompleteContext) -> AutocompleteResponse:
+def collect_unique_people(
+    aggregation: dict, field_code: str, seen_ids: set[str]
+) -> list[dict]:
+    buckets = (
+        aggregation.get(f"df_{field_code}_nested", {})
+        .get("only_matching_with_7", {})
+        .get(f"df_{field_code}.a", {})
+        .get("buckets", [])
+    )
+    results = []
+    for bucket in buckets:
+        a_key = bucket.get("key")
+        subfield_7_buckets = bucket.get(f"df_{field_code}.7", {}).get("buckets", [])
+        for sub_bucket in subfield_7_buckets:
+            subfield_7_key = sub_bucket.get("key")
+            if not subfield_7_key or subfield_7_key in seen_ids:
+                continue
+            seen_ids.add(subfield_7_key)
+            d_values = [
+                d_bucket.get("key")
+                for d_bucket in sub_bucket.get(f"df_{field_code}.d", {}).get(
+                    "buckets", []
+                )
+                if d_bucket.get("key")
+            ]
+            if d_values:
+                results.append({"a": a_key, "7": subfield_7_key, "d": d_values[0]})
+            else:
+                results.append({"a": a_key, "7": subfield_7_key, "d": None})
+    return results
+
+
+def anakon_search_person_autocomplete(
+    context: AutocompletePersonContext,
+) -> list[AutocompletePersonSuggestion]:
+    """
+    Autocomplete for fields 100 and 700
+    """
+    payload = build_person_autocomplete_payload(context)
+    response_dict = fetch_post_response(payload)
+    aggregations = response_dict.get("aggregations", {})
+    seen_subfield_7 = set()
+    results = []
+    results.extend(collect_unique_people(aggregations, "100", seen_subfield_7))
+    results.extend(collect_unique_people(aggregations, "700", seen_subfield_7))
+    return results
+
+
+def anakon_search_autocomplete(context: AutocompleteContext) -> AutocompleteResponse:
     payload = build_autocomplete_payload(context)
     response_dict = fetch_post_response(payload)
     suggestions = process_autocompletion_response(response_dict)

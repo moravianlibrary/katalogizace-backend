@@ -4,7 +4,7 @@ from typing import Literal
 AnakonOpendataBases = Literal["SKC", "NKC", "AUT", "SCK"]
 
 
-class AutoCompleteContext(BaseModel):
+class AutocompleteContext(BaseModel):
     query: str
     field: str
     subfield: str
@@ -17,6 +17,11 @@ class AutocompleteSuggestion(BaseModel):
     count: int
 
 
+class AutocompletePersonContext(BaseModel):
+    query: str
+    limit: int = 20
+
+
 class AutocompleteResponse(BaseModel):
     query: str
     field: str
@@ -24,7 +29,7 @@ class AutocompleteResponse(BaseModel):
     suggestions: list[AutocompleteSuggestion]
 
 
-class AutoCompleteDictionaryContext(BaseModel):
+class AutocompleteDictionaryContext(BaseModel):
     query: str
     field: Literal["df_650", "df_651", "df_655"]
     limit: int = 20
@@ -36,3 +41,11 @@ class AutocompleteDictionarySuggestion(BaseModel):
 
     a: str
     id_7: str | None = Field(default=None, alias="7", serialization_alias="7")
+
+
+class AutocompletePersonSuggestion(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    a: str
+    id_7: str = Field(default=None, alias="7", serialization_alias="7")
+    d: str | None

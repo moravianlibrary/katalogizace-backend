@@ -3,8 +3,11 @@ from enum import Enum
 from typing import Callable, Literal, TypeAlias
 
 from app.schemas.catalogues.anakon import (
-    AutoCompleteDictionaryContext,
+    AutocompleteDictionaryContext,
+    AutocompletePersonContext,
+    AutocompletePersonSuggestion,
     AutocompleteResponse,
+    AutocompleteContext,
     AutocompleteDictionarySuggestion,
 )
 from fastapi import HTTPException, status
@@ -34,10 +37,10 @@ from app.workflows.tasks.query_catalogues.query_SUDOC import (
     search_for_existing_records_SUDOC_paginated,
 )
 from app.workflows.tasks.query_catalogues.query_anakon import (
-    AutoCompleteContext,
     AnakonRequestError,
     anakon_search_autocomplete,
     anakon_search_dictionary_autocomplete,
+    anakon_search_person_autocomplete,
     search_for_person_AUT_anakon_paginated,
 )
 
@@ -59,7 +62,7 @@ class AuthorityProvider(str, Enum):
 
 
 class CatalogueService:
-    def autocomplete_anakon(self, context: AutoCompleteContext) -> AutocompleteResponse:
+    def autocomplete_anakon(self, context: AutocompleteContext) -> AutocompleteResponse:
         try:
             result = anakon_search_autocomplete(context)
         except AnakonRequestError as e:
@@ -68,10 +71,19 @@ class CatalogueService:
         return result
 
     def autocomplete_anakon_dictionary(
-        self, context: AutoCompleteDictionaryContext
+        self, context: AutocompleteDictionaryContext
     ) -> list[AutocompleteDictionarySuggestion]:
         try:
             result = anakon_search_dictionary_autocomplete(context)
+        except AnakonRequestError as e:
+            self._raise_http_upstream_error(e)
+        return result
+
+    def autocomplete_anakon_person(
+        self, context: AutocompletePersonContext
+    ) -> list[AutocompletePersonSuggestion]:
+        try:
+            result = anakon_search_person_autocomplete(context)
         except AnakonRequestError as e:
             self._raise_http_upstream_error(e)
         return result

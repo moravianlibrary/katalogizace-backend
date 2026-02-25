@@ -20,10 +20,12 @@ from app.services.catalogue_service import (
 )
 from app.schemas.catalogues.anakon import (
     AnakonOpendataBases,
-    AutoCompleteContext,
+    AutocompleteContext,
     AutocompleteDictionarySuggestion,
+    AutocompletePersonContext,
+    AutocompletePersonSuggestion,
     AutocompleteResponse,
-    AutoCompleteDictionaryContext,
+    AutocompleteDictionaryContext,
 )
 
 router = APIRouter(prefix="/catalogue/providers", tags=["catalogue"])
@@ -55,7 +57,7 @@ async def autocomplete_anakon(
     ] = ["SKC"],
 ):
     return catalogue_service.autocomplete_anakon(
-        AutoCompleteContext(
+        AutocompleteContext(
             query=query,
             field=field,
             subfield=subfield,
@@ -91,9 +93,31 @@ async def autocomplete_anakon_dictionary(
     ] = "df_650",
 ) -> list[AutocompleteDictionarySuggestion]:
     return catalogue_service.autocomplete_anakon_dictionary(
-        AutoCompleteDictionaryContext(
+        AutocompleteDictionaryContext(
             query=query, limit=limit, dictionary=dictionary, field=field
         )
+    )
+
+
+@router.get(
+    "/anakon/autocomplete/authority-names",
+    response_model=list[AutocompletePersonSuggestion],
+    dependencies=[
+        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+    ],
+)
+@limiter.limit("30/minute")
+async def autocomplete_anakon_person_name(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
+    query: Annotated[str, Query(description="The query you wish to search for")],
+    limit: Annotated[
+        int, Query(ge=1, le=100, description="Number of results (max 100)")
+    ] = 20,
+) -> list[AutocompletePersonSuggestion]:
+    return catalogue_service.autocomplete_anakon_person(
+        AutocompletePersonContext(query=query, limit=limit)
     )
 
 
