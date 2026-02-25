@@ -5,8 +5,8 @@ from requests import HTTPError
 
 from app.schemas.catalogues.anakon import (
     AutoCompleteContext,
-    AutoCompleteSpecificContext,
-    Autocomplete650Suggestion,
+    AutoCompleteDictionaryContext,
+    AutocompleteDictionarySuggestion,
     AutocompleteResponse,
     AutocompleteSuggestion,
 )
@@ -177,9 +177,13 @@ def build_autocomplete_payload(
     }
 
 
-def build_650_autocomplete_payload(
-    context: AutoCompleteSpecificContext,
+def build_dictionary_autocomplete_payload(
+    context: AutoCompleteDictionaryContext,
 ) -> dict[str, Any]:
+    """
+    Autocomplete for 650, 651 and 655
+
+    """
     payload = {
         "size": 0,
         "track_total_hits": True,
@@ -188,16 +192,16 @@ def build_650_autocomplete_payload(
             "bool": {
                 "must": [
                     {"term": {"library.keyword": "mzk"}},
-                    {"term": {"base.keyword": "MZK01"}},
+                    {"terms": {"base.keyword": ["MZK01", "MZK03", "MZK04"]}},
                     {
                         "nested": {
-                            "path": "df_650",
+                            "path": context.field,
                             "query": {
                                 "bool": {
                                     "must": [
                                         {
                                             "wildcard": {
-                                                "df_650.a.keyword": {
+                                                f"{context.field}.a.keyword": {
                                                     "value": f"{context.query}*",
                                                     "case_insensitive": True,
                                                 }
@@ -212,28 +216,28 @@ def build_650_autocomplete_payload(
             }
         },
         "aggs": {
-            "df_650_nested": {
-                "nested": {"path": "df_650"},
+            f"{context.field}_nested": {
+                "nested": {"path": context.field},
                 "aggs": {
                     "only_matching": {
                         "filter": {
                             "wildcard": {
-                                "df_650.a.keyword": {
+                                f"{context.field}.a.keyword": {
                                     "value": f"{context.query}*",
                                     "case_insensitive": True,
                                 }
                             }
                         },
                         "aggs": {
-                            "df_650.a": {
+                            f"{context.field}.a": {
                                 "terms": {
-                                    "field": "df_650.a.keyword",
+                                    "field": f"{context.field}.a.keyword",
                                     "size": context.limit * 10,
                                 },  # I'm taking more than the limit so that I can be sure that enough results survive the filtering
                                 "aggs": {
-                                    "df_650.7": {
+                                    f"{context.field}.7": {
                                         "terms": {
-                                            "field": "df_650.7.keyword",
+                                            "field": f"{context.field}.7.keyword",
                                             "size": context.limit * 10,
                                         },
                                         "aggs": {"to_root": {"reverse_nested": {}}},
@@ -274,33 +278,42 @@ def fetch_post_response(payload) -> dict[str, Any]:
     return response.json()
 
 
-def anakon_search_650_autocomplete(
-    context: AutoCompleteSpecificContext,
-) -> list[Autocomplete650Suggestion]:
+def anakon_search_dictionary_autocomplete(
+    context: AutoCompleteDictionaryContext,
+) -> list[AutocompleteDictionarySuggestion]:
+    """
+    Autocomplete for fields 650, 651, 655
 
-    payload = build_650_autocomplete_payload(context)
+    """
+
+    payload = build_dictionary_autocomplete_payload(context)
+    print(payload)
     response_dict = fetch_post_response(payload)
     buckets = (
         response_dict.get("aggregations", {})
-        .get("df_650_nested", {})
+        .get(f"{context.field}_nested", {})
         .get("only_matching", {})
-        .get("df_650.a", {})
+        .get(f"{context.field}.a", {})
         .get("buckets", [])
     )
-    results: list[Autocomplete650Suggestion] = []
+    results: list[AutocompleteDictionarySuggestion] = []
     for bucket in buckets:
-        df_650_a_key = bucket.get("key")
-        df_650_7_keys = [
+        subfield_a_key = bucket.get("key")
+        subfield_7_keys = [
             sub_bucket.get("key")
-            for sub_bucket in bucket.get("df_650.7", {}).get("buckets", [])
+            for sub_bucket in bucket.get(f"{context.field}.7", {}).get("buckets", [])
         ]
-        df_650_7_key = None
-        if df_650_7_keys:
-            df_650_7_key = df_650_7_keys[0]
-        if context.dictionary == "czenas" and df_650_7_key is not None:
-            results.append(Autocomplete650Suggestion(a=df_650_a_key, id_7=df_650_7_key))
-        elif context.dictionary == "eczenas" and df_650_7_key is None:
-            results.append(Autocomplete650Suggestion(a=df_650_a_key, id_7=None))
+        subfield_7_key = None
+        if subfield_7_keys:
+            subfield_7_key = subfield_7_keys[0]
+        if context.dictionary == "czenas" and subfield_7_key is not None:
+            results.append(
+                AutocompleteDictionarySuggestion(a=subfield_a_key, id_7=subfield_7_key)
+            )
+        elif context.dictionary == "eczenas" and subfield_7_key is None:
+            results.append(
+                AutocompleteDictionarySuggestion(a=subfield_a_key, id_7=None)
+            )
         if len(results) == context.limit:
             break
     return results

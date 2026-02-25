@@ -21,9 +21,9 @@ from app.services.catalogue_service import (
 from app.schemas.catalogues.anakon import (
     AnakonOpendataBases,
     AutoCompleteContext,
-    AutoCompleteSpecificContext,
-    Autocomplete650Suggestion,
+    AutocompleteDictionarySuggestion,
     AutocompleteResponse,
+    AutoCompleteDictionaryContext,
 )
 
 router = APIRouter(prefix="/catalogue/providers", tags=["catalogue"])
@@ -66,14 +66,14 @@ async def autocomplete_anakon(
 
 
 @router.get(
-    "/anakon/autocomplete/650",
-    response_model=list[Autocomplete650Suggestion],
+    "/anakon/autocomplete/dictionary",
+    response_model=list[AutocompleteDictionarySuggestion],
     dependencies=[
         Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
     ],
 )
 @limiter.limit("30/minute")
-async def autocomplete_anakon_650(
+async def autocomplete_anakon_dictionary(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
@@ -85,9 +85,15 @@ async def autocomplete_anakon_650(
         Literal["czenas", "eczenas"],
         Query(description="the dictionary you want to use"),
     ] = "czenas",
-) -> list[Autocomplete650Suggestion]:
-    return catalogue_service.autocomplete_anakon_650(
-        AutoCompleteSpecificContext(query=query, limit=limit, dictionary=dictionary)
+    field: Annotated[
+        Literal["df_650", "df_651", "df_655"],
+        Query(description="the dictionary you want to use"),
+    ] = "df_650",
+) -> list[AutocompleteDictionarySuggestion]:
+    return catalogue_service.autocomplete_anakon_dictionary(
+        AutoCompleteDictionaryContext(
+            query=query, limit=limit, dictionary=dictionary, field=field
+        )
     )
 
 

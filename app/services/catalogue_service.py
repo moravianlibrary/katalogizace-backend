@@ -3,8 +3,9 @@ from enum import Enum
 from typing import Callable, Literal, TypeAlias
 
 from app.schemas.catalogues.anakon import (
-    Autocomplete650Suggestion,
+    AutoCompleteDictionaryContext,
     AutocompleteResponse,
+    AutocompleteDictionarySuggestion,
 )
 from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
@@ -34,10 +35,9 @@ from app.workflows.tasks.query_catalogues.query_SUDOC import (
 )
 from app.workflows.tasks.query_catalogues.query_anakon import (
     AutoCompleteContext,
-    AutoCompleteSpecificContext,
     AnakonRequestError,
     anakon_search_autocomplete,
-    anakon_search_650_autocomplete,
+    anakon_search_dictionary_autocomplete,
     search_for_person_AUT_anakon_paginated,
 )
 
@@ -67,11 +67,11 @@ class CatalogueService:
 
         return result
 
-    def autocomplete_anakon_650(
-        self, context: AutoCompleteSpecificContext
-    ) -> list[Autocomplete650Suggestion]:
+    def autocomplete_anakon_dictionary(
+        self, context: AutoCompleteDictionaryContext
+    ) -> list[AutocompleteDictionarySuggestion]:
         try:
-            result = anakon_search_650_autocomplete(context)
+            result = anakon_search_dictionary_autocomplete(context)
         except AnakonRequestError as e:
             self._raise_http_upstream_error(e)
         return result

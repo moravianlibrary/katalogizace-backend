@@ -24,13 +24,14 @@ class AutocompleteResponse(BaseModel):
     suggestions: list[AutocompleteSuggestion]
 
 
-class AutoCompleteSpecificContext(BaseModel):
+class AutoCompleteDictionaryContext(BaseModel):
     query: str
+    field: Literal["df_650", "df_651", "df_655"]
     limit: int = 20
     dictionary: Literal["czenas", "eczenas"]
 
 
-class Autocomplete650Suggestion(BaseModel):
+class AutocompleteDictionarySuggestion(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     a: str
