@@ -1,0 +1,169 @@
+from app.models import batch
+import pytest
+from app.models.batch import Batch, BatchState
+from app.schemas.batch import BatchCreate, BatchUpdate
+from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
+from typing import Generator, Any
+from app.repositories.batch_repository import BatchRepository
+
+
+@pytest.fixture
+def batch_repository() -> Generator[BatchRepository, Any, Any]:
+    reset_database()
+    session = TestingSessionLocal()
+    adapter = AsyncSessionAdapter(session)
+    repo = BatchRepository(db=adapter)
+
+    try:
+        yield repo
+    finally:
+        session.close()
+
+
+async def create_batch(
+    batch_repository: BatchRepository, batch_create: BatchCreate, created_by: str
+) -> Batch:
+    created_batch = await batch_repository.create_batch(
+        batch_create, created_by, BatchState.CREATED
+    )
+
+    return created_batch
+
+
+@pytest.mark.asyncio
+async def test_create_batch_user_successful(batch_repository: BatchRepository):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+    assert created_batch.name is not None
+    assert created_batch.name == "new batch"
+    assert created_batch.description is not None
+    assert created_batch.description == "tralala"
+    assert created_batch.id is not None
+    assert created_batch.book_ids == []
+    assert created_batch.created_at is not None
+    assert created_batch.modified_at is not None
+
+
+@pytest.mark.asyncio
+async def test_get_batch_by_id(batch_repository: BatchRepository):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+
+    retrieved_batch = await batch_repository.get_batch_by_id(created_batch.id)
+    assert retrieved_batch is not None
+    assert retrieved_batch.id == created_batch.id
+    assert retrieved_batch.name == created_batch.name
+
+
+@pytest.mark.asyncio
+async def test_get_batches_paginated(batch_repository: BatchRepository):
+    created_batch1 = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch1", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch1 is not None
+    created_batch2 = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch2", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch2 is not None
+
+    created_batch3 = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch3", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch3 is not None
+
+    batches, total_count = await batch_repository.get_batches_paginated()
+    assert batches is not None
+    assert total_count == 3
+
+
+@pytest.mark.asyncio
+async def test_update_batch_successful(batch_repository: BatchRepository):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+
+    batch_update_data = BatchUpdate(
+        name="new name", description="new description", state=BatchState.IN_PROGRESS
+    )
+    updated_batch = await batch_repository.update_batch(
+        created_batch.id, batch_update_data
+    )
+
+    assert updated_batch is not None
+    assert updated_batch.id == created_batch.id
+
+    assert updated_batch.name == "new name"
+    assert updated_batch.description == "new description"
+
+
+@pytest.mark.asyncio
+async def test_update_batch_not_found(batch_repository: BatchRepository):
+
+    batch_update_data = BatchUpdate(
+        name="new name", description="new description", state=BatchState.IN_PROGRESS
+    )
+    updated_batch = await batch_repository.update_batch(2139874234, batch_update_data)
+
+    assert updated_batch is None
+
+
+@pytest.mark.asyncio
+async def test_update_batch_empty_description(batch_repository: BatchRepository):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+
+    batch_update_data = BatchUpdate(
+        name="new name", description=None, state=BatchState.IN_PROGRESS
+    )
+    updated_batch = await batch_repository.update_batch(
+        created_batch.id, batch_update_data
+    )
+
+    assert updated_batch is not None
+    assert updated_batch.id == created_batch.id
+
+    assert updated_batch.description is None
+
+
+@pytest.mark.asyncio
+async def test_delete_batch_not_exists(batch_repository: BatchRepository):
+
+    deleted = await batch_repository.delete_batch(24892374)
+    assert not deleted
+
+
+@pytest.mark.asyncio
+async def test_delete_batch(batch_repository: BatchRepository):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+
+    deleted = await batch_repository.delete_batch(created_batch.id)
+    assert deleted
+
+    retrieved_batch = await batch_repository.get_batch_by_id(created_batch.id)
+    assert retrieved_batch is None
