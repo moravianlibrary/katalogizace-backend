@@ -28,6 +28,10 @@ workflow_settings = get_workflow_settings()
 SOURCE = "Anakon"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
 
+# https://autority.nkp.cz/kooperace/identifikacni-cislo-autority
+# Zaznamy s ID s temito prefixy nejsou jmenne autority ale napr. vecne, unifikovane nazvy apod.
+AUTHORITY_ID_PREFIX_TO_SKIP = ["aun", "fd", "ge", "ch", "kon", "ph", "pm", "sk", "unn"]
+
 
 def get_auth_header() -> dict[str, str]:
     return {"Authorization": f"Basic {workflow_settings.anakon_access_key}"}
@@ -488,6 +492,15 @@ def anakon_search_dictionary_autocomplete(
     return results
 
 
+def record_id_starts_with_ignore_prefix(
+    record_id: str, prefixes_to_ignore=AUTHORITY_ID_PREFIX_TO_SKIP
+) -> bool:
+    for prefix in prefixes_to_ignore:
+        if record_id.lower().startswith(prefix.lower()):
+            return True
+    return False
+
+
 def collect_unique_people(
     aggregation: dict, field_code: str, seen_ids: set[str]
 ) -> list[dict]:
@@ -503,8 +516,13 @@ def collect_unique_people(
         subfield_7_buckets = bucket.get(f"df_{field_code}.7", {}).get("buckets", [])
         for sub_bucket in subfield_7_buckets:
             subfield_7_key = sub_bucket.get("key")
-            if not subfield_7_key or subfield_7_key in seen_ids:
+            if (
+                not subfield_7_key
+                or subfield_7_key in seen_ids
+                or record_id_starts_with_ignore_prefix(subfield_7_key)
+            ):
                 continue
+
             seen_ids.add(subfield_7_key)
             d_values = [
                 d_bucket.get("key")
