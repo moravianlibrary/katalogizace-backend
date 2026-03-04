@@ -11,6 +11,15 @@ from app.schemas.batch import (
 )
 from typing import Annotated
 from app.exceptions import BatchCreationError, BatchNotFoundError
+from app.schemas.user.user import UserPermission, UserRole
+from app.repositories.user_repository import UserRepository
+
+DEFAULT_BATCH_PERMISSIONS = [
+    UserPermission.READ,
+    UserPermission.WRITE,
+    UserPermission.DELETE,
+    UserPermission.SAVE,
+]
 
 
 class BatchService:
@@ -18,9 +27,11 @@ class BatchService:
         self,
         batch_repository: Annotated[BatchRepository, Depends(BatchRepository)],
         minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
+        user_repository: Annotated[UserRepository, Depends(UserRepository)],
     ):
         self.batch_repository = batch_repository
         self.minio_storage_client = minio_storage_client
+        self.user_repository = user_repository
 
     async def create_batch(self, batch_data: BatchCreate, created_by: str) -> BatchInfo:
         new_batch = await self.batch_repository.create_batch(
@@ -29,6 +40,16 @@ class BatchService:
         if not new_batch:
             raise BatchCreationError("Database insertion failed")
         new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
+
+        # Grant default permissions on newly created batch to all existing users.
+        user_ids = await self.user_repository.get_all_user_ids()
+        for user_id in user_ids:
+            await self.user_repository.set_user_batch_permissions(
+                user_id,
+                new_batch_info.batch_id,
+                DEFAULT_BATCH_PERMISSIONS,
+            )
+
         return new_batch_info
 
     async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks | None:
@@ -38,10 +59,21 @@ class BatchService:
         return BatchInfoWithBooks.model_validate(batch, from_attributes=True)
 
     async def get_batches_paginated(
-        self, page: int = 1, page_size: int = 20, email: str | None = None
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        email: str | None = None,
+        user_id: int | None = None,
+        roles: list[UserRole] | None = None,
     ) -> tuple[list[BatchInfoWithBooks], int, bool, bool]:
+
+        is_admin = roles is not None and UserRole.ADMIN in roles
         batches, total_count = await self.batch_repository.get_batches_paginated(
-            page=page, page_size=page_size, email=email
+            page=page,
+            page_size=page_size,
+            email=email,
+            user_id=user_id,
+            is_admin=is_admin,
         )
         batch_infos = [
             BatchInfoWithBooks.model_validate(batch, from_attributes=True)

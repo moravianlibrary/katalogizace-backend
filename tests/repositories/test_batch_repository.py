@@ -1,4 +1,3 @@
-from app.models import batch
 import pytest
 from app.models.batch import Batch, BatchState
 from app.schemas.batch import BatchCreate, BatchUpdate
@@ -85,7 +84,7 @@ async def test_get_batches_paginated(batch_repository: BatchRepository):
     )
     assert created_batch3 is not None
 
-    batches, total_count = await batch_repository.get_batches_paginated()
+    batches, total_count = await batch_repository.get_batches_paginated(is_admin=True)
     assert batches is not None
     assert total_count == 3
 

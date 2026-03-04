@@ -11,7 +11,11 @@ from fastapi import (
 )
 from typing import Optional, Annotated
 from app.schemas.user.user import UserInfo, UserPermission
-from app.api.authz import PermissionChecker
+from app.api.authz import (
+    require_batch_permissions,
+    _default_batch_id_provider,
+    batch_id_from_book_id,
+)
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.core.dependencies import get_db
 from app.api.auth_operations import get_current_user
@@ -40,7 +44,11 @@ router = APIRouter(prefix="/books", tags=["books"])
     "/",
     response_model=PaginatedBooksResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=_default_batch_id_provider
+            )
+        )
     ],
 )
 @limiter.limit("50/minute")
@@ -48,6 +56,7 @@ async def list_books(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
+    batch_id: Annotated[int, Query(description="Filter by batch ID")],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     process_state: Annotated[
@@ -56,7 +65,6 @@ async def list_books(
     record_state: Annotated[
         Optional[RecordState], Query(description="Filter by record state")
     ] = None,
-    batch_id: Annotated[Optional[int], Query(description="Filter by batch ID")] = None,
 ):
     """
     List all books - paginated.
@@ -90,7 +98,11 @@ async def list_books(
     "/",
     response_model=BookCreateResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=_default_batch_id_provider
+            )
+        )
     ],
     status_code=status.HTTP_201_CREATED,
 )
@@ -111,7 +123,11 @@ async def create_book_record(
     "/{book_id}/image",
     response_model=BookImageUploadResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
     status_code=status.HTTP_201_CREATED,
 )
@@ -134,7 +150,11 @@ async def upload_book_image(
     "/{book_id}/{image_id}",
     response_model=BookImageDeleteResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.DELETE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
     status_code=status.HTTP_200_OK,
 )
@@ -157,7 +177,11 @@ async def delete_book_image(
     "/{book_id}/workflow",
     response_model=BookUploadResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
     status_code=status.HTTP_202_ACCEPTED,
 )
@@ -174,7 +198,16 @@ async def start_book_workflow(
 
 
 @router.post(
-    "/images", response_model=BookUploadResponse, status_code=status.HTTP_202_ACCEPTED
+    "/images",
+    response_model=BookUploadResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=_default_batch_id_provider
+            )
+        )
+    ],
 )
 @limiter.limit("10/minute")
 async def upload_book_images(
@@ -225,7 +258,11 @@ async def upload_book_images(
     "/{book_id}/status",
     response_model=BookStatusResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("50/minute")
@@ -247,7 +284,11 @@ async def get_book_status(
     "/{book_id}",
     status_code=status.HTTP_200_OK,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.DELETE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("10/minute")
@@ -268,7 +309,11 @@ async def delete_book_record(
     "/{book_id}/revision",
     response_model=BookUploadResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("10/minute")
@@ -290,7 +335,11 @@ async def submit_book_revision(
     "/{book_id}/rerun",
     response_model=BookUploadResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
     status_code=status.HTTP_202_ACCEPTED,
 )
@@ -316,7 +365,11 @@ async def rerun_book_workflow(
     "/{book_id}/{candidate_id}/provenance",
     response_model=CandidateProvenanceResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("50/minute")
@@ -341,7 +394,11 @@ async def get_candidate_provenance(
     "/{book_id}/result",
     response_model=BookResultResponse,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("50/minute")
@@ -363,7 +420,11 @@ async def get_book_result(
 @router.get(
     "/{book_id}/images/{image_id}",
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=batch_id_from_book_id
+            )
+        )
     ],
 )
 @limiter.limit("90/minute")

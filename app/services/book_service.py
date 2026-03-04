@@ -92,6 +92,12 @@ class BookService:
             return None
         return BookRecord.from_orm_model(book)
 
+    async def get_batch_id_for_book(self, book_id: int) -> Optional[int]:
+        book = await self.book_repository.get_book_by_id(book_id)
+        if not book:
+            return None
+        return book.batch_id
+
     async def update_book_process_state(
         self, book_id: int, new_state: ProcessState, error_message: Optional[str] = None
     ) -> Optional[BookRecord]:

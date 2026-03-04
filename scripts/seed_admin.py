@@ -38,7 +38,6 @@ async def seed_admin():
             hashed_password=hashed_password,
         )
         admin.roles = role_objects
-        admin.permissions = permission_objects
         session.add(admin)
         await session.commit()
 

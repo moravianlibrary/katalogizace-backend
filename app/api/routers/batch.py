@@ -1,14 +1,19 @@
 from fastapi import APIRouter, Depends, Query, status
 from typing import Annotated
 
-from app.api.authz import PermissionChecker
+from app.api.authz import (
+    require_batch_permissions,
+    require_role,
+    _default_batch_id_provider,
+)
+from app.core import dependencies
 from app.schemas.api.responses import (
     PaginatedBatchesResponse,
 )
 from app.api.auth_operations import get_current_user
 import logging
 from app.services.batch_service import BatchService
-from app.schemas.user.user import UserPermission, UserInfo
+from app.schemas.user.user import UserPermission, UserInfo, UserRole
 from app.schemas.batch import BatchInfo, BatchInfoWithBooks
 from app.schemas.api.requests import CreateBatchRequest, UpdateBatchRequest
 
@@ -19,9 +24,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 @router.post(
     "/",
     response_model=BatchInfo,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
-    ],
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
     status_code=status.HTTP_201_CREATED,
 )
 async def create_batch(
@@ -38,9 +41,7 @@ async def create_batch(
 @router.get(
     "/",
     response_model=PaginatedBatchesResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 async def get_batches_paginated(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -53,8 +54,13 @@ async def get_batches_paginated(
     Retrieve all batches.
     """
     email = current_user.email if filter_owned_by_user else None
+
     batches, total, has_next, has_prev = await batch_service.get_batches_paginated(
-        page=page, page_size=page_size, email=email
+        page=page,
+        page_size=page_size,
+        email=email,
+        user_id=current_user.id,
+        roles=current_user.roles,
     )
 
     return PaginatedBatchesResponse(
@@ -71,7 +77,11 @@ async def get_batches_paginated(
     "/{batch_id}",
     response_model=BatchInfoWithBooks,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=_default_batch_id_provider
+            )
+        )
     ],
 )
 async def get_batch(
@@ -90,7 +100,11 @@ async def get_batch(
     "/{batch_id}",
     response_model=BatchInfo,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.WRITE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=_default_batch_id_provider
+            )
+        )
     ],
 )
 async def update_batch(
@@ -109,7 +123,11 @@ async def update_batch(
     "/{batch_id}",
     status_code=status.HTTP_200_OK,
     dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.DELETE]))
+        Depends(
+            require_batch_permissions(
+                [UserPermission.DELETE], batch_id_provider=_default_batch_id_provider
+            )
+        )
     ],
 )
 async def delete_batch(

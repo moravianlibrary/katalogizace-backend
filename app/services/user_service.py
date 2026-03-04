@@ -2,14 +2,16 @@ from fastapi import Depends
 from app.repositories.user_repository import UserRepository
 from app.schemas.api.authz import Token
 from app.schemas.user.user import (
-    UserPermission,
-    UserInfo,
-    UserRole,
-    UserInDB,
-    UserCreateInDB,
     UserCreate,
+    UserCreateInDB,
+    UserInfo,
+    UserInDB,
+    UserRole,
     UserUpdate,
+    UserPermission,
+    UserBatchPermissionsResponse,
 )
+
 from typing import Annotated
 from app.exceptions import (
     UserLoginError,
@@ -23,11 +25,18 @@ from app.core.auth import create_access_token, verify_password, get_password_has
 from app.core.settings import get_api_auth_settings
 
 auth_settings = get_api_auth_settings()
+DEFAULT_BATCH_PERMISSIONS = [
+    UserPermission.READ,
+    UserPermission.WRITE,
+    UserPermission.DELETE,
+    UserPermission.SAVE,
+]
 
 
 class UserService:
     def __init__(
-        self, user_repository: Annotated[UserRepository, Depends(UserRepository)]
+        self,
+        user_repository: Annotated[UserRepository, Depends(UserRepository)],
     ):
         self.user_repository = user_repository
 
@@ -39,7 +48,6 @@ class UserService:
 
     async def get_user_by_id(self, user_id: int) -> UserInfo | None:
         user = await self.user_repository.get_user_by_id(user_id)
-        print(user)
         if not user:
             raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
@@ -60,14 +68,6 @@ class UserService:
         self, user_id: int, roles: list[UserRole]
     ) -> UserInfo | None:
         user = await self.user_repository.update_user_roles(user_id, roles)
-        if not user:
-            raise UserNotFoundError(user_id)
-        return UserInfo.model_validate(user, from_attributes=True)
-
-    async def update_user_permissions(
-        self, user_id: int, permissions: list[UserPermission]
-    ) -> UserInfo | None:
-        user = await self.user_repository.update_user_permissions(user_id, permissions)
         if not user:
             raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
@@ -114,7 +114,6 @@ class UserService:
             full_name=user_in.full_name,
             hashed_password=hashed_password,
             roles=[UserRole.USER],
-            permissions=[UserPermission.READ],
         )
 
         # Create user in repository
@@ -122,4 +121,46 @@ class UserService:
         if not created_user:
             raise UserCreationError(user_in.email)
 
+        # Grant default permissions on all existing batches to newly registered user.
+        batch_ids = await self.user_repository.get_all_batch_ids()
+        for batch_id in batch_ids:
+            await self.user_repository.set_user_batch_permissions(
+                created_user.id,
+                batch_id,
+                DEFAULT_BATCH_PERMISSIONS,
+            )
+
         return created_user
+
+    async def set_user_batch_permissions(
+        self, user_id: int, batch_id: int, permissions: list[UserPermission]
+    ) -> bool:
+        user = await self.user_repository.get_user_by_id(user_id)
+        if not user:
+            raise UserNotFoundError(user_id)
+
+        ok = await self.user_repository.set_user_batch_permissions(
+            user_id=user_id,
+            batch_id=batch_id,
+            permissions=permissions,
+        )
+        return ok
+
+    async def get_user_batch_permissions(
+        self, user_id: int
+    ) -> UserBatchPermissionsResponse:
+        user = await self.user_repository.get_user_by_id(user_id)
+        if not user:
+            raise UserNotFoundError(user_id)
+
+        items = await self.user_repository.get_user_batch_permissions_grouped(user_id)
+        return UserBatchPermissionsResponse(user_id=user_id, items=items)
+
+    async def has_batch_permission(
+        self, user_id: int, batch_id: int, permission: UserPermission
+    ) -> bool:
+        return await self.user_repository.has_user_batch_permission(
+            user_id=user_id,
+            batch_id=batch_id,
+            required=permission,
+        )

@@ -1,9 +1,16 @@
 from fastapi import Depends
 from app.core.dependencies import get_db
 from app.models.user import User
-from app.schemas.user.user import UserCreateInDB, UserRole, UserPermission, UserUpdate
-from sqlalchemy import select
-from app.models.user import Role, Permission
+from sqlalchemy import select, delete, and_
+from app.models.batch import Batch
+from app.models.user import Role, Permission, User, BatchUserPermission
+from app.schemas.user.user import (
+    UserCreateInDB,
+    UserRole,
+    UserPermission,
+    UserUpdate,
+    UserBatchPermissionsItem,
+)
 
 
 class UserRepository:
@@ -19,7 +26,7 @@ class UserRepository:
         return user
 
     async def create_user(self, user: UserCreateInDB) -> User:
-        user_data = user.model_dump(exclude={"roles", "permissions"})
+        user_data = user.model_dump(exclude={"roles"})
 
         db_user = User(**user_data)
 
@@ -27,14 +34,7 @@ class UserRepository:
         result = await self.db.execute(select(Role).where(Role.name.in_(role_names)))
         db_roles = list(result.scalars().all())
 
-        permission_names = [perm.value for perm in user.permissions]
-        result = await self.db.execute(
-            select(Permission).where(Permission.name.in_(permission_names))
-        )
-        db_permissions = list(result.scalars().all())
-
         db_user.roles = db_roles
-        db_user.permissions = db_permissions
 
         self.db.add(db_user)
         await self.db.commit()
@@ -57,15 +57,6 @@ class UserRepository:
             new_roles = result.scalars().all()
 
             user.roles = list(new_roles)
-
-        if user_update.permissions:
-            permission_names = [perm.value for perm in user_update.permissions]
-
-            result = await self.db.execute(
-                select(Permission).where(Permission.name.in_(permission_names))
-            )
-            new_permissions = result.scalars().all()
-            user.permissions = list(new_permissions)
 
         await self.db.commit()
         await self.db.refresh(user)
@@ -107,21 +98,95 @@ class UserRepository:
         users = result.scalars().all()
         return users
 
-    async def update_user_permissions(
-        self, user_id: int, permissions: list[UserPermission]
-    ) -> User | None:
+    async def get_all_user_ids(self) -> list[int]:
+        result = await self.db.execute(select(User.id))
+        return list(result.scalars().all())
+
+    async def get_all_batch_ids(self) -> list[int]:
+        result = await self.db.execute(select(Batch.id))
+        return list(result.scalars().all())
+
+    async def set_user_batch_permissions(
+        self, user_id: int, batch_id: int, permissions: list[UserPermission]
+    ) -> bool:
         user = await self.db.get(User, user_id)
-        permission_names = [perm.value for perm in permissions]
-        if not user:
-            return None
+        batch = await self.db.get(Batch, batch_id)
 
-        result = await self.db.execute(
-            select(Permission).where(Permission.name.in_(permission_names))
+        if not user or not batch:
+            return False
+
+        await self.db.execute(
+            delete(BatchUserPermission).where(
+                and_(
+                    BatchUserPermission.user_id == user_id,
+                    BatchUserPermission.batch_id == batch_id,
+                )
+            )
         )
-        new_permissions = result.scalars().all()
 
-        user.permissions = list(new_permissions)
+        if permissions:
+            permission_names = [perm.value for perm in permissions]
+            result = await self.db.execute(
+                select(Permission).where(Permission.name.in_(permission_names))
+            )
+            db_permissions = list(result.scalars().all())
+
+            links = [
+                BatchUserPermission(
+                    user_id=user_id, batch_id=batch_id, permission_id=perm.id
+                )
+                for perm in db_permissions
+            ]
+            for link in links:
+                self.db.add(link)
 
         await self.db.commit()
-        await self.db.refresh(user)
-        return user
+        return True
+
+    async def get_user_batch_permissions_grouped(
+        self, user_id: int
+    ) -> list[UserBatchPermissionsItem]:
+        result = await self.db.execute(
+            select(BatchUserPermission, Batch, Permission)
+            .join(Batch, Batch.id == BatchUserPermission.batch_id)
+            .join(Permission, Permission.id == BatchUserPermission.permission_id)
+            .where(BatchUserPermission.user_id == user_id)
+            .order_by(Batch.id)
+        )
+        rows = result.all()
+
+        grouped: dict[int, dict] = {}
+        for _, batch, permission in rows:
+            if batch.id not in grouped:
+                grouped[batch.id] = {
+                    "batch_id": batch.id,
+                    "batch_name": batch.name,
+                    "permissions": [],
+                }
+            grouped[batch.id]["permissions"].append(permission.name)
+
+        return [
+            UserBatchPermissionsItem(
+                batch_id=item["batch_id"],
+                batch_name=item["batch_name"],
+                permissions=item["permissions"],
+            )
+            for item in grouped.values()
+        ]
+
+    async def has_user_batch_permission(
+        self, user_id: int, batch_id: int, required: UserPermission
+    ) -> bool:
+        result = await self.db.execute(
+            select(BatchUserPermission)
+            .join(Permission, Permission.id == BatchUserPermission.permission_id)
+            .where(
+                and_(
+                    BatchUserPermission.user_id == user_id,
+                    BatchUserPermission.batch_id == batch_id,
+                    Permission.name == required.value,
+                )
+            )
+            .limit(1)
+        )
+        return result.scalars().first() is not None

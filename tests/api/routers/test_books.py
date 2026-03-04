@@ -15,8 +15,20 @@ from app.services.book_service import BookService
 from app.services.image_service import ImageService
 
 
-def test_get_books_empty(client: TestClient, auth_headers):
-    response = client.get("/books/", headers=auth_headers())
+def test_get_books_empty(client: TestClient, user_with_write_auth_headers):
+    create_batch_response = client.post(
+        "/batches/",
+        headers=user_with_write_auth_headers,
+        json={"name": "batch for empty books", "description": "empty"},
+    )
+    assert create_batch_response.status_code == 201
+    batch_id = create_batch_response.json()["batch_id"]
+
+    response = client.get(
+        "/books/",
+        headers=user_with_write_auth_headers,
+        params={"batch_id": batch_id},
+    )
     assert response.status_code == 200
     response_dict = response.json()
     assert response_dict["books"] == []
@@ -104,11 +116,11 @@ def mocked_book_router():
         id=1,
         email="mock@example.com",
         full_name="Mock User",
-        roles=[UserRole.USER],
-        permissions=[UserPermission.READ, UserPermission.WRITE],
+        roles=[UserRole.ADMIN],
     )
 
     book_service.minio_storage_client = MagicMock()
+    book_service.get_batch_id_for_book.return_value = 1
 
     async def override_current_user():
         return fake_user

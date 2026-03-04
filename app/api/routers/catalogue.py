@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from app.api.auth_operations import get_current_user
-from app.api.authz import PermissionChecker
+from app.api.authz import require_role
 from app.api.deps import (
     get_AUT_zoom_connection,
     get_LOC_zoom_connection,
@@ -12,7 +12,7 @@ from app.api.deps import (
 )
 from app.api.limiter import limiter
 from app.schemas.api.responses import GetRecordByIdResponse, PaginatedMARCSearchResponse
-from app.schemas.user.user import UserInfo, UserPermission
+from app.schemas.user.user import UserInfo, UserRole
 from app.services.catalogue_service import (
     AuthorityProvider,
     BibliographicProvider,
@@ -34,9 +34,7 @@ router = APIRouter(prefix="/catalogue/providers", tags=["catalogue"])
 @router.get(
     "/anakon/autocomplete",
     response_model=AutocompleteResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 async def autocomplete_anakon(
@@ -70,9 +68,7 @@ async def autocomplete_anakon(
 @router.get(
     "/anakon/autocomplete/dictionary",
     response_model=list[AutocompleteDictionarySuggestion],
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 async def autocomplete_anakon_dictionary(
@@ -102,9 +98,7 @@ async def autocomplete_anakon_dictionary(
 @router.get(
     "/anakon/autocomplete/authority-names",
     response_model=list[AutocompletePersonSuggestion],
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 async def autocomplete_anakon_person_name(
@@ -124,9 +118,7 @@ async def autocomplete_anakon_person_name(
 @router.get(
     "/{provider}/records:search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 def search_provider_records(
@@ -170,9 +162,7 @@ def search_provider_records(
 @router.get(
     "/{provider}/records/{record_id}",
     response_model=GetRecordByIdResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 def get_provider_record(
@@ -200,9 +190,7 @@ def get_provider_record(
 @router.get(
     "/{provider}/authorities:search",
     response_model=PaginatedMARCSearchResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 def search_provider_authorities(
@@ -243,9 +231,7 @@ def search_provider_authorities(
 @router.get(
     "/{provider}/authorities/{record_id}",
     response_model=GetRecordByIdResponse,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("30/minute")
 def get_provider_authority(

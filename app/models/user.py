@@ -1,26 +1,16 @@
 from sqlalchemy import Table, Column, ForeignKey, String, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database.base import Base
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from .batch import Batch
 
 user_roles_association = Table(
     "user_roles_link",
     Base.metadata,
     Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
     Column("role_id", ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
-)
-
-
-user_permissions_association = Table(
-    "user_permissions_link",
-    Base.metadata,
-    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
-    Column(
-        "permission_id",
-        ForeignKey("permissions.id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
 )
 
 
@@ -37,8 +27,10 @@ class User(Base):
         secondary=user_roles_association, back_populates="users", lazy="selectin"
     )
 
-    permissions: Mapped[list["Permission"]] = relationship(
-        secondary=user_permissions_association, back_populates="users", lazy="selectin"
+    batch_permission_links: Mapped[list["BatchUserPermission"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        lazy="selectin",
     )
 
 
@@ -61,8 +53,31 @@ class Permission(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
 
-    users: Mapped[list["User"]] = relationship(
-        secondary=user_permissions_association,
-        back_populates="permissions",
+    batch_user_links: Mapped[list["BatchUserPermission"]] = relationship(
+        back_populates="permission",
+        cascade="all, delete-orphan",
         lazy="selectin",
     )
+
+
+class BatchUserPermission(Base):
+    __tablename__ = "batch_user_permissions"
+    __table_args__ = (
+        Index("ix_bup_user_id", "user_id"),
+        Index("ix_bup_batch_id", "batch_id"),
+        Index("ix_bup_user_batch", "user_id", "batch_id"),
+    )
+
+    batch_id: Mapped[int] = mapped_column(
+        ForeignKey("batches.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    permission_id: Mapped[int] = mapped_column(
+        ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True
+    )
+
+    batch: Mapped["Batch"] = relationship(back_populates="user_permission_links")
+    user: Mapped["User"] = relationship(back_populates="batch_permission_links")
+    permission: Mapped["Permission"] = relationship(back_populates="batch_user_links")

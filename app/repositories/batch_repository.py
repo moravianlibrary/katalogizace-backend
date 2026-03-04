@@ -4,6 +4,7 @@ from app.core.dependencies import get_db
 from app.models.batch import Batch
 from app.schemas.batch import BatchCreate, BatchState, BatchUpdate
 from typing import Optional
+from app.models.user import BatchUserPermission, Permission
 
 
 class BatchRepository:
@@ -29,20 +30,41 @@ class BatchRepository:
         return new_batch
 
     async def get_batches_paginated(
-        self, page: int = 1, page_size: int = 20, email: Optional[str] = None
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        email: Optional[str] = None,
+        user_id: Optional[int] = None,
+        is_admin: bool = False,
     ) -> tuple[list[Batch], int]:
         query = select(Batch)
+
+        if not is_admin:
+            if user_id is None:
+                return [], 0
+
+            # user can see batches where they have at least one permission row
+            query = (
+                query.join(
+                    BatchUserPermission, BatchUserPermission.batch_id == Batch.id
+                )
+                .join(Permission, Permission.id == BatchUserPermission.permission_id)
+                .where(BatchUserPermission.user_id == user_id)
+                .distinct()
+            )
+
         if email:
-            query = query.filter(Batch.created_by == email)
+            query = query.where(Batch.created_by == email)
 
         count_query = select(func.count()).select_from(query.subquery())
-        total_count_result = await self.db.execute(count_query)
-        total_count = total_count_result.scalar()
+        total_count = (await self.db.execute(count_query)).scalar() or 0
+
         query = (
             query.order_by(Batch.modified_at.desc(), Batch.id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
+
         batches = (await self.db.execute(query)).scalars().all()
         return batches, total_count
 

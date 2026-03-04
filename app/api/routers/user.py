@@ -3,7 +3,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
-from app.api.authz import PermissionChecker
 from app.schemas.user.user import UserPermission, UserCreate, UserInfo, UserUpdate
 from app.services.user_service import UserService
 from app.schemas.api.authz import Token
@@ -27,9 +26,6 @@ async def login_for_access_token(
 @router.get(
     "/current-user",
     response_model=UserInfo,
-    dependencies=[
-        Depends(PermissionChecker(required_permissions=[UserPermission.READ]))
-    ],
 )
 @limiter.limit("100/minute")
 async def me(

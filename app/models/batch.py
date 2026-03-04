@@ -10,6 +10,7 @@ from enum import Enum
 
 if TYPE_CHECKING:
     from .book import Book
+    from .user import BatchUserPermission
 
 
 class BatchState(str, Enum):
@@ -37,6 +38,10 @@ class Batch(Base):
     )
     created_by: Mapped[str] = mapped_column(
         String(255), ForeignKey("users.email", ondelete="SET NULL")
+    )
+
+    user_permission_links: Mapped[list["BatchUserPermission"]] = relationship(
+        back_populates="batch", cascade="all, delete-orphan", lazy="selectin"
     )
 
     @property

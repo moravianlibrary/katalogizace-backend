@@ -4,7 +4,7 @@ from app.core.dependencies import get_db
 from app.api.main import app
 from tests.test_db import get_test_session, reset_database
 from tests.test_db import TestingSessionLocal
-from app.models.user import User, Role, Permission
+from app.models.user import User, Role
 from app.core.auth import get_password_hash
 
 
@@ -35,14 +35,13 @@ def user_with_write_auth_headers(client):
     password = "secret123"
 
     with TestingSessionLocal() as db:
-        user_role = db.query(Role).filter(Role.name == "user").one()
-        perms = db.query(Permission).all()
+        # Admin role bypasses batch-level permission checks in tests.
+        user_role = db.query(Role).filter(Role.name == "admin").one()
         user = User(
             email=email,
             full_name="Johny",
             hashed_password=get_password_hash(password),
             roles=[user_role],
-            permissions=perms,
         )
         db.add(user)
         db.commit()
@@ -59,13 +58,11 @@ def admin_auth_headers(client):
 
     with TestingSessionLocal() as db:
         admin_role = db.query(Role).filter(Role.name == "admin").one()
-        perms = db.query(Permission).all()
         user = User(
             email=email,
             full_name="Admin",
             hashed_password=get_password_hash(password),
             roles=[admin_role],
-            permissions=perms,
         )
         db.add(user)
         db.commit()

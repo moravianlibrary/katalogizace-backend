@@ -26,7 +26,6 @@ class UserData(BaseModel):
     email: str
     full_name: str
     roles: list[UserRole] = [UserRole.USER]
-    permissions: list[UserPermission] = [UserPermission.READ]
 
     @field_validator("roles", mode="before")
     @classmethod
@@ -40,21 +39,6 @@ class UserData(BaseModel):
                     result.append(role.name)
                 else:
                     result.append(role)
-            return result
-        return v
-
-    @field_validator("permissions", mode="before")
-    @classmethod
-    def convert_permissions(cls, v: Any) -> list[str | UserPermission]:
-        if isinstance(v, list):
-            result = []
-            for perm in v:
-                if isinstance(perm, UserPermission):
-                    result.append(perm)
-                elif hasattr(perm, "name") and isinstance(perm.name, str):
-                    result.append(perm.name)
-                else:
-                    result.append(perm)
             return result
         return v
 
@@ -74,14 +58,43 @@ class UserCreateInDB(BaseModel):
     full_name: str
     hashed_password: str
     roles: list[UserRole] = [UserRole.USER]
-    permissions: list[UserPermission] = [UserPermission.READ]
 
 
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     roles: Optional[list[UserRole]] = None
-    permissions: Optional[list[UserPermission]] = None
 
 
 class UserDelete(BaseModel):
     email: str
+
+
+class BatchPermissionGrant(BaseModel):
+    batch_id: int
+    permissions: list[UserPermission]
+
+
+class UserBatchPermissionsItem(BaseModel):
+    batch_id: int
+    batch_name: str
+    permissions: list[UserPermission]
+
+    @field_validator("permissions", mode="before")
+    @classmethod
+    def convert_permissions(cls, v: Any) -> list[str | UserPermission]:
+        if isinstance(v, list):
+            result = []
+            for perm in v:
+                if isinstance(perm, UserPermission):
+                    result.append(perm)
+                elif hasattr(perm, "name") and isinstance(perm.name, str):
+                    result.append(perm.name)
+                else:
+                    result.append(perm)
+            return result
+        return v
+
+
+class UserBatchPermissionsResponse(BaseModel):
+    user_id: int
+    items: list[UserBatchPermissionsItem]
