@@ -8,6 +8,7 @@ from app.schemas.user.user import (
     UserCreateInDB,
     UserRole,
     UserPermission,
+    UserInfoUpdate,
     UserUpdate,
     UserBatchPermissionsItem,
 )
@@ -40,6 +41,19 @@ class UserRepository:
         await self.db.commit()
         await self.db.refresh(db_user)
         return db_user
+
+    async def update_user_info(
+        self, user_id: int, user_info_update: UserInfoUpdate
+    ) -> User | None:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return None
+
+        user.full_name = user_info_update.full_name
+
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user
 
     async def update_user(self, user_id: int, user_update: UserUpdate) -> User | None:
         user = await self.db.get(User, user_id)

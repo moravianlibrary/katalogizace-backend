@@ -9,6 +9,7 @@ from app.schemas.user.user import (
     UserRole,
     UserUpdate,
     UserPermission,
+    UserInfoUpdate,
     UserBatchPermissionsResponse,
 )
 
@@ -58,16 +59,16 @@ class UserService:
             raise UserCreationError(user.email)
         return UserInfo.model_validate(new_user, from_attributes=True)
 
-    async def update_user(self, user_id: int, user_update: UserUpdate):
-        user = await self.user_repository.update_user(user_id, user_update)
+    async def update_user_info(
+        self, user_id: int, user_info_update: UserInfoUpdate
+    ) -> UserInfo:
+        user = await self.user_repository.update_user_info(user_id, user_info_update)
         if not user:
             raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)
 
-    async def update_user_roles(
-        self, user_id: int, roles: list[UserRole]
-    ) -> UserInfo | None:
-        user = await self.user_repository.update_user_roles(user_id, roles)
+    async def update_user(self, user_id: int, user_update: UserUpdate) -> UserInfo:
+        user = await self.user_repository.update_user(user_id, user_update)
         if not user:
             raise UserNotFoundError(user_id)
         return UserInfo.model_validate(user, from_attributes=True)

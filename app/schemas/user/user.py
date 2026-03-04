@@ -60,18 +60,23 @@ class UserCreateInDB(BaseModel):
     roles: list[UserRole] = [UserRole.USER]
 
 
-class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    roles: Optional[list[UserRole]] = None
-
-
-class UserDelete(BaseModel):
-    email: str
+class UserInfoUpdate(BaseModel):
+    full_name: str | None = None
 
 
 class BatchPermissionGrant(BaseModel):
     batch_id: int
     permissions: list[UserPermission]
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = None
+    roles: list[UserRole] | None = None
+    batch_permissions: list[BatchPermissionGrant] | None = None
+
+
+class UserDelete(BaseModel):
+    email: str
 
 
 class UserBatchPermissionsItem(BaseModel):

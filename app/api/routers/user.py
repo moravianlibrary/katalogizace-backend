@@ -3,7 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
-from app.schemas.user.user import UserPermission, UserCreate, UserInfo, UserUpdate
+from app.schemas.user.user import (
+    UserCreate,
+    UserInfo,
+    UserInfoUpdate,
+)
 from app.services.user_service import UserService
 from app.schemas.api.authz import Token
 from app.api.auth_operations import get_current_user
@@ -48,16 +52,15 @@ async def register_user(
     return await user_service.register_user(user_in)
 
 
-@router.patch("/{user_id}", response_model=UserInfo)
+@router.patch("/", response_model=UserInfo)
 @limiter.limit("15/minute")
 async def update_user(
     request: Request,
-    user_id: int,
-    user_in: UserUpdate,
+    user_in: UserInfoUpdate,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
     """
     Update a user
     """
-    return await user_service.update_user(user_id, user_in)
+    return await user_service.update_user_info(current_user.id, user_in)

@@ -1,4 +1,4 @@
-from app.schemas.user.user import UserInfo, UserRole
+from app.schemas.user.user import UserInfo, UserRole, UserUpdate
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import Annotated
@@ -41,26 +41,26 @@ async def list_users(
     return users
 
 
-@router.patch("/users/{user_id}/role")
-async def update_user_roles(
+@router.patch("/users/{user_id}")
+async def update_user(
     user_id: int,
-    roles: list[UserRole],
+    user_update: UserUpdate,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
     """
     Update user roles. Only accessible by admin users.
     """
-    user = await user_service.get_user_by_id(user_id)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"UserInfo with id {user_id} not found.",
-        )
 
-    await user_service.update_user_roles(user_id, roles)
-    logger.info(f"User with id {user_id} role {roles} added by {current_user.email}")
-    return {"result": f"User with id {user_id} role {roles} added successfully"}
+    await user_service.update_user(user_id, user_update)
+    if user_update.batch_permissions:
+        for batch_permission_grant in user_update.batch_permissions:
+            await user_service.set_user_batch_permissions(
+                user_id,
+                batch_permission_grant.batch_id,
+                batch_permission_grant.permissions,
+            )
+    return {"result": f"User with id {user_id} updated successfully"}
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_200_OK)
