@@ -29,7 +29,7 @@ def get_person_disambiguation_prompt(
             1 	příjmení
             3 	rodinné jméno
 
-            Zdůvodněte svůj výběr na základě shody jména, role, data narození/úmrtí a dalších relevantních informací. Pro zdůvodnění (reasoning) použijte češtinu.\n
+            Zdůvodněte svůj výběr na základě shody jména, role, data narození/úmrtí a dalších relevantních informací. Pro zdůvodnění (reasoning) použijte češtinu.\n Volbu indikátoru ve zdůvodnění neuvádějte. \n
             Zajistěte, aby vaše odpověď dodržovala toto schéma, pro každý záznam vraťte json slovník specifikující dané informace: \n
             {PersonDisambiguationOutput.model_json_schema()}
             """

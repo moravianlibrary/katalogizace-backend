@@ -109,6 +109,7 @@ def normalize_title_llm(
                 "Rules:\n"
                 "- Preserve word order, punctuation, and diacritics.\n"
                 "- Do NOT remove or add words.\n"
+                "- Do NOT perform transliteration or translation."
                 "- ONLY fix capitalization (sentence case for the language).\n"
                 "- Keep acronyms ALL CAPS if they appear all-caps in input.\n"
                 "- Do NOT drop leading conjunctions/prepositions.\n\n"

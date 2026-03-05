@@ -481,6 +481,7 @@ def assign_f245_title(
     steps_title_normalization: list[Step],
 ) -> Optional[MARCDataField]:
     if extracted_bib_data.title is None:
+        logging.warning("NO TITLE WAS EXTRACTED")
         return None
 
     steps = []
