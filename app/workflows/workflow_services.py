@@ -147,6 +147,9 @@ class WorkflowServices:
 
 
 class LLMAdapter:
+    STRUCTURED_OUTPUT_MAX_RETRIES = 2
+    STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS = 0.5
+
     def __init__(self, openai_client: OpenAI):
         """
 
@@ -188,29 +191,49 @@ class LLMAdapter:
         temperature: float = 0.1,
     ) -> BaseModel:
         logger.info(f"Calling LLM API with model: {model}")
+        retries = self.STRUCTURED_OUTPUT_MAX_RETRIES
+        delay = self.STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS
+        last_exception = None
 
-        try:
-            completion = self.client.beta.chat.completions.parse(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                response_format=response_format,
-            )
+        for attempt in range(retries + 1):
+            try:
+                completion = self.client.beta.chat.completions.parse(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                    response_format=response_format,
+                )
 
-            usage = getattr(completion.usage, "total_tokens", "unknown")
-            logger.info(f"Structured LLM call successful. Tokens used: {usage}")
+                usage = getattr(completion.usage, "total_tokens", "unknown")
+                logger.info(f"Structured LLM call successful. Tokens used: {usage}")
 
-            parsed_response = completion.choices[0].message.parsed
+                parsed_response = completion.choices[0].message.parsed
 
-            if not parsed_response:
-                if completion.choices[0].message.refusal:
-                    raise ValueError(
-                        f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                if not parsed_response:
+                    if completion.choices[0].message.refusal:
+                        raise ValueError(
+                            f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                        )
+                    raise ValueError("LLM failed to parse structure")
+
+                return parsed_response
+
+            except Exception as e:
+                last_exception = e
+                if attempt < retries:
+                    logger.warning(
+                        "Structured LLM call failed (attempt %s/%s): %s. Retrying in %ss",
+                        attempt + 1,
+                        retries + 1,
+                        e,
+                        delay,
                     )
-                raise ValueError("LLM failed to parse structure")
+                    time.sleep(delay)
+                    delay *= 2
+                else:
+                    logger.error(
+                        f"Structured LLM call failed after {retries + 1} attempts: {e}",
+                        exc_info=True,
+                    )
 
-            return parsed_response
-
-        except Exception as e:
-            logger.error(f"Structured LLM call failed: {e}", exc_info=True)
-            raise
+        raise last_exception  # type: ignore

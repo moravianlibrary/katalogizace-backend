@@ -6,7 +6,12 @@ from openai.types.chat import (
 )
 from app.schemas.protocols import LLMClient
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
-from app.schemas.workflow.title_normalization import TitleNormalizationLLM
+from app.schemas.workflow.title_normalization import (
+    TitleNormalizationLLM,
+    PublisherNormalizationLLM,
+    PlaceNormalizationLLM,
+    SeriesNormalizationLLM,
+)
 from app.utils import try_and_parse_response
 
 logger = logging.getLogger(__name__)
@@ -16,20 +21,29 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
-            "content": "Jsi pomocník pro normalizaci názvů nakladatelství. Tvým úkolem je převést zadaný název do 1. pádu (nominativu). Odpovídej pouze normalizovaným názvem, nic jiného.",
+            "content": (
+                "Jsi pomocník pro normalizaci názvů nakladatelství. "
+                "Vrať pouze strukturovaný výstup."
+            ),
         },
         {
             "role": "user",
-            "content": f"Převeď název nakladatele '{name}' do 1. pádu (nominativu). Pokud je již v 1. pádu, vrať jej beze změny. Pokud se jedná o jméno osoby, také jej převeď do 1. pádu.",
+            "content": (
+                f"Převeď název nakladatele '{name}' do 1. pádu (nominativu). "
+                "Pokud je již v 1. pádu, vrať jej beze změny. "
+                "Pokud se jedná o jméno osoby, také jej převeď do 1. pádu."
+            ),
         },
     ]
     try:
-        normalized_name = llm_client.chat_completion(
+        result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
+            response_format=PublisherNormalizationLLM,
             temperature=0.1,
         )
-        return normalized_name.strip()
+        result_obj = cast(PublisherNormalizationLLM, result_obj)
+        return result_obj.normalized_publisher.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {name}: {e}")
         return name
@@ -41,7 +55,10 @@ def normalize_publishing_place_llm(
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
-            "content": "Jsi pomocník pro normalizaci názvů míst vydání. Tvým úkolem je převést zadaný název do správné podoby (odstranění předložek, správná kapitalizace). Odpovídej pouze normalizovaným názvem, nic jiného.",
+            "content": (
+                "Jsi pomocník pro normalizaci názvů míst vydání. "
+                "Vrať pouze strukturovaný výstup."
+            ),
         },
         {
             "role": "user",
@@ -53,12 +70,14 @@ def normalize_publishing_place_llm(
         },
     ]
     try:
-        normalized_place = llm_client.chat_completion(
+        result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
+            response_format=PlaceNormalizationLLM,
             temperature=0.1,
         )
-        return normalized_place.strip()
+        result_obj = cast(PlaceNormalizationLLM, result_obj)
+        return result_obj.normalized_place.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {place}: {e}")
         return place
@@ -120,7 +139,10 @@ def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> s
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
-            "content": "Jsi pomocník pro normalizaci názvů edic. Tvým úkolem je převést zadaný název do 1. pádu (nominativu). Odpovídej pouze normalizovaným názvem, nic jiného.",
+            "content": (
+                "Jsi pomocník pro normalizaci názvů edic. "
+                "Vrať pouze strukturovaný výstup."
+            ),
         },
         {
             "role": "user",
@@ -128,12 +150,14 @@ def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> s
         },
     ]
     try:
-        normalized_name = llm_client.chat_completion(
+        result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
+            response_format=SeriesNormalizationLLM,
             temperature=0.1,
         )
-        return normalized_name.strip()
+        result_obj = cast(SeriesNormalizationLLM, result_obj)
+        return result_obj.normalized_series.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {name}: {e}")
         return name
@@ -165,29 +189,6 @@ def prepare_extraction_content(
     return content
 
 
-def parse_bibliography_response(raw_response: str) -> BibliographyRecord:
-    """
-    Parses the raw LLM response into a BibliographyRecord.
-
-    Args:
-        raw_response: Raw text response from LLM
-
-    Returns:
-        BibliographyRecord: Parsed bibliography data
-
-    Raises:
-        ValueError: If parsing fails
-    """
-    try:
-        response_dict = try_and_parse_response(raw_response)
-        logger.info("Successfully parsed LLM response for bibliography extraction")
-    except ValueError as e:
-        logger.error(f"Failed to parse LLM response: {e}")
-        raise ValueError(f"Failed to parse LLM response: {e}")
-
-    return BibliographyRecord(**response_dict)
-
-
 def extract_bib_info(
     llm_client: LLMClient,
     model: str,
@@ -207,23 +208,20 @@ def extract_bib_info(
         BibliographyRecord: The extracted bibliography record
 
     Raises:
-        ValueError: If response parsing fails
-        Exception: If LLM API call fails
+        Exception: If LLM API call fails or structured parsing fails
     """
     logger.info(f"Starting bibliography extraction with {len(base64_images)} images")
 
     content = prepare_extraction_content(prompt, base64_images)
 
     messages: list[ChatCompletionMessageParam] = [{"role": "user", "content": content}]
-    raw_response = llm_client.chat_completion(
+    result_obj = llm_client.chat_completion_structured_output(
         model=model,
         messages=messages,
+        response_format=BibliographyRecord,
         temperature=0.1,
     )
-
-    bibliography_record = parse_bibliography_response(raw_response)
-
-    return bibliography_record
+    return cast(BibliographyRecord, result_obj)
 
 
 def clean_record(llm_client: LLMClient, model: str, prompt: str) -> BibliographyRecord:
@@ -241,7 +239,8 @@ def clean_record(llm_client: LLMClient, model: str, prompt: str) -> Bibliography
         logger.error(f"LLM API call for cleaning failed: {e}", exc_info=True)
         raise
 
-    extracted_bibliography_data = parse_bibliography_response(response)
+    response_dict = try_and_parse_response(response)
+    extracted_bibliography_data = BibliographyRecord(**response_dict)
 
     logger.info("Record cleaning completed successfully")
     logger.debug(

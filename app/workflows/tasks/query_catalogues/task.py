@@ -85,7 +85,7 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"SKC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_loc_async():
@@ -101,14 +101,14 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"LOC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_dnb_async():
         # DNB uses SRU
         return await search_with_timeout(
             lambda: search_for_existing_records_DNB(title, authors, year),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_sudoc_async():
@@ -124,7 +124,7 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"SUDOC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     results = await asyncio.gather(
