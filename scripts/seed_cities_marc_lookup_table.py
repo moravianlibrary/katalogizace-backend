@@ -41,7 +41,12 @@ async def seed_cities_marc_lookup_table():
                 batch["marc_code"],
                 batch["population"],
             ):
-                if not city_name or not country_code or not marc_code or not population:
+                if (
+                    not city_name
+                    or not country_code
+                    or not marc_code
+                    or population is not None
+                ):
                     continue
 
                 rows_to_insert.append(
