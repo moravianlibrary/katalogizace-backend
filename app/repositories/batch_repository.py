@@ -43,13 +43,14 @@ class BatchRepository:
             if user_id is None:
                 return [], 0
 
-            # user can see batches where they have at least one permission row
+            # user can see batches where they have at least read permission
             query = (
                 query.join(
                     BatchUserPermission, BatchUserPermission.batch_id == Batch.id
                 )
                 .join(Permission, Permission.id == BatchUserPermission.permission_id)
                 .where(BatchUserPermission.user_id == user_id)
+                .where(Permission.name == "read")
                 .distinct()
             )
 
