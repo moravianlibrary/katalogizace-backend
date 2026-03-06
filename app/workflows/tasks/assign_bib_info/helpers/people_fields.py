@@ -27,6 +27,9 @@ def assign_name_roles(
     args:
         extracted_bibliography_data: The extracted bibliography record
         normalizer: A function to normalize names (default is _default_normalizer)
+
+    Returns:
+        list of ResponsiblePerson objects
     """
     role_map = {
         "authors": Role.AUTHOR,
@@ -97,7 +100,22 @@ def add_person_field(
     roles: list[Role],
     is_main: bool,
     authority_id: str | None = None,
-):
+) -> None:
+    """
+    Creates a MARC field candidate for a person (100 / 700) and adds it to the workflow context.
+
+    Args:
+        workflow_ctx: The workflow context to which the field will be added
+        field_id: Unique identifier for the field
+        person_name: The original name of the person
+        lemmatized_name: The lemmatized form of the person's name
+        roles: List of roles assigned to the person
+        is_main: Whether this person is the main author (100) or a contributor (700)
+        authority_id: Optional authority ID to link the person to an authority record
+
+    Returns:
+        None (the field is added to the workflow context)
+    """
     steps = []
     MARC_code = "100" if is_main else "700"
     step_extraction = Step(
@@ -161,6 +179,14 @@ def add_person_field(
 
 
 def process_people(workflow_ctx: WorkflowContext) -> None:
+    """
+    Processes the people extracted in the workflow and assigns MARC fields accordingly.
+
+    Args:
+        workflow_ctx: The workflow context
+    Returns:
+        None (the workflow context is modified in place)
+    """
     people: list[ResponsiblePerson] = workflow_ctx.responsible_persons
     logger.info(f"Processing {len(people)} people for MARC field assignment")
 
@@ -204,4 +230,5 @@ def process_people(workflow_ctx: WorkflowContext) -> None:
                 person.lemmatized_name,
                 person.roles,
                 False,
+                person.authority_id,
             )

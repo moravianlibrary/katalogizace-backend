@@ -1,5 +1,8 @@
 from typing import Optional
 from app.repositories.city_marc_repository import CityMARCRepository
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 async def assign_country_code(
@@ -20,7 +23,7 @@ async def assign_country_code(
 
     marc_code = await city_marc_repository.get_country_code_by_city(city_name)
 
+    logger.info(f"Assigning country code for city '{city_name}': '{marc_code}'")
     if marc_code:
-        print(f"Assigned MARC country code '{marc_code}' for city '{city_name}'")
         return marc_code.ljust(3)[:3]
     return "   "

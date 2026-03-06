@@ -18,6 +18,16 @@ logger = logging.getLogger(__name__)
 
 
 def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
+    """
+    Normalizes publisher names using an LLM. It sends a prompt to the LLM to convert the publisher name to nominative case. If the LLM fails, it returns the original name.
+
+    Args:
+        name: The original publisher name to normalize
+        llm_client: The LLM client to use for API calls
+        model: The name of the LLM model to use
+    Returns:
+        The normalized publisher name, or the original name if normalization fails
+    """
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
@@ -52,6 +62,17 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
 def normalize_publishing_place_llm(
     place: str, llm_client: LLMClient, model: str
 ) -> str:
+    """
+    Normalizes publishing place names using an LLM. It sends a prompt to the LLM to convert the place name to a normalized form (removing prepositions, fixing capitalization).
+    If the LLM fails, it returns the original place name.
+
+    Args:
+        place: The original place name to normalize
+        llm_client: The LLM client to use for API calls
+        model: The name of the LLM model to use
+    Returns:
+        The normalized place name, or the original place name if normalization fails
+    """
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
@@ -90,6 +111,20 @@ def normalize_title_llm(
     model: str,
     language_hint: str,
 ) -> TitleNormalizationLLM:
+    """
+    Normalizes book titles using an LLM. It sends a prompt to the LLM to convert the title to a normalized form (fixing capitalization, preserving word order, etc.).
+    If the LLM fails, it returns the original title.
+
+    Args:
+        title: The original title to normalize
+        subtitle: The original subtitle to normalize (optional)
+        llm_client: The LLM client to use for API calls
+        model: The name of the LLM model to use
+        language_hint: A hint about the language of the input
+
+    Returns:
+        A TitleNormalizationLLM object containing the normalized title and subtitle
+    """
     payload = {
         "title": title,
         "subtitle": subtitle or "",
@@ -137,6 +172,18 @@ def normalize_title_llm(
 
 
 def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
+    """
+    Normalizes series names using an LLM. It sends a prompt to the LLM to convert the series name to a normalized form (fixing capitalization, preserving word order, etc.).
+    If the LLM fails, it returns the original series name.
+
+    Args:
+        name: The original series name to normalize
+        llm_client: The LLM client to use for API calls
+        model: The name of the LLM model to use
+
+    Returns:
+        The normalized series name, or the original series name if normalization fails
+    """
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",

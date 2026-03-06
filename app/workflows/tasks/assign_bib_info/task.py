@@ -74,18 +74,6 @@ def register(workflow, services: WorkflowServices, parents=None):
                 extraction_prompt,
                 base64_images,
             )
-            # cleaning_prompt = get_cleaning_prompt(extracted_bibliography_data)
-            # print(
-            #     "Extracted bibliography data before cleaning:",
-            #     extracted_bibliography_data,
-            # )
-            # extracted_bibliography_data = clean_record(
-            #     llm_client, services.text_model, cleaning_prompt
-            # )
-            # print(
-            #     "Extracted bibliography data after cleaning:",
-            #     extracted_bibliography_data,
-            # )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             async with services.db_session_scope() as db_services:
                 await db_services.book_service.update_book_metadata(
