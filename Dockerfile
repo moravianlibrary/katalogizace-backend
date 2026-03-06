@@ -20,6 +20,7 @@ RUN uv sync --locked --no-dev
 # if no dependency is updated, the first stage will be cached
 FROM base AS runner
 COPY app /src/app/
+COPY scripts/seed_roles_permissions.py scripts/seed_cities_marc_lookup_table.py /src/scripts/
 
 # Create a non-root user
 RUN useradd -m -u 1000 appuser && \
