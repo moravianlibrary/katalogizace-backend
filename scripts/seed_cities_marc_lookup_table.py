@@ -2,7 +2,7 @@ from pathlib import Path
 import asyncio
 import sys
 from datasets import load_dataset
-from sqlalchemy import delete, insert, text, select
+from sqlalchemy import delete, insert, text
 
 # Add the project root to the Python path
 project_root = Path(__file__).parent.parent
@@ -19,7 +19,6 @@ FORCE = False
 
 
 async def seed_cities_marc_lookup_table():
-    dataset = load_dataset(DATASET_NAME, split=DATASET_SPLIT, streaming=True)
     async with AsyncSessionLocal() as session:
         exists = await session.scalar(text("SELECT 1 FROM cities_marc LIMIT 1"))
         if exists is not None and not FORCE:
@@ -31,6 +30,7 @@ async def seed_cities_marc_lookup_table():
             await session.execute(delete(CityMARC))
         await session.commit()
 
+        dataset = load_dataset(DATASET_NAME, split=DATASET_SPLIT, streaming=True)
         total_inserted = 0
 
         for batch in dataset.iter(batch_size=BATCH_SIZE):
@@ -45,7 +45,7 @@ async def seed_cities_marc_lookup_table():
                     not city_name
                     or not country_code
                     or not marc_code
-                    or population is not None
+                    or population is None
                 ):
                     continue
 
