@@ -13,7 +13,7 @@ ENV UV_LINK_MODE=copy \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
 WORKDIR /src
-COPY pyproject.toml uv.lock /src/
+COPY pyproject.toml alembic.ini uv.lock /src/
 RUN uv sync --locked --no-dev
 
 # Stage 2 - copy installed dependencies 
