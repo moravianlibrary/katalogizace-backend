@@ -90,7 +90,6 @@ def parse_raw_record(
         return None
 
     record_id = get_record_id_from_MARC_dict(record_dict)
-
     if record_id is None:
         logger.warning("Record ID (001) not found in MARC record")
         return None

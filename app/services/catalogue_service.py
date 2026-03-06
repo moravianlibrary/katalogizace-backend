@@ -10,6 +10,7 @@ from app.schemas.catalogues.anakon import (
     AutocompleteContext,
     AutocompleteDictionarySuggestion,
 )
+from app.workflows.helpers.name_converter import NameConverter
 from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
 
@@ -266,6 +267,9 @@ class CatalogueService:
         aut_connection: Connection | None,
         use_anakon: bool,
     ) -> dict:
+        people_records = []
+        query_str = person_name
+        total = 0
         if use_anakon:
             try:
                 people_records, query_str, total = (
@@ -278,29 +282,23 @@ class CatalogueService:
         else:
             people_records, query_str, total = search_for_person_AUT_paginated(
                 self._require_connection(aut_connection, "AUT"),
-                person_name,
+                or_inverted=True,
+                person_name=person_name,
                 page=page,
                 limit=limit,
             )
 
-        self._raise_if_no_results(
-            total=total,
-            detail=f"No people found matching '{person_name}'",
-            log_message=f"No people found matching '{person_name}'",
-        )
-
+        if not people_records:
+            return self._build_paginated_response(
+                records=[],
+                query=query_str,
+                total=total,
+                page=page,
+                limit=limit,
+            )
         if field_100_a_minimal_similarity is not None:
             people_records = filter_people_records_100_a(
                 people_records, person_name, field_100_a_minimal_similarity
-            )
-
-        if not people_records:
-            logger.error(
-                "No people remained after similarity filtering: '%s'", person_name
-            )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"No people found matching '{person_name}'",
             )
 
         return self._build_paginated_response(
