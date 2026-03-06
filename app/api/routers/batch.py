@@ -6,7 +6,6 @@ from app.api.authz import (
     require_role,
     _default_batch_id_provider,
 )
-from app.core import dependencies
 from app.schemas.api.responses import (
     PaginatedBatchesResponse,
 )
@@ -51,7 +50,7 @@ async def get_batches_paginated(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """
-    Retrieve all batches.
+    Retrieve all batches the user has access to.
     """
     email = current_user.email if filter_owned_by_user else None
 

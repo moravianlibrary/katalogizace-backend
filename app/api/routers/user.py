@@ -52,7 +52,7 @@ async def register_user(
     return await user_service.register_user(user_in)
 
 
-@router.patch("/", response_model=UserInfo)
+@router.patch("/current-user", response_model=UserInfo)
 @limiter.limit("15/minute")
 async def update_user(
     request: Request,
