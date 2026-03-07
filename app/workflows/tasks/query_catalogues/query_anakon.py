@@ -18,6 +18,7 @@ from app.schemas.MARC.records import (
     ExistingMARCRecordControlField,
     ExistingMARCRecordDataField,
 )
+from app.workflows.helpers.name_converter import NameConverter
 from app.workflows.tasks.query_catalogues.query_AUT import AUTHORITY_ID_PREFIX_TO_SKIP
 import logging
 from app.core.settings import get_workflow_settings
@@ -27,10 +28,6 @@ workflow_settings = get_workflow_settings()
 
 SOURCE = "Anakon"
 URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
-
-# https://autority.nkp.cz/kooperace/identifikacni-cislo-autority
-# Zaznamy s ID s temito prefixy nejsou jmenne autority ale napr. vecne, unifikovane nazvy apod.
-AUTHORITY_ID_PREFIX_TO_SKIP = ["aun", "fd", "ge", "ch", "kon", "ph", "pm", "sk", "unn"]
 
 
 def get_auth_header() -> dict[str, str]:
@@ -56,62 +53,90 @@ def build_AUT_search_payload(
     take_from: int,
     base: str = "AUT",
     library: str = "opendata",
+    id_prefixes_to_exclude: list[str] | None = AUTHORITY_ID_PREFIX_TO_SKIP,
 ) -> dict[str, Any]:
+    clean_prefixes = [p.strip() for p in (id_prefixes_to_exclude or []) if p.strip()]
+
+    def build_field_should_clause(path: str, name_value: str) -> dict[str, Any]:
+        field_a = f"{path}.a.keyword"
+        field_7 = f"{path}.7.keyword"
+
+        must_clauses_for_field: list[dict[str, Any]] = [
+            {
+                "nested": {
+                    "path": path,
+                    "query": {
+                        "bool": {
+                            "must": [
+                                {
+                                    "wildcard": {
+                                        field_a: {
+                                            "value": name_value,
+                                            "case_insensitive": True,
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                }
+            }
+        ]
+
+        if clean_prefixes:
+            must_not_prefixes = [
+                {
+                    "wildcard": {
+                        field_7: {
+                            "value": f"{prefix}*",
+                            "case_insensitive": True,
+                        }
+                    }
+                }
+                for prefix in clean_prefixes
+            ]
+            must_clauses_for_field.append(
+                {
+                    "nested": {
+                        "path": path,
+                        "query": {
+                            "bool": {
+                                "must": [{"bool": {"must_not": must_not_prefixes}}]
+                            }
+                        },
+                    }
+                }
+            )
+
+        return {"bool": {"must": must_clauses_for_field}}
+
+    must_clauses: list[dict[str, Any]] = [
+        {"term": {"library.keyword": library}},
+        {"term": {"base.keyword": base}},
+        {
+            "bool": {
+                "should": [
+                    build_field_should_clause("df_100", f"*{query}*"),
+                    build_field_should_clause("df_700", f"*{query}*"),
+                    build_field_should_clause(
+                        "df_700", f"*{NameConverter.to_inverted_form(query)}*"
+                    ),
+                    build_field_should_clause(
+                        "df_100", f"*{NameConverter.to_inverted_form(query)}*"
+                    ),
+                ],
+                "minimum_should_match": 1,
+            }
+        },
+    ]
+
     return {
         "size": size,
         "track_total_hits": True,
         "from": take_from,
         "query": {
             "bool": {
-                "must": [
-                    {"term": {"library.keyword": library}},
-                    {"term": {"base.keyword": base}},
-                    {
-                        "bool": {
-                            "should": [
-                                {
-                                    "nested": {
-                                        "path": "df_100",
-                                        "query": {
-                                            "bool": {
-                                                "must": [
-                                                    {
-                                                        "wildcard": {
-                                                            "df_100.a.keyword": {
-                                                                "value": f"*{query}*",
-                                                                "case_insensitive": True,
-                                                            }
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        },
-                                    }
-                                },
-                                {
-                                    "nested": {
-                                        "path": "df_700",
-                                        "query": {
-                                            "bool": {
-                                                "must": [
-                                                    {
-                                                        "wildcard": {
-                                                            "df_700.a.keyword": {
-                                                                "value": f"*{query}*",
-                                                                "case_insensitive": True,
-                                                            }
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        },
-                                    }
-                                },
-                            ],
-                            "minimum_should_match": 1,
-                        }
-                    },
-                ]
+                "must": must_clauses,
             }
         },
     }
@@ -638,7 +663,6 @@ def search_for_person_AUT_anakon(
     payload = build_AUT_search_payload(person_name, size=total_records, take_from=0)
     response_dict = fetch_post_response(payload)
     records = parse_hits(response_dict)
-    records = filter_records_by_id_prefixes(records, AUTHORITY_ID_PREFIX_TO_SKIP)
     logger.info(f"ANAKON found {len(records)} records | query: {query}")
     return records, query
 
