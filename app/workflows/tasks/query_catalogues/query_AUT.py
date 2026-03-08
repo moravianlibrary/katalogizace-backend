@@ -262,7 +262,10 @@ def search_aut_generic(
 
 
 def search_for_person_AUT(
-    connection: zoom.Connection, person_name: str, or_surname: bool = False
+    connection: zoom.Connection,
+    person_name: str,
+    or_surname: bool = False,
+    or_inverted: bool = True,
 ) -> Tuple[list[ExistingMARCRecord], str]:
     page_num = 1
     person_name = (
@@ -278,7 +281,12 @@ def search_for_person_AUT(
         return fetched_records, query_str
 
     remaining_results, _, _ = search_for_person_AUT_paginated(
-        connection, person_name, or_surname, page=page_num, limit=total_results
+        connection,
+        person_name,
+        or_surname,
+        page=page_num,
+        limit=total_results,
+        or_inverted=or_inverted,
     )
 
     fetched_records.extend(remaining_results)
@@ -293,6 +301,7 @@ def search_for_person_AUT_paginated(
     or_inverted: bool = True,
     page: int = 1,
     limit: int = 100,
+    exclude_prefixes_serverside: bool = False,
     id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
     source: str = "AUT",
 ) -> Tuple[List[ExistingMARCRecord], str, int]:
@@ -312,7 +321,13 @@ def search_for_person_AUT_paginated(
         query_str = f"@or {q_normal} {q_inverted}"
     else:
         query_str = _pqf_term(1003, q_person_whole_name, structure=1, truncation=1)
-    query = _build_query_excluding_id_prefixes(query_str, AUTHORITY_ID_PREFIX_TO_SKIP)
+
+    if exclude_prefixes_serverside:
+        query = _build_query_excluding_id_prefixes(
+            query_str, AUTHORITY_ID_PREFIX_TO_SKIP
+        )
+    else:
+        query = zoom.Query("PQF", query_str)
 
     logger.info(query_str)
     try:
@@ -336,7 +351,9 @@ def search_for_person_AUT_paginated(
                     raw_data,
                     "latin-1",
                     do_quality_assessment=False,
-                    id_prefixes_to_ignore=None,
+                    id_prefixes_to_ignore=None
+                    if exclude_prefixes_serverside
+                    else id_prefixes_to_exclude,
                     source=source,
                 )
                 if record_model:

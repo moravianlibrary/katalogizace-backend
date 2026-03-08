@@ -286,6 +286,7 @@ class CatalogueService:
                 person_name=person_name,
                 page=page,
                 limit=limit,
+                exclude_prefixes_serverside=True,
             )
 
         if not people_records:

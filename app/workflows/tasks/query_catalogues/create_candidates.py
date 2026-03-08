@@ -269,29 +269,17 @@ def search_aut_candidates(
     """
     # Z39.50 search
     with services.get_aut_connection() as aut_conn:
-        aut_candidates_raw, _ = search_for_person_AUT(
+        aut_candidates_z3950, _ = search_for_person_AUT(
             aut_conn, person_name_raw, or_surname=False
-        )
-
-        aut_candidates_inverted, _ = search_for_person_AUT(
-            aut_conn, inverted_person_name, or_surname=False
         )
 
     # anakon search
     aut_candidates_raw_anakon, _ = search_for_person_AUT_anakon(person_name_raw)
-    aut_candidates_inverted_anakon, _ = search_for_person_AUT_anakon(
-        inverted_person_name
-    )
 
     ids = []
     candidates_MARC_records = []
     candidates_info = []
-    for candidate_MARC in (
-        aut_candidates_raw
-        + aut_candidates_inverted
-        + aut_candidates_raw_anakon
-        + aut_candidates_inverted_anakon
-    ):
+    for candidate_MARC in aut_candidates_z3950 + aut_candidates_raw_anakon:
         if candidate_MARC.record_id not in ids:
             ids.append(candidate_MARC.record_id)
             candidate_info = extract_person_info(candidate_MARC, "AUT")
