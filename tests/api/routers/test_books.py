@@ -8,7 +8,7 @@ import pytest
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
-from app.schemas.user.user import UserInfo, UserPermission, UserRole
+from app.schemas.user.user import UserInfo, UserRole
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService

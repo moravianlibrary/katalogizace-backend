@@ -1,7 +1,6 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import JSON
 from app.core.dependencies import get_db, get_minio_client
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router

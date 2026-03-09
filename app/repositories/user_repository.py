@@ -3,7 +3,7 @@ from app.core.dependencies import get_db
 from app.models.user import User
 from sqlalchemy import select, delete, and_
 from app.models.batch import Batch
-from app.models.user import Role, Permission, User, BatchUserPermission
+from app.models.user import Role, Permission, BatchUserPermission
 from app.schemas.user.user import (
     UserCreateInDB,
     UserRole,

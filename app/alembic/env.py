@@ -13,7 +13,9 @@ config = context.config
 
 # Override sqlalchemy.url with environment variable if set.
 # Convert async driver (asyncpg) to sync (psycopg2) for Alembic.
-db_url = get_common_settings().database_uri.replace("postgresql+asyncpg://", "postgresql://")
+db_url = get_common_settings().database_uri.replace(
+    "postgresql+asyncpg://", "postgresql://"
+)
 config.set_main_option("sqlalchemy.url", db_url)
 
 # Interpret the config file for Python logging.

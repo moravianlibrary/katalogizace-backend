@@ -5,15 +5,13 @@ Revises: b5f111e33326
 Create Date: 2026-02-05 06:50:50.210909
 
 """
-from typing import Sequence, Union
 
-from alembic import op
-import sqlalchemy as sa
+from typing import Sequence, Union
 
 
 # revision identifiers, used by Alembic.
-revision: str = '615fa071fa47'
-down_revision: Union[str, Sequence[str], None] = 'b5f111e33326'
+revision: str = "615fa071fa47"
+down_revision: Union[str, Sequence[str], None] = "b5f111e33326"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

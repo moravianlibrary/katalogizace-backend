@@ -84,9 +84,7 @@ def _build_skc_query_variants(
     _add_variant("strict", build_query_str_SKC(title, authors, year))
 
     ascii_title = remove_diacritics(title) if title else title
-    ascii_authors = (
-        [remove_diacritics(author) for author in authors] if authors else []
-    )
+    ascii_authors = [remove_diacritics(author) for author in authors] if authors else []
     _add_variant("strict_ascii", build_query_str_SKC(ascii_title, ascii_authors, year))
 
     _add_variant(

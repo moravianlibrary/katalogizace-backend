@@ -7,7 +7,7 @@ from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
 from PyZ3950.zoom import Connection
-from app.core.dependencies import get_db
+
 bearer = HTTPBearer(auto_error=False)
 password_hash = PasswordHash.recommended()
 

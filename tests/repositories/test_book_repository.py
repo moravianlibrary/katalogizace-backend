@@ -95,7 +95,9 @@ async def test_get_book_by_id_and_missing(book_repository: BookRepository):
 
 
 @pytest.mark.asyncio
-async def test_get_book_by_batch_returns_only_matching_batch(book_repository: BookRepository):
+async def test_get_book_by_batch_returns_only_matching_batch(
+    book_repository: BookRepository,
+):
     batch_a = create_batch(name="batch-a")
     batch_b = create_batch(name="batch-b")
     book_a1 = await create_book(book_repository, batch_a)
@@ -177,8 +179,12 @@ async def test_update_book_record_state_updates_existing_book(
 
 
 @pytest.mark.asyncio
-async def test_update_book_record_state_missing_returns_none(book_repository: BookRepository):
-    updated = await book_repository.update_book_record_state(999999, RecordState.REVIEWED)
+async def test_update_book_record_state_missing_returns_none(
+    book_repository: BookRepository,
+):
+    updated = await book_repository.update_book_record_state(
+        999999, RecordState.REVIEWED
+    )
     assert updated is None
 
 
@@ -324,9 +330,7 @@ async def test_update_workflow_id_provenance_and_existing_records(
 async def test_update_provenance_and_existing_records_missing_return_false(
     book_repository: BookRepository,
 ):
-    provenance_ok = await book_repository.update_book_provenance(
-        999999, {"245_a": []}
-    )
+    provenance_ok = await book_repository.update_book_provenance(999999, {"245_a": []})
     existing_ok = await book_repository.update_book_existing_records(999999, [])
 
     assert provenance_ok is False

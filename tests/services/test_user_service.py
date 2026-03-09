@@ -109,7 +109,9 @@ async def test_login_user_returns_bearer_token_for_valid_credentials(
 
     with (
         patch("app.services.user_service.verify_password", return_value=True),
-        patch("app.services.user_service.create_access_token", return_value="jwt-token") as create_token,
+        patch(
+            "app.services.user_service.create_access_token", return_value="jwt-token"
+        ) as create_token,
     ):
         token = await service.login_user("new@test.com", "secret123")
 

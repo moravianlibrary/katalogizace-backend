@@ -180,9 +180,7 @@ async def test_update_book_process_state_returns_transformed_book(
         error_message="boom",
     )
 
-    updated = await service.update_book_process_state(
-        8, ProcessState.FAILED, "boom"
-    )
+    updated = await service.update_book_process_state(8, ProcessState.FAILED, "boom")
 
     assert updated is not None
     assert updated.book_id == 8
@@ -229,9 +227,7 @@ async def test_start_book_workflow_schedules_book_and_persists_workflow_id(
     assert response.book_id == 21
     assert response.process_state == ProcessState.SCHEDULED
     assert response.hatchet_workflow_id == "wf-321"
-    update_workflow.assert_awaited_once_with(
-        21, "wf-321", ProcessState.SCHEDULED
-    )
+    update_workflow.assert_awaited_once_with(21, "wf-321", ProcessState.SCHEDULED)
 
 
 @pytest.mark.asyncio
@@ -242,9 +238,7 @@ async def test_get_candidate_provenance_returns_steps_for_completed_book(
         book_id=30,
         process_state=ProcessState.COMPLETED,
         provenance={
-            "245_a": [
-                {"kind": StepKind.EXTRACTION.value, "description": "OCR output"}
-            ]
+            "245_a": [{"kind": StepKind.EXTRACTION.value, "description": "OCR output"}]
         },
     )
 

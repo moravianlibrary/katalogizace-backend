@@ -47,7 +47,7 @@ class MinIOClient:
             else:
                 object_name = f"{book_id}/{image_id}.jpg"
 
-            result = self.client.upload_fileobj(
+            _ = self.client.upload_fileobj(
                 data,
                 self.bucket_name,
                 object_name,
@@ -76,7 +76,7 @@ class MinIOClient:
             else:
                 object_name = f"{book_id}/{file_name}"
 
-            result = self.client.put_object(
+            _ = self.client.put_object(
                 Bucket=self.bucket_name,
                 Key=object_name,
                 Body=data.encode("utf-8"),

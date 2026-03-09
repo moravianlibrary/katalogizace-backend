@@ -1,6 +1,6 @@
 from pydantic import BaseModel, field_validator
 from enum import Enum
-from typing import Optional, Any
+from typing import Any
 
 
 class UserRole(Enum):

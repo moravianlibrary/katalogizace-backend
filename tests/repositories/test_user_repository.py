@@ -79,7 +79,9 @@ async def test_get_user_by_id(user_repository: UserRepository):
 @pytest.mark.asyncio
 async def test_update_user(user_repository: UserRepository):
     created = await create_user(user_repository)
-    updated = await user_repository.update_user(created.id, UserUpdate(full_name="Updated"))
+    updated = await user_repository.update_user(
+        created.id, UserUpdate(full_name="Updated")
+    )
     assert updated is not None
     assert updated.full_name == "Updated"
 
@@ -108,7 +110,9 @@ async def test_get_all_users(user_repository: UserRepository):
 
 
 @pytest.mark.asyncio
-async def test_update_user_returns_none_for_missing_user(user_repository: UserRepository):
+async def test_update_user_returns_none_for_missing_user(
+    user_repository: UserRepository,
+):
     updated = await user_repository.update_user(9999, UserUpdate(full_name="No One"))
     assert updated is None
 
@@ -147,7 +151,9 @@ async def test_set_user_batch_permissions_and_check(user_repository: UserReposit
 
 
 @pytest.mark.asyncio
-async def test_set_user_batch_permissions_replaces_existing(user_repository: UserRepository):
+async def test_set_user_batch_permissions_replaces_existing(
+    user_repository: UserRepository,
+):
     created = await create_user(user_repository)
     batch = create_batch(created_by=created.email)
 

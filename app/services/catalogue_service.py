@@ -10,7 +10,6 @@ from app.schemas.catalogues.anakon import (
     AutocompleteContext,
     AutocompleteDictionarySuggestion,
 )
-from app.workflows.helpers.name_converter import NameConverter
 from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
 
