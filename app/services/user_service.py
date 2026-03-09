@@ -19,7 +19,6 @@ from app.exceptions import (
     UserNotFoundError,
     UserAlreadyExistsError,
     UserCreationError,
-    UserWithEmailNotFoundError,
 )
 from datetime import timedelta
 from app.core.auth import create_access_token, verify_password, get_password_hash

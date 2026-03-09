@@ -275,7 +275,6 @@ def extract_bib_info(
 def clean_record(llm_client: LLMClient, model: str, prompt: str) -> BibliographyRecord:
     logger.info("Starting bibliography record cleaning")
 
-    logger.info("Calling LLM API for record cleaning with model: gemini-2.5-flash")
     messages: list[ChatCompletionMessageParam] = [
         {"role": "user", "content": [{"type": "text", "text": prompt}]}
     ]

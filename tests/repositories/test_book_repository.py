@@ -67,6 +67,21 @@ async def test_create_book_sets_defaults(book_repository: BookRepository):
 
 
 @pytest.mark.asyncio
+async def test_create_book_without_commit_is_visible_in_same_session(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="no-commit")
+
+    created_book = await book_repository.create_book(batch_id, auto_commit=False)
+    fetched = await book_repository.get_book_by_id(created_book.id)
+
+    assert created_book.id is not None
+    assert fetched is not None
+    assert fetched.id == created_book.id
+    assert fetched.batch_id == batch_id
+
+
+@pytest.mark.asyncio
 async def test_get_book_by_id_and_missing(book_repository: BookRepository):
     batch_id = create_batch(name="by-id")
     created_book = await create_book(book_repository, batch_id)
@@ -147,8 +162,52 @@ async def test_update_book_process_state_updates_error(book_repository: BookRepo
 
 
 @pytest.mark.asyncio
+async def test_update_book_record_state_updates_existing_book(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="record-state")
+    created_book = await create_book(book_repository, batch_id)
+
+    updated = await book_repository.update_book_record_state(
+        created_book.id, RecordState.REVIEWED
+    )
+
+    assert updated is not None
+    assert updated.record_state == RecordState.REVIEWED
+
+
+@pytest.mark.asyncio
 async def test_update_book_record_state_missing_returns_none(book_repository: BookRepository):
     updated = await book_repository.update_book_record_state(999999, RecordState.REVIEWED)
+    assert updated is None
+
+
+@pytest.mark.asyncio
+async def test_update_book_error_message_sets_and_clears_error(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="error-message")
+    created_book = await create_book(book_repository, batch_id)
+
+    updated = await book_repository.update_book_error_message(
+        created_book.id, "something broke"
+    )
+
+    assert updated is not None
+    assert updated.error_message == "something broke"
+
+    cleared = await book_repository.update_book_error_message(created_book.id, None)
+
+    assert cleared is not None
+    assert cleared.error_message is None
+
+
+@pytest.mark.asyncio
+async def test_update_book_error_message_missing_returns_none(
+    book_repository: BookRepository,
+):
+    updated = await book_repository.update_book_error_message(999999, "missing")
+
     assert updated is None
 
 
@@ -174,6 +233,18 @@ async def test_update_book_extracted_record_updates_payload_and_state(
 
 
 @pytest.mark.asyncio
+async def test_update_book_extracted_record_missing_returns_false(
+    book_repository: BookRepository,
+):
+    was_updated = await book_repository.update_book_extracted_record(
+        999999,
+        {"fields": []},
+    )
+
+    assert was_updated is False
+
+
+@pytest.mark.asyncio
 async def test_update_book_revision_and_metadata(book_repository: BookRepository):
     batch_id = create_batch(name="revision-metadata")
     created_book = await create_book(book_repository, batch_id)
@@ -193,6 +264,23 @@ async def test_update_book_revision_and_metadata(book_repository: BookRepository
     assert updated.title == "The Title"
     assert updated.author == "The Author"
     assert updated.year_of_publishing == 1899
+
+
+@pytest.mark.asyncio
+async def test_update_book_revision_metadata_and_workflow_missing_return_failure(
+    book_repository: BookRepository,
+):
+    revision_ok = await book_repository.update_book_revision(999999, {"leader": "abc"})
+    metadata = await book_repository.update_book_extracted_metadata(
+        999999, "The Title", "The Author", 1899
+    )
+    workflow = await book_repository.update_hatchet_workflow_id(
+        999999, "wf-999", ProcessState.SCHEDULED
+    )
+
+    assert revision_ok is False
+    assert metadata is None
+    assert workflow is None
 
 
 @pytest.mark.asyncio
@@ -230,6 +318,19 @@ async def test_update_workflow_id_provenance_and_existing_records(
     assert refreshed is not None
     assert refreshed.provenance == provenance
     assert refreshed.existing_MARC_records == [r.model_dump() for r in existing_records]
+
+
+@pytest.mark.asyncio
+async def test_update_provenance_and_existing_records_missing_return_false(
+    book_repository: BookRepository,
+):
+    provenance_ok = await book_repository.update_book_provenance(
+        999999, {"245_a": []}
+    )
+    existing_ok = await book_repository.update_book_existing_records(999999, [])
+
+    assert provenance_ok is False
+    assert existing_ok is False
 
 
 @pytest.mark.asyncio
