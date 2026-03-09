@@ -35,6 +35,7 @@ def make_book(
     title: str | None = None,
     author: str | None = None,
     year_of_publishing: int | None = None,
+    created_by: str | None = "owner@example.com",
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=book_id,
@@ -44,6 +45,7 @@ def make_book(
         title=title,
         author=author,
         year_of_publishing=year_of_publishing,
+        created_by=created_by,
         process_state=process_state,
         record_state=record_state,
         images=images or [],
@@ -164,8 +166,9 @@ async def test_create_book_uses_repository_and_returns_book_record(
     assert created.book_id == 123
     assert created.batch_id == 5
     repo.create_book.assert_awaited_once_with(
-        5,
-        common_settings.book_images_bucket,
+        batch_id=5,
+        created_by=None,
+        images_bucket=common_settings.book_images_bucket,
         auto_commit=False,
     )
 

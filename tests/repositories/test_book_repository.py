@@ -25,7 +25,15 @@ def book_repository() -> Generator[BookRepository, Any, Any]:
 async def create_book(
     book_repository: BookRepository, batch_id: int, images_bucket: str = "images"
 ):
-    created_book = await book_repository.create_book(batch_id, images_bucket)
+    session = TestingSessionLocal()
+    try:
+        batch = session.get(Batch, batch_id)
+        created_by = batch.created_by if batch else None
+    finally:
+        session.close()
+    created_book = await book_repository.create_book(
+        batch_id=batch_id, created_by=created_by, images_bucket=images_bucket
+    )
     return created_book
 
 
@@ -71,8 +79,16 @@ async def test_create_book_without_commit_is_visible_in_same_session(
     book_repository: BookRepository,
 ):
     batch_id = create_batch(name="no-commit")
+    session = TestingSessionLocal()
+    try:
+        batch = session.get(Batch, batch_id)
+        created_by = batch.created_by if batch else None
+    finally:
+        session.close()
 
-    created_book = await book_repository.create_book(batch_id, auto_commit=False)
+    created_book = await book_repository.create_book(
+        batch_id=batch_id, created_by=created_by, auto_commit=False
+    )
     fetched = await book_repository.get_book_by_id(created_book.id)
 
     assert created_book.id is not None

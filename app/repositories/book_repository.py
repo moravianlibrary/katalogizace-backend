@@ -16,6 +16,7 @@ class BookRepository:
     async def create_book(
         self,
         batch_id: int,
+        created_by: str | None = None,
         images_bucket: str = "images",
         auto_commit: bool = True,
     ) -> Book:
@@ -24,6 +25,7 @@ class BookRepository:
             process_state=ProcessState.CREATED.value,
             record_state=RecordState.NEW.value,
             images_bucket=images_bucket,
+            created_by=created_by,
         )
         self.db.add(new_book)
         await self.db.flush()

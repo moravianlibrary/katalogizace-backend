@@ -187,7 +187,9 @@ def test_create_book_record_delegates_to_services(mocked_book_router):
 
     assert response.status_code == 201
     assert response.json()["book_id"] == 31
-    book_service.create_book.assert_awaited_once_with(4, batch_service)
+    book_service.create_book.assert_awaited_once_with(
+        4, batch_service, created_by="mock@example.com"
+    )
 
 
 def test_start_book_workflow_returns_accepted(mocked_book_router):
@@ -237,7 +239,7 @@ def test_upload_book_images_commits_transaction_on_success(mocked_book_router):
     assert response.status_code == 202
     assert response.json()["book_id"] == 501
     book_service.create_book.assert_awaited_once_with(
-        8, batch_service, auto_commit=False
+        8, batch_service, created_by="mock@example.com", auto_commit=False
     )
     assert book_service.upload_book_image.await_count == 2
     db.commit.assert_awaited_once()
@@ -273,7 +275,7 @@ def test_upload_book_images_rolls_back_and_cleans_up_if_upload_fails(
         )
 
     book_service.create_book.assert_awaited_once_with(
-        9, batch_service, auto_commit=False
+        9, batch_service, created_by="mock@example.com", auto_commit=False
     )
     assert book_service.upload_book_image.await_count == 2
     db.rollback.assert_awaited_once()

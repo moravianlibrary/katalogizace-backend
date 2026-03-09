@@ -115,7 +115,9 @@ async def create_book_record(
     """
     Create an empty book record.
     """
-    return await book_service.create_book(batch_id, batch_service)
+    return await book_service.create_book(
+        batch_id, batch_service, created_by=current_user.email
+    )
 
 
 @router.post(
@@ -224,7 +226,7 @@ async def upload_book_images(
 
     try:
         book = await book_service.create_book(
-            batch_id, batch_service, auto_commit=False
+            batch_id, batch_service, created_by=current_user.email, auto_commit=False
         )
         book_id = book.book_id
 

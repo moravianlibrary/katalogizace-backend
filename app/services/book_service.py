@@ -149,7 +149,11 @@ class BookService:
         return was_updated
 
     async def create_book(
-        self, batch_id: int, batch_service, auto_commit: bool = True
+        self,
+        batch_id: int,
+        batch_service,
+        created_by: str | None = None,
+        auto_commit: bool = True,
     ) -> BookRecord:
         batch = await batch_service.get_batch_by_id(batch_id)
         if not batch:
@@ -157,7 +161,10 @@ class BookService:
 
         book_images_bucket = common_settings.book_images_bucket
         new_book = await self.book_repository.create_book(
-            batch_id, book_images_bucket, auto_commit=auto_commit
+            batch_id=batch_id,
+            created_by=created_by,
+            images_bucket=book_images_bucket,
+            auto_commit=auto_commit,
         )
 
         if new_book is None:

@@ -28,6 +28,7 @@ class BookRecordInfo(BaseModel):
     images: list[BookImage] = Field(default_factory=list)
     hatchet_workflow_id: str | None = None
     error_message: str | None = None
+    created_by: str | None = None
 
     @field_validator(
         "created_at", "modified_at", mode="before"
@@ -57,6 +58,7 @@ class BookRecordInfo(BaseModel):
             modified_at=book.modified_at,
             process_state=book.process_state,
             title=book.title,
+            created_by=book.created_by,
             author=book.author,
             year_of_publishing=book.year_of_publishing,
             record_state=book.record_state,
@@ -111,6 +113,7 @@ class BookRecord(BookRecordInfo):
             images=images,
             warnings=warnings,
             title=book.title,
+            created_by=book.created_by,
             author=book.author,
             year_of_publishing=book.year_of_publishing,
             hatchet_workflow_id=book.hatchet_workflow_id,

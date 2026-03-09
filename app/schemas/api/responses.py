@@ -7,7 +7,7 @@ from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.batch import BatchInfoWithBooks
+from app.schemas.batch import BatchInfo
 
 ########## BOOK RESPONSES #########
 
@@ -120,7 +120,7 @@ class GetRecordByIdResponse(BaseModel):
 class PaginatedBatchesResponse(BaseModel):
     """Response model for returning multiple batches."""
 
-    batches: list[BatchInfoWithBooks] = Field(default_factory=list)
+    batches: list[BatchInfo] = Field(default_factory=list)
     total: int
     page: int
     page_size: int
