@@ -65,7 +65,7 @@ class BatchService:
         email: str | None = None,
         user_id: int | None = None,
         roles: list[UserRole] | None = None,
-    ) -> tuple[list[BatchInfoWithBooks], int, bool, bool]:
+    ) -> tuple[list[BatchInfo], int, bool, bool]:
 
         is_admin = roles is not None and UserRole.ADMIN in roles
         batches, total_count = await self.batch_repository.get_batches_paginated(
@@ -76,8 +76,7 @@ class BatchService:
             is_admin=is_admin,
         )
         batch_infos = [
-            BatchInfoWithBooks.model_validate(batch, from_attributes=True)
-            for batch in batches
+            BatchInfo.model_validate(batch, from_attributes=True) for batch in batches
         ]
         has_next = (page * page_size) < total_count
         has_prev = page > 1
