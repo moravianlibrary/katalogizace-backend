@@ -7,7 +7,7 @@ from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
-from PIL import Image
+from PIL import Image, ImageOps
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
@@ -190,6 +190,7 @@ class BookService:
             content: bytes = await image_file.read()
             image_stream = io.BytesIO(content)
             pil_image = Image.open(image_stream)
+            pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
             is_fiducial = contains_fiducial_mark(pil_image)
             image_stream = io.BytesIO()
             if not is_fiducial:
