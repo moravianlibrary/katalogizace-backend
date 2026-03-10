@@ -52,11 +52,13 @@ class BatchService:
 
         return new_batch_info
 
-    async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks | None:
+    async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
         if not batch:
             raise BatchNotFoundError(batch_id)
-        return BatchInfoWithBooks.model_validate(batch, from_attributes=True)
+        batch_info = BatchInfoWithBooks.model_validate(batch, from_attributes=True)
+        batch_info.num_books = len(batch_info.book_ids)
+        return batch_info
 
     async def get_batches_paginated(
         self,
