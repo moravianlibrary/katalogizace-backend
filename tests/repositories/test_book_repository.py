@@ -164,6 +164,18 @@ async def test_get_books_paginated_with_filters(book_repository: BookRepository)
 
 
 @pytest.mark.asyncio
+async def test_book_revision_updates_record_state(book_repository: BookRepository):
+    batch_id = create_batch()
+    book = await create_book(book_repository, batch_id)
+
+    await book_repository.update_book_revision(book.id, {"test": "test"})
+
+    book_updated = await book_repository.get_book_by_id(book.id)
+    assert book_updated is not None
+    assert book_updated.record_state == RecordState.EDITED
+
+
+@pytest.mark.asyncio
 async def test_update_book_process_state_updates_error(book_repository: BookRepository):
     batch_id = create_batch(name="process-state")
     created_book = await create_book(book_repository, batch_id)
