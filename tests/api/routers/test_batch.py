@@ -69,6 +69,9 @@ def test_get_batches_admin(
     assert response_dict["total"] == 3
     assert response_dict["page"] == 1
     assert response_dict["page_size"] == 20
+    assert all(
+        isinstance(batch["num_books"], int) for batch in response_dict["batches"]
+    )
 
 
 def test_get_batches_admin_multiple_pages(

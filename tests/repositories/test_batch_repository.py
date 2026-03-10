@@ -1,5 +1,6 @@
 import pytest
 from app.models.batch import Batch, BatchState
+from app.models.book import Book
 from app.schemas.batch import BatchCreate, BatchUpdate
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 from typing import Generator, Any
@@ -84,9 +85,18 @@ async def test_get_batches_paginated(batch_repository: BatchRepository):
     )
     assert created_batch3 is not None
 
+    batch_repository.db.add(Book(batch_id=created_batch1.id, created_by="user"))
+    batch_repository.db.add(Book(batch_id=created_batch1.id, created_by="user"))
+    batch_repository.db.add(Book(batch_id=created_batch2.id, created_by="user"))
+    await batch_repository.db.commit()
+
     batches, total_count = await batch_repository.get_batches_paginated(is_admin=True)
     assert batches is not None
     assert total_count == 3
+    counts_by_batch_id = {batch.id: num_books for batch, num_books in batches}
+    assert counts_by_batch_id[created_batch1.id] == 2
+    assert counts_by_batch_id[created_batch2.id] == 1
+    assert counts_by_batch_id[created_batch3.id] == 0
 
 
 @pytest.mark.asyncio

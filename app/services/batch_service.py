@@ -75,9 +75,11 @@ class BatchService:
             user_id=user_id,
             is_admin=is_admin,
         )
-        batch_infos = [
-            BatchInfo.model_validate(batch, from_attributes=True) for batch in batches
-        ]
+        batch_infos = []
+        for batch, num_books in batches:
+            batch_info = BatchInfo.model_validate(batch, from_attributes=True)
+            batch_info.num_books = int(num_books)
+            batch_infos.append(batch_info)
         has_next = (page * page_size) < total_count
         has_prev = page > 1
         return (batch_infos, total_count, has_next, has_prev)

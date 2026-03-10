@@ -22,6 +22,7 @@ class BatchInfo(BaseModel):
     state: BatchState = BatchState.CREATED
     created_at: datetime
     modified_at: datetime
+    num_books: int = 0
 
 
 class BatchInfoWithBooks(BatchInfo):
