@@ -116,7 +116,9 @@ class BookService:
         )
         return was_updated
 
-    async def update_book_revision(self, book_id: int, revised_record: dict) -> bool:
+    async def update_book_revision(
+        self, book_id: int, revised_record: dict | None = None
+    ) -> bool:
         was_updated = await self.book_repository.update_book_revision(
             book_id, revised_record
         )
@@ -318,6 +320,7 @@ class BookService:
             await self.update_hatchet_workflow_id(
                 book.book_id, book.hatchet_workflow_id, book.process_state
             )
+            await self.update_book_revision(book.book_id, None)
 
         return BookUploadResponse(
             book_id=book.book_id,

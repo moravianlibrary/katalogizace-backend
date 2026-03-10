@@ -135,13 +135,16 @@ class BookRepository:
         await self.db.refresh(book)
         return True
 
-    async def update_book_revision(self, book_id: int, revised_record: dict) -> bool:
+    async def update_book_revision(
+        self, book_id: int, revised_record: dict | None
+    ) -> bool:
         book = await self.db.get(Book, book_id)
         if not book:
             return False
 
         book.last_edited_record = revised_record
-        book.record_state = RecordState.EDITED.value
+        if revised_record is not None:
+            book.record_state = RecordState.EDITED.value
         await self.db.commit()
         await self.db.refresh(book)
         return True
