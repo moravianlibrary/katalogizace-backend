@@ -116,7 +116,7 @@ class MinIOClient:
         try:
             image = Image.open(io.BytesIO(data))
             # Apply EXIF orientation to ensure images are rotated correctly
-            image = ImageOps.exif_transpose(image)
+            # image = ImageOps.exif_transpose(image)
             return image.convert("RGB")
         except Exception:
             return None
