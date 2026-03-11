@@ -38,7 +38,7 @@ class BatchRepository:
         user_id: Optional[int] = None,
         is_admin: bool = False,
     ) -> tuple[list[tuple[Batch, int]], int]:
-        base_query = select(Batch.id)
+        base_query = select(Batch.id, Batch.modified_at)
 
         if not is_admin:
             if user_id is None:

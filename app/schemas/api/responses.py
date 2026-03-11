@@ -135,3 +135,9 @@ class BatchBooksResponse(BaseModel):
     books: list[BookStatusResponse]
     total_count: int
     state_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class BatchPermissionAddResponse(BaseModel):
+    """Response model for adding members to batches"""
+
+    num_permissions_added: int

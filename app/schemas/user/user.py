@@ -69,6 +69,11 @@ class BatchPermissionGrant(BaseModel):
     permissions: list[UserPermission]
 
 
+class BatchPermissionRequest(BaseModel):
+    user_id: int
+    permissions: list[UserPermission]
+
+
 class UserUpdate(BaseModel):
     full_name: str | None = None
     roles: list[UserRole] | None = None

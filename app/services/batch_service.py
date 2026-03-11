@@ -1,6 +1,7 @@
 from fastapi import Depends
 from app.core.dependencies import get_minio_client
 from app.minio_storage.MinIOClient import MinIOClient
+from app.repositories.batch_membership_repository import BatchMembershipRepository
 from app.repositories.batch_repository import BatchRepository
 from app.schemas.batch import (
     BatchCreate,
@@ -10,8 +11,8 @@ from app.schemas.batch import (
     BatchUpdate,
 )
 from typing import Annotated
-from app.exceptions import BatchCreationError, BatchNotFoundError
-from app.schemas.user.user import UserPermission, UserRole
+from app.exceptions import BatchCreationError, BatchNotFoundError, UserNotFoundError
+from app.schemas.user.user import BatchPermissionRequest, UserPermission, UserRole
 from app.repositories.user_repository import UserRepository
 
 DEFAULT_BATCH_PERMISSIONS = [
@@ -28,10 +29,14 @@ class BatchService:
         batch_repository: Annotated[BatchRepository, Depends(BatchRepository)],
         minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
         user_repository: Annotated[UserRepository, Depends(UserRepository)],
+        batch_membership_repository: Annotated[
+            BatchMembershipRepository, Depends(BatchMembershipRepository)
+        ],
     ):
         self.batch_repository = batch_repository
         self.minio_storage_client = minio_storage_client
         self.user_repository = user_repository
+        self.batch_membership_repository = batch_membership_repository
 
     async def create_batch(self, batch_data: BatchCreate, created_by: str) -> BatchInfo:
         new_batch = await self.batch_repository.create_batch(
@@ -44,7 +49,7 @@ class BatchService:
         # Grant default permissions on newly created batch to all existing users.
         user_ids = await self.user_repository.get_all_user_ids()
         for user_id in user_ids:
-            await self.user_repository.set_user_batch_permissions(
+            await self.batch_membership_repository.set_user_batch_permissions(
                 user_id,
                 new_batch_info.batch_id,
                 DEFAULT_BATCH_PERMISSIONS,
@@ -116,3 +121,15 @@ class BatchService:
                 self.minio_storage_client.delete_book_images(book_id)
 
         return deleted
+
+    async def bulk_add_batch_members(
+        self, batch_id: int, permission_requests: list[BatchPermissionRequest]
+    ) -> int:
+        batch = await self.batch_repository.get_batch_by_id(batch_id)
+        if not batch:
+            raise BatchNotFoundError(batch_id)
+        print(permission_requests)
+        num_inserted = await self.batch_membership_repository.bulk_add_membership(
+            batch, permission_requests
+        )
+        return num_inserted
