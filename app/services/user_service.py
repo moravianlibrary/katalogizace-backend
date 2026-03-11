@@ -126,15 +126,15 @@ class UserService:
         if not created_user:
             raise UserCreationError(user_in.email)
 
-        # # Grant default permissions on all existing batches to newly registered user.
-        # batch_ids = await self.user_repository.get_all_batch_ids()
-        # for batch_id in batch_ids:
-        #     await self.batch_membership_repository.set_user_batch_permissions(
-        #         created_user.id,
-        #         batch_id,
-        #         DEFAULT_BATCH_PERMISSIONS,
-        #     )
-        #
+        # Grant default permissions on all existing batches to newly registered user.
+        batch_ids = await self.user_repository.get_all_batch_ids()
+        for batch_id in batch_ids:
+            await self.set_user_batch_permissions(
+                created_user.id,
+                batch_id,
+                DEFAULT_BATCH_PERMISSIONS,
+            )
+
         return created_user
 
     async def set_user_batch_permissions(
@@ -145,9 +145,9 @@ class UserService:
             raise UserNotFoundError(user_id)
 
         ok = await self.batch_membership_repository.set_user_batch_permissions(
-            user_id=user_id,
-            batch_id=batch_id,
-            permissions=permissions,
+            user_id,
+            batch_id,
+            permissions,
         )
         return ok
 
@@ -158,12 +158,11 @@ class UserService:
         if not user:
             raise UserNotFoundError(user_id)
 
-        items = (
-            await self.batch_membership_repository.get_user_batch_permissions_grouped(
-                user_id
-            )
+        items = await self.batch_membership_repository.get_user_batch_permissions_grouped(
+            user_id
         )
-        return UserBatchPermissionsResponse(user_id=user_id, items=items)
+        batch_permissions = list(items.values())
+        return UserBatchPermissionsResponse(user_id=user_id, items=batch_permissions)
 
     async def has_batch_permission(
         self, user_id: int, batch_id: int, permission: UserPermission

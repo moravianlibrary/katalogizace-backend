@@ -7,7 +7,7 @@ from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.batch import BatchInfo
+from app.schemas.batch import BatchInfo, BatchInfoWithPermissions
 
 ########## BOOK RESPONSES #########
 
@@ -120,7 +120,7 @@ class GetRecordByIdResponse(BaseModel):
 class PaginatedBatchesResponse(BaseModel):
     """Response model for returning multiple batches."""
 
-    batches: list[BatchInfo] = Field(default_factory=list)
+    batches: list[BatchInfoWithPermissions] = Field(default_factory=list)
     total: int
     page: int
     page_size: int
@@ -141,3 +141,15 @@ class BatchPermissionAddResponse(BaseModel):
     """Response model for adding members to batches"""
 
     num_permissions_added: int
+
+
+class BatchPermissionUpdateResponse(BaseModel):
+    """Response model for updating members in batches"""
+
+    num_permissions_updated: int
+
+
+class BatchPermissionDeleteResponse(BaseModel):
+    """Response model for deleting members from batches"""
+
+    num_permissions_deleted: int

@@ -105,6 +105,11 @@ class UserBatchPermissionsItem(BaseModel):
         return v
 
 
+class UserBatchPermissions(BaseModel):
+    user_id: int
+    permissions: list[UserPermission]
+
+
 class UserBatchPermissionsResponse(BaseModel):
     user_id: int
     items: list[UserBatchPermissionsItem]

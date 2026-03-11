@@ -31,8 +31,16 @@ def repo() -> AsyncMock:
 
 
 @pytest.fixture
-def service(repo: AsyncMock) -> UserService:
-    return UserService(user_repository=repo)
+def membership_repo() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def service(repo: AsyncMock, membership_repo: AsyncMock) -> UserService:
+    return UserService(
+        user_repository=repo,
+        batch_membership_repository=membership_repo,
+    )
 
 
 @pytest.mark.asyncio
@@ -65,12 +73,12 @@ async def test_register_user_raises_when_email_exists(
 
 @pytest.mark.asyncio
 async def test_register_user_hashes_password_assigns_default_role_and_batch_permissions(
-    service: UserService, repo: AsyncMock
+    service: UserService, repo: AsyncMock, membership_repo: AsyncMock
 ) -> None:
     repo.get_user_by_email.return_value = None
     repo.create_user.return_value = make_user(user_id=7, email="new@test.com")
     repo.get_all_batch_ids.return_value = [10, 11]
-    repo.set_user_batch_permissions.return_value = True
+    membership_repo.set_user_batch_permissions.return_value = True
 
     with patch("app.services.user_service.get_password_hash", return_value="hashed-x"):
         user = await service.register_user(
@@ -91,9 +99,13 @@ async def test_register_user_hashes_password_assigns_default_role_and_batch_perm
     assert created_payload.hashed_password == "hashed-x"
     assert created_payload.roles == [UserRole.USER]
 
-    assert repo.set_user_batch_permissions.await_count == 2
-    repo.set_user_batch_permissions.assert_any_await(7, 10, DEFAULT_BATCH_PERMISSIONS)
-    repo.set_user_batch_permissions.assert_any_await(7, 11, DEFAULT_BATCH_PERMISSIONS)
+    assert membership_repo.set_user_batch_permissions.await_count == 2
+    membership_repo.set_user_batch_permissions.assert_any_await(
+        7, 10, DEFAULT_BATCH_PERMISSIONS
+    )
+    membership_repo.set_user_batch_permissions.assert_any_await(
+        7, 11, DEFAULT_BATCH_PERMISSIONS
+    )
 
 
 @pytest.mark.asyncio
@@ -137,16 +149,16 @@ async def test_login_user_raises_for_invalid_password(
 
 @pytest.mark.asyncio
 async def test_get_user_batch_permissions_returns_grouped_response(
-    service: UserService, repo: AsyncMock
+    service: UserService, repo: AsyncMock, membership_repo: AsyncMock
 ) -> None:
     repo.get_user_by_id.return_value = make_user(user_id=5, email="reader@test.com")
-    repo.get_user_batch_permissions_grouped.return_value = [
-        {
+    membership_repo.get_user_batch_permissions_grouped.return_value = {
+        1: {
             "batch_id": 1,
             "batch_name": "Batch 1",
             "permissions": [UserPermission.READ.value, UserPermission.WRITE.value],
         }
-    ]
+    }
 
     response = await service.get_user_batch_permissions(5)
 

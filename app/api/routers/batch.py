@@ -1,6 +1,4 @@
-from app.models.user import Role
-from app.services.user_service import UserService
-from fastapi import APIRouter, Depends, Query, status, Request
+from fastapi import APIRouter, Body, Depends, Query, status, Request
 from typing import Annotated
 
 from app.api.authz import (
@@ -22,7 +20,11 @@ from app.schemas.user.user import (
 )
 from app.schemas.batch import BatchInfo, BatchInfoWithBooks
 from app.schemas.api.requests import CreateBatchRequest, UpdateBatchRequest
-from app.schemas.api.responses import BatchPermissionAddResponse
+from app.schemas.api.responses import (
+    BatchPermissionAddResponse,
+    BatchPermissionDeleteResponse,
+    BatchPermissionUpdateResponse,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/batches", tags=["batches"])
@@ -148,8 +150,20 @@ async def delete_batch(
     return await batch_service.delete_batch(batch_id)
 
 
+@router.get("/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))])
+async def get_batch_members(
+    request: Request,
+    batch_id: int,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    batch_service: Annotated[BatchService, Depends(BatchService)],
+):
+    return await batch_service.get_batch_members(batch_id)
+
+
 @router.post(
-    "/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))]
+    "/{batch_id}/members",
+    response_model=BatchPermissionAddResponse,
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
 async def bulk_add_batch_members(
     request: Request,
@@ -166,7 +180,9 @@ async def bulk_add_batch_members(
 
 
 @router.patch(
-    "/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))]
+    "/{batch_id}/members",
+    response_model=BatchPermissionUpdateResponse,
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
 async def bulk_update_batch_members(
     request: Request,
@@ -176,18 +192,30 @@ async def bulk_update_batch_members(
     batch_service: Annotated[BatchService, Depends(BatchService)],
 ):
     """Updates group members and their permissions."""
-    ...
+    num_permissions_updated = await batch_service.bulk_update_batch_members(
+        batch_id, permission_requests
+    )
+    return BatchPermissionUpdateResponse(
+        num_permissions_updated=num_permissions_updated
+    )
 
 
 @router.delete(
-    "/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))]
+    "/{batch_id}/members",
+    response_model=BatchPermissionDeleteResponse,
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
 async def bulk_delete_batch_members(
     request: Request,
     batch_id: int,
-    user_ids: list[int],
+    user_ids: Annotated[list[int], Body()],
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_service: Annotated[BatchService, Depends(BatchService)],
 ):
     """Removes members (their permissions) from batch"""
-    ...
+    num_permissions_deleted = await batch_service.bulk_delete_batch_members(
+        batch_id, user_ids
+    )
+    return BatchPermissionDeleteResponse(
+        num_permissions_deleted=num_permissions_deleted
+    )

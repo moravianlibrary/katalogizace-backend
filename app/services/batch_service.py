@@ -7,12 +7,18 @@ from app.schemas.batch import (
     BatchCreate,
     BatchState,
     BatchInfo,
+    BatchInfoWithPermissions,
     BatchInfoWithBooks,
     BatchUpdate,
 )
 from typing import Annotated
 from app.exceptions import BatchCreationError, BatchNotFoundError, UserNotFoundError
-from app.schemas.user.user import BatchPermissionRequest, UserPermission, UserRole
+from app.schemas.user.user import (
+    BatchPermissionRequest,
+    UserBatchPermissions,
+    UserPermission,
+    UserRole,
+)
 from app.repositories.user_repository import UserRepository
 
 DEFAULT_BATCH_PERMISSIONS = [
@@ -67,12 +73,12 @@ class BatchService:
 
     async def get_batches_paginated(
         self,
+        user_id: int,
         page: int = 1,
         page_size: int = 20,
         email: str | None = None,
-        user_id: int | None = None,
         roles: list[UserRole] | None = None,
-    ) -> tuple[list[BatchInfo], int, bool, bool]:
+    ) -> tuple[list[BatchInfoWithPermissions], int, bool, bool]:
 
         is_admin = roles is not None and UserRole.ADMIN in roles
         batches, total_count = await self.batch_repository.get_batches_paginated(
@@ -82,11 +88,23 @@ class BatchService:
             user_id=user_id,
             is_admin=is_admin,
         )
-        batch_infos = []
+        user_batches_permissions_map = (
+            await self.batch_membership_repository.get_user_batches_permissions(
+                user_id, batch_ids=[batch.id for batch, _ in batches]
+            )
+        )
+
+        batch_infos: list[BatchInfoWithPermissions] = []
         for batch, num_books in batches:
-            batch_info = BatchInfo.model_validate(batch, from_attributes=True)
-            batch_info.num_books = int(num_books)
-            batch_infos.append(batch_info)
+            batch_info_with_permissions = BatchInfoWithPermissions.model_validate(
+                batch, from_attributes=True
+            )
+            batch_info_with_permissions.num_books = int(num_books)
+            batch_info_with_permissions.permissions = user_batches_permissions_map.get(
+                batch.id, []
+            )
+            batch_infos.append(batch_info_with_permissions)
+
         has_next = (page * page_size) < total_count
         has_prev = page > 1
         return (batch_infos, total_count, has_next, has_prev)
@@ -128,8 +146,33 @@ class BatchService:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
         if not batch:
             raise BatchNotFoundError(batch_id)
-        print(permission_requests)
         num_inserted = await self.batch_membership_repository.bulk_add_membership(
             batch, permission_requests
         )
         return num_inserted
+
+    async def bulk_update_batch_members(
+        self, batch_id: int, permission_requests: list[BatchPermissionRequest]
+    ) -> int:
+        batch = await self.batch_repository.get_batch_by_id(batch_id)
+        if not batch:
+            raise BatchNotFoundError(batch_id)
+        num_updated = await self.batch_membership_repository.bulk_update_membership(
+            batch, permission_requests
+        )
+        return num_updated
+
+    async def bulk_delete_batch_members(self, batch_id: int, user_ids: list[int]) -> int:
+        batch = await self.batch_repository.get_batch_by_id(batch_id)
+        if not batch:
+            raise BatchNotFoundError(batch_id)
+        num_deleted = await self.batch_membership_repository.bulk_delete_membership(
+            batch, user_ids
+        )
+        return num_deleted
+
+    async def get_batch_members(self, batch_id: int) -> list[UserBatchPermissions]:
+        batch = await self.batch_repository.get_batch_by_id(batch_id)
+        if not batch:
+            raise BatchNotFoundError(batch_id)
+        return await self.batch_membership_repository.get_batch_permissions(batch)

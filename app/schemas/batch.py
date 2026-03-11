@@ -2,6 +2,8 @@ from enum import Enum
 from pydantic import BaseModel, Field
 from datetime import datetime
 
+from app.schemas.user.user import UserPermission
+
 
 class BatchState(Enum):
     CREATED = "created"
@@ -23,6 +25,10 @@ class BatchInfo(BaseModel):
     created_at: datetime
     modified_at: datetime
     num_books: int = 0
+
+
+class BatchInfoWithPermissions(BatchInfo):
+    permissions: list[UserPermission] = Field(default_factory=list)
 
 
 class BatchInfoWithBooks(BatchInfo):

@@ -4,7 +4,7 @@ from typing import Any, Generator
 from app.models.batch import Batch, BatchState
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
-from app.schemas.user.user import UserCreateInDB, UserPermission, UserRole, UserUpdate
+from app.schemas.user.user import UserCreateInDB, UserRole, UserUpdate
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
 
@@ -126,90 +126,11 @@ async def test_update_user_roles_updates_roles(user_repository: UserRepository):
 
 
 @pytest.mark.asyncio
-async def test_set_user_batch_permissions_and_check(user_repository: UserRepository):
-    created = await create_user(user_repository)
-    batch = create_batch(created_by=created.email)
+async def test_get_all_batch_ids(user_repository: UserRepository):
+    await create_user(user_repository)
+    batch_a = create_batch(name="Batch A")
+    batch_b = create_batch(name="Batch B")
 
-    ok = await user_repository.set_user_batch_permissions(
-        created.id, batch.id, [UserPermission.READ, UserPermission.WRITE]
-    )
-    assert ok
+    batch_ids = await user_repository.get_all_batch_ids()
 
-    can_read = await user_repository.has_user_batch_permission(
-        created.id, batch.id, UserPermission.READ
-    )
-    can_write = await user_repository.has_user_batch_permission(
-        created.id, batch.id, UserPermission.WRITE
-    )
-    can_delete = await user_repository.has_user_batch_permission(
-        created.id, batch.id, UserPermission.DELETE
-    )
-
-    assert can_read is True
-    assert can_write is True
-    assert can_delete is False
-
-
-@pytest.mark.asyncio
-async def test_set_user_batch_permissions_replaces_existing(
-    user_repository: UserRepository,
-):
-    created = await create_user(user_repository)
-    batch = create_batch(created_by=created.email)
-
-    ok = await user_repository.set_user_batch_permissions(
-        created.id, batch.id, [UserPermission.READ, UserPermission.WRITE]
-    )
-    assert ok
-
-    ok = await user_repository.set_user_batch_permissions(
-        created.id, batch.id, [UserPermission.DELETE]
-    )
-    assert ok
-
-    grouped = await user_repository.get_user_batch_permissions_grouped(created.id)
-    assert len(grouped) == 1
-    assert grouped[0].batch_id == batch.id
-    assert grouped[0].permissions == [UserPermission.DELETE]
-
-
-@pytest.mark.asyncio
-async def test_get_user_batch_permissions_grouped(user_repository: UserRepository):
-    created = await create_user(user_repository)
-    batch_a = create_batch(name="Batch A", created_by=created.email)
-    batch_b = create_batch(name="Batch B", created_by=created.email)
-
-    await user_repository.set_user_batch_permissions(
-        created.id, batch_a.id, [UserPermission.READ]
-    )
-    await user_repository.set_user_batch_permissions(
-        created.id, batch_b.id, [UserPermission.WRITE, UserPermission.DELETE]
-    )
-
-    grouped = await user_repository.get_user_batch_permissions_grouped(created.id)
-    assert len(grouped) == 2
-
-    grouped_map = {item.batch_name: set(item.permissions) for item in grouped}
-    assert grouped_map["Batch A"] == {UserPermission.READ}
-    assert grouped_map["Batch B"] == {UserPermission.WRITE, UserPermission.DELETE}
-
-
-@pytest.mark.asyncio
-async def test_set_user_batch_permissions_returns_false_for_missing_entities(
-    user_repository: UserRepository,
-):
-    created = await create_user(user_repository)
-    batch = create_batch(created_by=created.email)
-
-    assert (
-        await user_repository.set_user_batch_permissions(
-            9999, batch.id, [UserPermission.READ]
-        )
-        is False
-    )
-    assert (
-        await user_repository.set_user_batch_permissions(
-            created.id, 9999, [UserPermission.READ]
-        )
-        is False
-    )
+    assert set(batch_ids) == {batch_a.id, batch_b.id}

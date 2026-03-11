@@ -155,7 +155,7 @@ def test_update_batch_requires_write_permission(
         ],
     )
 
-    can_update_response = client.put(
+    can_update_response = client.patch(
         f"/batches/{editable_batch['batch_id']}",
         headers=non_admin_user_headers,
         json={
@@ -167,7 +167,7 @@ def test_update_batch_requires_write_permission(
     assert can_update_response.status_code == 200
     assert can_update_response.json()["name"] == "edited-name"
 
-    forbidden_update_response = client.put(
+    forbidden_update_response = client.patch(
         f"/batches/{read_only_batch['batch_id']}",
         headers=non_admin_user_headers,
         json={
