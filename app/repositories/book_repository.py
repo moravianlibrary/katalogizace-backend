@@ -145,6 +145,8 @@ class BookRepository:
         book.last_edited_record = revised_record
         if revised_record is not None:
             book.record_state = RecordState.EDITED.value
+        else:
+            book.record_state = RecordState.NEW.value
         await self.db.commit()
         await self.db.refresh(book)
         return True
