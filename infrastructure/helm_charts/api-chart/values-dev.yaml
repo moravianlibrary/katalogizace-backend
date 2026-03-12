@@ -19,8 +19,8 @@ postgresql:
 apiAuth:
   secretName: api-auth-secret
 s3:
-  endpoint: "https://minio.katalogizace.svc.cluster.local:443"
-  secretName: minio-credentials-secret
+  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  secretName: s3-api-creds
   imagesBucketName: images
 hatchet:
   tlsStrategy: none
