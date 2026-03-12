@@ -70,7 +70,7 @@ spec:
             secretKeyRef:
               name: {{ .Values.postgresql.secretName }}
               key: uri
-       - name: API_KEY
+        - name: API_KEY
           valueFrom:
             secretKeyRef:
               name: llm-api
