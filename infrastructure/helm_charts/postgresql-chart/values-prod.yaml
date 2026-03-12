@@ -20,7 +20,7 @@ cluster:
 backups:
   enabled: true
   provider: s3
-  endpointURL: "https://minio.katalogizace.svc.cluster.local:443"
+  endpointURL: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
   destinationPath: "s3://postgres-backups"
   retentionPolicy: "30d"
   endpointCA:
@@ -33,7 +33,7 @@ backups:
     path: "/prod"
   secret:
     create: false
-    name: cnpg-minio-backup-creds
+    name: cnpg-s3-backup-creds
   wal:
     compression: gzip
     encryption: ""
