@@ -241,7 +241,7 @@ async def upload_book_images(
         if book_id is not None:
             for image_id in uploaded_image_ids:
                 try:
-                    book_service.minio_storage_client.delete_book_image(
+                    book_service.s3_storage_client.delete_book_image(
                         book_id, str(image_id)
                     )
                 except Exception:

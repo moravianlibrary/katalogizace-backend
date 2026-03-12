@@ -1,7 +1,8 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from app.core.dependencies import get_db, get_minio_client
+from app.core.dependencies import get_db, get_s3_client
+from sqlalchemy import text
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
@@ -216,17 +217,17 @@ async def health_check():
 
 
 @app.get("/ready")
-async def readiness_check(db=Depends(get_db), minio_client=Depends(get_minio_client)):
+async def readiness_check(db=Depends(get_db), s3_client=Depends(get_s3_client)):
     """
     Readiness check endpoint for Kubernetes.
-    Returns 200 only if all dependencies (DB, MinIO) are accessible.
+    Returns 200 only if all dependencies (DB, Object Storage) are accessible.
     """
     try:
-        minio_client.client.list_buckets()
+        s3_client.client.list_buckets()
 
-        db.execute("SELECT 1")
+        await db.execute(text("SELECT 1"))
 
-        return {"status": "ready", "db": "connected", "minio": "connected"}
+        return {"status": "ready", "db": "connected", "s3": "connected"}
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

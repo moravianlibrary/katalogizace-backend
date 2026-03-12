@@ -19,7 +19,7 @@ postgresql:
 
 apiAuth:
   secretName: api-auth-secret
-minio:
+s3:
   endpoint: "https://minio.katalogizace.svc.cluster.local:443"
   secretName: minio-credentials-secret
   imagesBucketName: images

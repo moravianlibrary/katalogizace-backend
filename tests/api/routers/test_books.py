@@ -119,7 +119,7 @@ def mocked_book_router():
         roles=[UserRole.ADMIN],
     )
 
-    book_service.minio_storage_client = MagicMock()
+    book_service.s3_storage_client = MagicMock()
     book_service.get_batch_id_for_book.return_value = 1
 
     async def override_current_user():
@@ -245,7 +245,7 @@ def test_upload_book_images_commits_transaction_on_success(mocked_book_router):
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
     book_service.start_book_workflow.assert_awaited_once_with(501)
-    book_service.minio_storage_client.delete_book_image.assert_not_called()
+    book_service.s3_storage_client.delete_book_image.assert_not_called()
 
     first_upload_call = book_service.upload_book_image.await_args_list[0]
     assert first_upload_call.args[0] == 501
@@ -280,9 +280,7 @@ def test_upload_book_images_rolls_back_and_cleans_up_if_upload_fails(
     assert book_service.upload_book_image.await_count == 2
     db.rollback.assert_awaited_once()
     db.commit.assert_not_awaited()
-    book_service.minio_storage_client.delete_book_image.assert_called_once_with(
-        502, "901"
-    )
+    book_service.s3_storage_client.delete_book_image.assert_called_once_with(502, "901")
     book_service.start_book_workflow.assert_not_awaited()
 
     failed_upload_call = book_service.upload_book_image.await_args_list[1]

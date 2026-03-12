@@ -76,7 +76,7 @@ def image_service() -> AsyncMock:
 
 
 @pytest.fixture
-def minio_client() -> MagicMock:
+def s3_client() -> MagicMock:
     return MagicMock()
 
 
@@ -84,13 +84,13 @@ def minio_client() -> MagicMock:
 def service(
     repo: AsyncMock,
     warning_repo: AsyncMock,
-    minio_client: MagicMock,
+    s3_client: MagicMock,
     image_service: AsyncMock,
 ) -> BookService:
     return BookService(
         book_repository=repo,
         warning_repository=warning_repo,
-        minio_storage_client=minio_client,
+        s3_storage_client=s3_client,
         image_service=image_service,
     )
 
@@ -193,10 +193,10 @@ async def test_update_book_process_state_returns_transformed_book(
 
 @pytest.mark.asyncio
 async def test_start_book_workflow_raises_when_no_images_are_available(
-    service: BookService, repo: AsyncMock, minio_client: MagicMock
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
 ) -> None:
     repo.get_book_by_id.return_value = make_book(book_id=15, images_bucket="images")
-    minio_client.list_book_images.return_value = []
+    s3_client.list_book_images.return_value = []
 
     with pytest.raises(BookNoImagesError):
         await service.start_book_workflow(15)
@@ -204,10 +204,10 @@ async def test_start_book_workflow_raises_when_no_images_are_available(
 
 @pytest.mark.asyncio
 async def test_start_book_workflow_schedules_book_and_persists_workflow_id(
-    service: BookService, repo: AsyncMock, minio_client: MagicMock
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
 ) -> None:
     repo.get_book_by_id.return_value = make_book(book_id=21, batch_id=4)
-    minio_client.list_book_images.return_value = ["21/raw/1.jpg"]
+    s3_client.list_book_images.return_value = ["21/raw/1.jpg"]
     update_workflow = AsyncMock()
 
     with (
@@ -303,7 +303,7 @@ async def test_get_book_result_returns_batch_name_for_completed_book(
 
 @pytest.mark.asyncio
 async def test_delete_book_removes_object_storage_payload_after_repository_delete(
-    service: BookService, repo: AsyncMock, minio_client: MagicMock
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
 ) -> None:
     repo.get_book_by_id.return_value = make_book(book_id=51)
     repo.delete_book.return_value = True
@@ -311,12 +311,12 @@ async def test_delete_book_removes_object_storage_payload_after_repository_delet
     deleted = await service.delete_book(51)
 
     assert deleted is True
-    minio_client.delete_book_images.assert_called_once_with(51)
+    s3_client.delete_book_images.assert_called_once_with(51)
 
 
 @pytest.mark.asyncio
 async def test_delete_book_raises_when_repository_delete_fails(
-    service: BookService, repo: AsyncMock, minio_client: MagicMock
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
 ) -> None:
     repo.get_book_by_id.return_value = make_book(book_id=52)
     repo.delete_book.return_value = False
@@ -324,7 +324,7 @@ async def test_delete_book_raises_when_repository_delete_fails(
     with pytest.raises(BookDeletionError):
         await service.delete_book(52)
 
-    minio_client.delete_book_images.assert_not_called()
+    s3_client.delete_book_images.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -363,19 +363,19 @@ async def test_get_book_image_uses_fiducial_prefix_for_fiducial_pages(
     service: BookService,
     repo: AsyncMock,
     image_service: AsyncMock,
-    minio_client: MagicMock,
+    s3_client: MagicMock,
 ) -> None:
     repo.get_book_by_id.return_value = make_book(book_id=71)
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=9,
         page_type=PageType.FIDUCIAL.value,
     )
-    minio_client.download_file.return_value = b"jpeg-bytes"
+    s3_client.download_file.return_value = b"jpeg-bytes"
 
     response = await service.get_book_image(71, 9, thumbnail=False)
 
     assert response.media_type == "image/jpeg"
-    minio_client.download_file.assert_called_once_with("71/fiducial/9.jpg")
+    s3_client.download_file.assert_called_once_with("71/fiducial/9.jpg")
 
 
 @pytest.mark.asyncio

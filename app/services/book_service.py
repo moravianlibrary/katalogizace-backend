@@ -1,6 +1,6 @@
 from typing import Annotated, Optional
-from app.core.dependencies import get_minio_client
-from app.minio_storage.MinIOClient import MinIOClient
+from app.core.dependencies import get_s3_client
+from app.object_storage.S3Client import S3Client
 from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
 from app.schemas.MARC.records import ExistingMARCRecord
@@ -52,13 +52,13 @@ class BookService:
         self,
         book_repository: Annotated[BookRepository, Depends(BookRepository)],
         warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
-        minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
+        s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
         image_service: Annotated[ImageService, Depends(ImageService)],
     ):
         self.book_repository = book_repository
         self.image_service = image_service
         self.warning_repository = warning_repository
-        self.minio_storage_client = minio_storage_client
+        self.s3_storage_client = s3_storage_client
 
     async def get_books_paginated(
         self,
@@ -206,7 +206,7 @@ class BookService:
             )
 
             try:
-                self.minio_storage_client.upload_image(
+                self.s3_storage_client.upload_image(
                     book.book_id,
                     str(new_image.image_id),
                     "raw" if not is_fiducial else "fiducial",
@@ -242,7 +242,7 @@ class BookService:
             raise BookNotFoundError(book_id)
 
         try:
-            self.minio_storage_client.delete_book_image(book_id, str(image_id))
+            self.s3_storage_client.delete_book_image(book_id, str(image_id))
             deleted = await image_service.delete_book_image(image_id)
         except ClientError as e:
             logger.error(
@@ -261,7 +261,7 @@ class BookService:
             raise BookNotFoundError(book_id)
 
         if (
-            self.minio_storage_client.list_book_images(
+            self.s3_storage_client.list_book_images(
                 book.images_bucket, book.book_id, "raw"
             )
             == []
@@ -371,7 +371,7 @@ class BookService:
 
         deleted = await self.book_repository.delete_book(book_id)
         if deleted:
-            self.minio_storage_client.delete_book_images(book_id)
+            self.s3_storage_client.delete_book_images(book_id)
         else:
             raise BookDeletionError(book_id)
 
@@ -446,7 +446,7 @@ class BookService:
         key = f"{book_id}/{prefix}/{image_id}.jpg"
 
         try:
-            image_bytes = self.minio_storage_client.download_file(key)
+            image_bytes = self.s3_storage_client.download_file(key)
             if not image_bytes:
                 logger.warning(f"Image not found: {key} for book {book_id}")
                 raise ImageNotFoundError(book_id, key)

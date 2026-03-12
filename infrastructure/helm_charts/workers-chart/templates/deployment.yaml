@@ -35,8 +35,6 @@ spec:
             drop:
             - ALL
         env:
-        - name: MINIO_ENDPOINT
-          value: {{ if .Values.minio.endpoint }}{{ .Values.minio.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: HATCHET_CLIENT_TLS_STRATEGY
           value: {{ .Values.hatchet.tlsStrategy | quote }}
         - name: HATCHET_CLIENT_HOST
@@ -53,24 +51,26 @@ spec:
             secretKeyRef:
               name: {{ .Values.hatchet.tokenSecretName }}
               key: HATCHET_CLIENT_TOKEN
-        - name: MINIO_ACCESS_KEY
+        - name: S3_ENDPOINT
+          value: {{ if .Values.s3.endpoint }}{{ .Values.s3.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
+        - name: S3_ACCESS_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
               key: MINIO_ROOT_USER
-        - name: MINIO_SECRET_KEY
+        - name: S3_SECRET_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.minio.secretName }}
               key: MINIO_ROOT_PASSWORD
+        - name: S3_BUCKET_NAME
+          value: {{ .Values.minio.imagesBucketName | quote }} 
         - name: POSTGRES_URI
           valueFrom:
             secretKeyRef:
               name: {{ .Values.postgresql.secretName }}
               key: uri
-        - name: MINIO_BUCKET_NAME
-          value: {{ .Values.minio.imagesBucketName | quote }} 
-        - name: API_KEY
+       - name: API_KEY
           valueFrom:
             secretKeyRef:
               name: llm-api

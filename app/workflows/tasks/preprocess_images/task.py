@@ -333,7 +333,7 @@ def register(workflow, services: WorkflowServices):
         """
 
         logger.info(f"Starting preprocessing for book {input.book_id}")
-        images_bucket_name = common_settings.minio_bucket_name
+        images_bucket_name = common_settings.s3_bucket_name
         async with services.db_session_scope() as db_services:
             setup = await load_preprocess_setup(
                 input.book_id,

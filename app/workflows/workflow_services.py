@@ -8,7 +8,7 @@ from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
 from PyZ3950 import zoom
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.minio_storage.MinIOClient import MinIOClient
+from app.object_storage.S3Client import S3Client
 from app.repositories.book_repository import BookRepository
 from app.repositories.image_repository import ImageRepository
 from app.repositories.warning_repository import WarningRepository
@@ -47,11 +47,11 @@ class WorkflowServices:
         self.text_model = workflow_settings.api_model
         self.library_config = get_library_settings()
         self.udpipe_service_url = workflow_settings.udpipe_service_url
-        self.storage = MinIOClient(
-            endpoint_url=common_settings.minio_endpoint,
-            access_key=common_settings.minio_access_key,
-            secret_key=common_settings.minio_secret_key,
-            bucket_name=common_settings.minio_bucket_name,
+        self.storage = S3Client(
+            endpoint_url=common_settings.s3_endpoint,
+            access_key=common_settings.s3_access_key,
+            secret_key=common_settings.s3_secret_key,
+            bucket_name=common_settings.s3_bucket_name,
         )
 
         self.llm_api = LLMAdapter(

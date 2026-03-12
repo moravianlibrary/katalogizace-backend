@@ -22,19 +22,11 @@ class CommonSettings(BaseSettings):
         default="postgresql+asyncpg://app:password@localhost:5432/app",
         validation_alias="POSTGRES_URI",
     )
-    minio_endpoint: str | None = Field(default=None, validation_alias="MINIO_ENDPOINT")
-    minio_access_key: str | None = Field(
-        default=None, validation_alias="MINIO_ACCESS_KEY"
-    )
-    minio_secret_key: str | None = Field(
-        default=None, validation_alias="MINIO_SECRET_KEY"
-    )
-    minio_bucket_name: str = Field(
-        default="images", validation_alias="MINIO_BUCKET_NAME"
-    )
-    minio_images_bucket: str | None = Field(
-        default=None, validation_alias="MINIO_IMAGES_BUCKET"
-    )
+    s3_endpoint: str | None = Field(default=None, validation_alias="S3_ENDPOINT")
+    s3_access_key: str | None = Field(default=None, validation_alias="S3_ACCESS_KEY")
+    s3_secret_key: str | None = Field(default=None, validation_alias="S3_SECRET_KEY")
+    s3_bucket_name: str = Field(default="images", validation_alias="S3_BUCKET_NAME")
+
     webapp_url_cors: str = Field(default="*", validation_alias="WEBAPP_URL_CORS")
 
     @field_validator("database_uri", mode="before")
@@ -48,7 +40,7 @@ class CommonSettings(BaseSettings):
 
     @property
     def book_images_bucket(self) -> str:
-        return self.minio_images_bucket or self.minio_bucket_name
+        return self.s3_bucket_name
 
 
 class ApiAuthSettings(BaseSettings):

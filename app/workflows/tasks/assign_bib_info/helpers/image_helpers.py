@@ -1,7 +1,7 @@
 import logging
 from PIL.Image import Image
 from app.utils import encode_image
-from app.minio_storage.MinIOClient import MinIOClient
+from app.object_storage.S3Client import S3Client
 
 logger = logging.getLogger(__name__)
 
@@ -19,11 +19,11 @@ def get_images_for_extraction(images: list[Image]):
     return base64_images
 
 
-def download_images(storage_client: MinIOClient, image_names: list[str]) -> list[Image]:
+def download_images(storage_client: S3Client, image_names: list[str]) -> list[Image]:
     """
-    Helper function to download images from MinIO storage. It takes a list of image names, downloads them using the provided MinIO client, and returns a list of PIL Image objects.
+    Helper function to download images from s3 storage. It takes a list of image names, downloads them using the provided s3 client, and returns a list of PIL Image objects.
     Args:
-        storage_client: MinIOClient instance for downloading images.
+        storage_client: S3Client instance for downloading images.
         image_names: List of image names to download.
     Returns:
         List of PIL Image objects.

@@ -28,7 +28,7 @@ def upload_to_object_storage(
     logger.info("Uploading files to storage")
     try:
         services.storage.upload_text_file(
-            common_settings.minio_bucket_name,
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_MARC.txt",
             data=MARC_text,
@@ -41,7 +41,7 @@ def upload_to_object_storage(
     try:
         MARC_json_str = json.dumps(MARC_json, indent=2, ensure_ascii=False)
         services.storage.upload_text_file(
-            common_settings.minio_bucket_name,
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_selected.json",
             data=MARC_json_str,
@@ -54,7 +54,7 @@ def upload_to_object_storage(
     try:
         workflow_dump = workflow_ctx.model_dump_json(indent=2)
         services.storage.upload_text_file(
-            common_settings.minio_bucket_name,
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_workflow_context_dump.json",
             data=workflow_dump,
@@ -71,7 +71,7 @@ def upload_to_object_storage(
             MARC_candidate_json, indent=2, ensure_ascii=False
         )
         services.storage.upload_text_file(
-            common_settings.minio_bucket_name,
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_candidates.json",
             data=MARC_candidate_json_str,

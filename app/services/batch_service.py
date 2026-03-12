@@ -1,6 +1,6 @@
 from fastapi import Depends
-from app.core.dependencies import get_minio_client
-from app.minio_storage.MinIOClient import MinIOClient
+from app.core.dependencies import get_s3_client
+from app.object_storage.S3Client import S3Client
 from app.repositories.batch_membership_repository import BatchMembershipRepository
 from app.repositories.batch_repository import BatchRepository
 from app.schemas.batch import (
@@ -12,7 +12,7 @@ from app.schemas.batch import (
     BatchUpdate,
 )
 from typing import Annotated
-from app.exceptions import BatchCreationError, BatchNotFoundError, UserNotFoundError
+from app.exceptions import BatchCreationError, BatchNotFoundError
 from app.schemas.user.user import (
     BatchPermissionRequest,
     UserBatchPermissions,
@@ -33,14 +33,14 @@ class BatchService:
     def __init__(
         self,
         batch_repository: Annotated[BatchRepository, Depends(BatchRepository)],
-        minio_storage_client: Annotated[MinIOClient, Depends(get_minio_client)],
+        s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
         user_repository: Annotated[UserRepository, Depends(UserRepository)],
         batch_membership_repository: Annotated[
             BatchMembershipRepository, Depends(BatchMembershipRepository)
         ],
     ):
         self.batch_repository = batch_repository
-        self.minio_storage_client = minio_storage_client
+        self.s3_storage_client = s3_storage_client
         self.user_repository = user_repository
         self.batch_membership_repository = batch_membership_repository
 
@@ -136,7 +136,7 @@ class BatchService:
 
         if deleted:
             for book_id in batch_book_ids:
-                self.minio_storage_client.delete_book_images(book_id)
+                self.s3_storage_client.delete_book_images(book_id)
 
         return deleted
 
@@ -162,7 +162,9 @@ class BatchService:
         )
         return num_updated
 
-    async def bulk_delete_batch_members(self, batch_id: int, user_ids: list[int]) -> int:
+    async def bulk_delete_batch_members(
+        self, batch_id: int, user_ids: list[int]
+    ) -> int:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
         if not batch:
             raise BatchNotFoundError(batch_id)

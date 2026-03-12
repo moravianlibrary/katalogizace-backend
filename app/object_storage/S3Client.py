@@ -2,13 +2,13 @@ import boto3
 from typing import Optional
 import io
 from botocore.exceptions import ClientError
-from PIL import Image, ImageOps
+from PIL import Image
 import logging
 
 logger = logging.getLogger(__name__)
 
 
-class MinIOClient:
+class S3Client:
     def __init__(self, endpoint_url, access_key, secret_key, bucket_name):
         self.client = boto3.client(
             "s3",
