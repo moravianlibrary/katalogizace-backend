@@ -40,6 +40,7 @@ dependencies = [
     "scipy>=1.17.0",
     "requests>=2.32.5",
     "datasets>=4.6.1",
+    "stamina>=25.2.0",
 ]
 
 [dependency-groups]
@@ -48,6 +49,7 @@ dev = [
     "pytest>=8.4.2",
     "pytest-cov>=7.0.0",
     "pytest-asyncio>=0.24.2",
+    "syrupy>=4.8.0",
     "ruff>=0.12.8",
 ]
 
@@ -61,6 +63,7 @@ pyz3950 = { git = "https://github.com/rararani/PyZ3950.git" }
 test = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
+    "syrupy>=4.8.0",
     "httpx>=0.25.0",
     "pillow>=10.0.0",
 ]
