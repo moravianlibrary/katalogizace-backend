@@ -241,7 +241,9 @@ async def test_get_candidate_provenance_returns_steps_for_completed_book(
         book_id=30,
         process_state=ProcessState.COMPLETED,
         provenance={
-            "245_a": [{"kind": StepKind.EXTRACTION.value, "description": "OCR output"}]
+            "245_a": [
+                {"kind": StepKind.EXTRACTION.value, "description": "extraction output"}
+            ]
         },
     )
 
@@ -250,7 +252,7 @@ async def test_get_candidate_provenance_returns_steps_for_completed_book(
     assert response.book_id == 30
     assert response.candidate_id == "245_a"
     assert response.provenance == [
-        Step(kind=StepKind.EXTRACTION, description="OCR output")
+        Step(kind=StepKind.EXTRACTION, description="extraction output")
     ]
 
 

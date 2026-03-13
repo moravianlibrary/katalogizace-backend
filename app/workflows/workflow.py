@@ -19,8 +19,6 @@ digitization_workflow = hatchet.workflow(name="DigitizationWorkflowDAG")
 
 preprocess_task = register_preprocess(digitization_workflow, services)
 
-# OCR_task = register_OCR(digitization_workflow, services, parents=[preprocess_task])
-
 assign_bib_info_task = register_bib_assign(
     digitization_workflow, services, parents=[preprocess_task]
 )

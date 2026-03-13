@@ -12,7 +12,6 @@ class Stage(str, Enum):
 class StepKind(str, Enum):
     EXTRACTION = "extraction"
     ASSIGNMENT = "assignment"
-    OCR = "ocr"
     DISAMBIGUATION = "disambiguation"
     NORMALIZATION = "normalization"
     AUTHORITY_SEARCH = "authority_search"

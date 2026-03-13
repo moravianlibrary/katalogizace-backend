@@ -324,9 +324,7 @@ async def test_update_workflow_id_provenance_and_existing_records(
     batch_id = create_batch(name="workflow-provenance")
     created_book = await create_book(book_repository, batch_id)
     provenance = {
-        "100_a": [
-            Step(kind=StepKind.EXTRACTION, description="OCR extract").model_dump()
-        ]
+        "100_a": [Step(kind=StepKind.EXTRACTION, description="extraction").model_dump()]
     }
     existing_records = [
         ExistingMARCRecord(record_id="1", leader="leader", source="NKC"),

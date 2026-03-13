@@ -3,9 +3,8 @@ from app.core.dependencies import get_db
 from app.models.book import Book
 from app.models.batch import Batch
 from sqlalchemy import select, func
-from typing import Optional
+from typing import Any, Optional
 from app.schemas.workflow.state import ProcessState, RecordState
-from app.schemas.workflow.provenance import Step
 from app.schemas.MARC.records import ExistingMARCRecord
 
 
@@ -183,7 +182,7 @@ class BookRepository:
         return book
 
     async def update_book_provenance(
-        self, book_id: int, provenance: dict[str, list[Step]]
+        self, book_id: int, provenance: dict[str, list[dict[str, Any]]]
     ) -> bool:
         book = await self.db.get(Book, book_id)
         if not book:

@@ -18,7 +18,7 @@ def register(workflow, services: WorkflowServices, parents=None):
     @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
     async def assign_bib_info(input: BookRecord, ctx: Context) -> WorkflowContext:
         """
-        Task for extracting and assigning bibliographic information from OCR text and book images
+        Task for extracting and assigning bibliographic information from book images
 
         Args:
             input (BookRecord): The book record containing book ID and image references.
@@ -29,14 +29,14 @@ def register(workflow, services: WorkflowServices, parents=None):
         logger.info(f"Starting assign_bib_info task for book: {input.book_id}")
 
         if parents and len(parents) > 0:
-            ocr_task_output = ctx.task_output(parents[0])
+            parent_task_output = ctx.task_output(parents[0])
             logger.debug(f"Retrieved output from parent task: {parents[0]}")
         else:
             raise ValueError("Parent task is required for assign_bib_info")
 
         try:
             workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
-                ocr_task_output
+                parent_task_output
             )
             logger.debug("Successfully validated workflow context from parent task")
         except Exception as e:
@@ -61,7 +61,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             f"Found {len(images_for_extraction)} processed images for book {input.book_id}"
         )
         llm_client = services.llm_api
-        extraction_prompt = get_extraction_prompt(workflow_ctx.raw_ocr_text)
+        extraction_prompt = get_extraction_prompt()
         try:
             images = await asyncio.to_thread(
                 download_images, services.storage, images_for_extraction

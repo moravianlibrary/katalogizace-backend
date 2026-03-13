@@ -87,7 +87,7 @@ def create_isbn_field(
     """
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
-        description=f"ISBN '{isbn}' extrahováno z fotografií + OCR přepisu pomocí vLLM.",
+        description=f"ISBN '{isbn}' extrahováno z fotografií pomocí vLLM.",
     )
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,

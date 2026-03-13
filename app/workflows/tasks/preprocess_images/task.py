@@ -146,9 +146,11 @@ async def process_raw_image(
             f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {book_id}, skipping"
         )
         return None
-    
+
     processed_image = await asyncio.to_thread(preprocess_image, image)
-    await upload_processed_image(processed_image, book_id, image_id, services, book_service)
+    await upload_processed_image(
+        processed_image, book_id, image_id, services, book_service
+    )
     await upload_thumbnail(image, book_id, image_id, services, book_service)
     return processed_image, image_id
 
@@ -293,7 +295,6 @@ def create_workflow_context(
         book_id=book_id,
         images=book_image_types,
         physical_description=physical_description,
-        raw_ocr_text="",
         raw_extracted_bibliography=BibliographyRecord(),
         fields=dict(),
     )

@@ -33,7 +33,7 @@ def order_points(pts: np.ndarray) -> np.ndarray:
 
 def preprocess_image(image: Image.Image) -> Image.Image:
     """
-    Preprocesses the image for better OCR
+    Preprocesses the image for better extraction of bibliographic information. The preprocessing steps include:
     1. Convert to grayscale
     2. Apply binary thresholding
     3. Dilate the image to enhance features
@@ -121,7 +121,6 @@ def auto_canny(gray: ImageArray, sigma: float = 0.33) -> ImageArray:
 def find_contours(
     gray_image: ImageArray, min_area_ratio: float = 0.01
 ) -> list[MatLike]:
-
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     gray = clahe.apply(gray_image)
     h, w = gray.shape[:2]

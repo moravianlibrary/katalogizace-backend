@@ -17,7 +17,6 @@ class WorkflowContext(BaseModel):
 
     physical_description: Optional[PhysicalDescription] = None
     responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)
-    raw_ocr_text: str = ""
     raw_extracted_bibliography: BibliographyRecord
 
     control_fields: Dict[str, list[MARCControlField]] = Field(default_factory=dict)
