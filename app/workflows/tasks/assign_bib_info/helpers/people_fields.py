@@ -10,7 +10,7 @@ from app.schemas.MARC.fields import (
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.workflow.provenance import Step, StepKind, Stage
-from app.workflows.helpers.udpipe import is_proper_noun, extract_names_from_string
+from app.workflows.helpers.udpipe import extract_names_from_string
 from app.workflows.helpers import NameConverter
 from app.utils import _default_normalizer
 
@@ -63,15 +63,6 @@ def assign_name_roles(
     for name, roles in by_name.items():
         raw_name = NameConverter._strip_honorifics(name)
         lemmatized_names = [raw_name]
-        try:
-            is_name_proper_noun = is_proper_noun(name, udpipe_service_url)
-            if not is_name_proper_noun:
-                logger.warning(
-                    f"Name '{name}' does not appear to be a proper noun. Skipping role assignment."
-                )
-                continue
-        except Exception as e:
-            logger.error(f"Error checking if name '{name}' is a proper noun: {e}")
         try:
             lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
         except Exception as e:
