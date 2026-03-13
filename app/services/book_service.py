@@ -254,8 +254,6 @@ class BookService:
         )
 
     async def start_book_workflow(self, book_id: int) -> BookUploadResponse:
-        from app.workflows.workflow import digitization_workflow
-
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -267,6 +265,8 @@ class BookService:
             == []
         ):
             raise BookNoImagesError(book.book_id, book.images_bucket)
+
+        from app.workflows.workflow import digitization_workflow
 
         try:
             workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
@@ -296,11 +296,11 @@ class BookService:
         )
 
     async def rerun_book_workflow(self, book_id: int) -> BookUploadResponse:
-        from app.workflows.workflow import digitization_workflow
-
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+
+        from app.workflows.workflow import digitization_workflow
 
         try:
             digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore

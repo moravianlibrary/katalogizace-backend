@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal, Optional
 from enum import Enum
 
@@ -97,5 +97,4 @@ class BookImage(BaseModel):
     image_id: int
     page_type: Optional[PageType] = None
 
-    class Config:
-        use_enum_values = True
+    model_config = ConfigDict(use_enum_values=True)
