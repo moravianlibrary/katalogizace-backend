@@ -18,8 +18,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-TAG_SIZE_CM = 3.2
-CALIBRATION_FILE = "camera-calibration/output/calibration_data.pkl"
+TAG_SIZE_CM = 3.0
 
 ImageArray: TypeAlias = MatLike
 FloatArray: TypeAlias = npt.NDArray[np.float32]
