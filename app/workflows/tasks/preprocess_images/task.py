@@ -17,7 +17,7 @@ from app.workflows.workflow_services import WorkflowServices
 from app.core.settings import get_common_settings
 
 from .classify_pages import assign_page_types, classify_images
-from .image_utils import create_thumbnail
+from .image_utils import create_thumbnail, preprocess_image
 from .physical_description import extract_physical_description
 from .upload import upload_image_to_storage
 
@@ -146,10 +146,11 @@ async def process_raw_image(
             f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {book_id}, skipping"
         )
         return None
-
-    await upload_processed_image(image, book_id, image_id, services, book_service)
+    
+    processed_image = await asyncio.to_thread(preprocess_image, image)
+    await upload_processed_image(processed_image, book_id, image_id, services, book_service)
     await upload_thumbnail(image, book_id, image_id, services, book_service)
-    return image, image_id
+    return processed_image, image_id
 
 
 async def load_preprocess_setup(
