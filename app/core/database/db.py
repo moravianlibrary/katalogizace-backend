@@ -5,7 +5,7 @@ settings = get_common_settings()
 
 engine = create_async_engine(
     settings.database_uri,
-    echo=True,  # Set to False in production
+    echo=False,  # Set to False in production
     future=True,
 )
 
