@@ -97,8 +97,20 @@ class Z3950ConnectionPool:
         with self._lock:
             for conn_key in list(self._connections.keys()):
                 self._close_connection(conn_key)
-        logger.info("Closed all Z39.50 connections")
+        try:
+            logger.info("Closed all Z39.50 connections")
+        except Exception:
+            pass
 
     def __del__(self):
         """Cleanup connections when pool is destroyed."""
-        self.close_all()
+        try:
+            with self._lock:
+                for conn in self._connections.values():
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                self._connections.clear()
+        except Exception:
+            pass
