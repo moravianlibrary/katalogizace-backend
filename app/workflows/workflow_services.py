@@ -1,8 +1,8 @@
 import logging
-import time
 from dataclasses import dataclass
 from contextlib import asynccontextmanager
 from typing import Iterable, Callable, TypeVar, AsyncIterator
+import stamina
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
@@ -116,30 +116,26 @@ class WorkflowServices:
         initial_delay: float = 1.0,
         operation_name: str = "Z39.50 operation",
     ) -> T:
-        last_exception = None
-        delay = initial_delay
+        try:
+            for attempt in stamina.retry_context(
+                on=(zoom.ConnectionError, zoom.UnexpectedCloseError),
+                attempts=max_retries + 1,
+                wait_initial=initial_delay,
+                wait_exp_base=2,
+                wait_jitter=0.0,
+            ):
+                with attempt:
+                    return operation()
+        except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
+            logger.error(
+                f"{operation_name} failed after {max_retries + 1} attempts: {e}"
+            )
+            raise
+        except Exception as e:
+            logger.error(f"{operation_name} failed with non-retryable error: {e}")
+            raise
 
-        for attempt in range(max_retries + 1):
-            try:
-                return operation()
-            except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
-                last_exception = e
-                if attempt < max_retries:
-                    logger.warning(
-                        f"{operation_name} failed (attempt {attempt + 1}/{max_retries + 1}): {e}. "
-                        f"Retrying in {delay}s..."
-                    )
-                    time.sleep(delay)
-                    delay *= 2
-                else:
-                    logger.error(
-                        f"{operation_name} failed after {max_retries + 1} attempts: {e}"
-                    )
-            except Exception as e:
-                logger.error(f"{operation_name} failed with non-retryable error: {e}")
-                raise
-
-        raise last_exception  # type: ignore
+        raise RuntimeError("Retry context exited without returning or raising")
 
     def close_connections(self):
         """close all z39.50 connections"""
@@ -192,48 +188,41 @@ class LLMAdapter:
     ) -> BaseModel:
         logger.info(f"Calling LLM API with model: {model}")
         retries = self.STRUCTURED_OUTPUT_MAX_RETRIES
-        delay = self.STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS
-        last_exception = None
 
-        for attempt in range(retries + 1):
-            try:
-                completion = self.client.beta.chat.completions.parse(
-                    model=model,
-                    messages=messages,
-                    temperature=temperature,
-                    response_format=response_format,
-                )
-
-                usage = getattr(completion.usage, "total_tokens", "unknown")
-                logger.info(f"Structured LLM call successful. Tokens used: {usage}")
-
-                parsed_response = completion.choices[0].message.parsed
-
-                if not parsed_response:
-                    if completion.choices[0].message.refusal:
-                        raise ValueError(
-                            f"Model refused to generate structure: {completion.choices[0].message.refusal}"
-                        )
-                    raise ValueError("LLM failed to parse structure")
-
-                return parsed_response
-
-            except Exception as e:
-                last_exception = e
-                if attempt < retries:
-                    logger.warning(
-                        "Structured LLM call failed (attempt %s/%s): %s. Retrying in %ss",
-                        attempt + 1,
-                        retries + 1,
-                        e,
-                        delay,
-                    )
-                    time.sleep(delay)
-                    delay *= 2
-                else:
-                    logger.error(
-                        f"Structured LLM call failed after {retries + 1} attempts: {e}",
-                        exc_info=True,
+        try:
+            for attempt in stamina.retry_context(
+                on=Exception,
+                attempts=retries + 1,
+                wait_initial=self.STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS,
+                wait_exp_base=2,
+                wait_jitter=0.0,
+            ):
+                with attempt:
+                    completion = self.client.beta.chat.completions.parse(
+                        model=model,
+                        messages=messages,
+                        temperature=temperature,
+                        response_format=response_format,
                     )
 
-        raise last_exception  # type: ignore
+                    usage = getattr(completion.usage, "total_tokens", "unknown")
+                    logger.info(f"Structured LLM call successful. Tokens used: {usage}")
+
+                    parsed_response = completion.choices[0].message.parsed
+
+                    if not parsed_response:
+                        if completion.choices[0].message.refusal:
+                            raise ValueError(
+                                f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                            )
+                        raise ValueError("LLM failed to parse structure")
+
+                    return parsed_response
+        except Exception as e:
+            logger.error(
+                f"Structured LLM call failed after {retries + 1} attempts: {e}",
+                exc_info=True,
+            )
+            raise
+
+        raise RuntimeError("Retry context exited without returning or raising")
