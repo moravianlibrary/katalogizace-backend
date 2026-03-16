@@ -37,6 +37,7 @@ ENV UV_LINK_MODE=copy \
 WORKDIR /src
 
 COPY --from=base /src/.venv /src/.venv
+COPY alembic.ini /src/alembic.ini
 COPY app /src/app/
 COPY scripts/seed_roles_permissions.py scripts/seed_cities_marc_lookup_table.py /src/scripts/
 

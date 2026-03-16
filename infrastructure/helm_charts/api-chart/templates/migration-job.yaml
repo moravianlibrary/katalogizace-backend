@@ -29,4 +29,4 @@ spec:
               key: uri
         command: ["/bin/sh", "-c"]
         args:
-        - /src/.venv/bin/alembic upgrade head
+        - /src/.venv/bin/alembic -c /src/alembic.ini upgrade head
