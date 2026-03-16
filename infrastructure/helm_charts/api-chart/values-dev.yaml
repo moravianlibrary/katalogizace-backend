@@ -2,7 +2,7 @@ replicaCount: 1
 env: dev
 image:
   repository: ghcr.io/vojtam/katalogizace-backend
-  tag: "20260313-1140"
+  tag: "20260316-0645"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
