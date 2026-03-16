@@ -5,7 +5,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     argocd.argoproj.io/hook: PreSync
-    # argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     argocd.argoproj.io/sync-wave: "-2"
 spec:
   backoffLimit: 1
@@ -29,4 +29,4 @@ spec:
               key: uri
         command: ["/bin/sh", "-c"]
         args:
-        - /src/.venv/bin/alembic -c /src/alembic.ini upgrade head
+        - /src/.venv/bin/python -c "from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/src/app/alembic'); cfg.set_main_option('prepend_sys_path', '/src'); command.upgrade(cfg, 'head')"
