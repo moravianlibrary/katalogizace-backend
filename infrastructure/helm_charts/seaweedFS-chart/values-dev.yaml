@@ -41,5 +41,18 @@ seaweedfs:
       - name: images
         anonymousRead: false
 
+    ingress:
+      enabled: true
+      className: nginx
+      host: ai-katalogizace-s3.trinera.cloud
+      path: /
+      pathType: Prefix
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+      tls:
+        - hosts:
+            - ai-katalogizace-s3.trinera.cloud
+          secretName: ai-katalogizace-s3-tls
+
   ingress:
     enabled: false
