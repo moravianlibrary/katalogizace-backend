@@ -37,7 +37,7 @@ seaweedfs:
     enableAuth: true
     existingConfigSecret: seaweedfs-s3-config-secret
     ingress:
-      enabled: true
+      enabled: false
       className: nginx
       host: ai-katalogizace-s3.trinera.cloud
       path: /
