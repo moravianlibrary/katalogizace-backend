@@ -143,6 +143,7 @@ def normalize_title_llm(
             "content": (
                 "Rules:\n"
                 "- Preserve word order, punctuation, and diacritics.\n"
+                "- The first letter of the subtitle should be uppercase only if the title ends with a full stop or the subtitle begins with a proper noun (name)"
                 "- Do NOT remove or add words.\n"
                 "- Do NOT perform transliteration or translation."
                 "- ONLY fix capitalization (sentence case for the language).\n"
