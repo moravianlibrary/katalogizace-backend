@@ -7,7 +7,7 @@ from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.batch import BatchInfo, BatchInfoWithPermissions
+from app.schemas.batch import BatchInfoWithPermissions
 
 ########## BOOK RESPONSES #########
 

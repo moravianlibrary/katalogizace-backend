@@ -4,7 +4,7 @@ from app.models.user import User
 from sqlalchemy import select, delete, and_
 from sqlalchemy.dialects.postgresql import insert
 from app.models.batch import Batch
-from app.models.user import Role, Permission, BatchUserPermission
+from app.models.user import Permission, BatchUserPermission
 from app.exceptions import UserNotFoundError
 from app.schemas.user.user import (
     BatchPermissionRequest,
