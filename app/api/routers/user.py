@@ -18,7 +18,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.post("/login")
-@limiter.limit("15/minute")
+@limiter.limit("30/minute")
 async def login_for_access_token(
     request: Request,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],

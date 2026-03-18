@@ -26,6 +26,7 @@ from app.schemas.api.responses import (
     BatchPermissionUpdateResponse,
 )
 
+from app.api.limiter import limiter
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/batches", tags=["batches"])
 
@@ -36,7 +37,10 @@ router = APIRouter(prefix="/batches", tags=["batches"])
     dependencies=[Depends(require_role(UserRole.ADMIN))],
     status_code=status.HTTP_201_CREATED,
 )
+
+@limiter.limit("100/minute")
 async def create_batch(
+    request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_data: CreateBatchRequest,
     batch_service: Annotated[BatchService, Depends(BatchService)],
@@ -52,7 +56,9 @@ async def create_batch(
     response_model=PaginatedBatchesResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
+@limiter.limit("1000/minute")
 async def get_batches_paginated(
+    request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_service: Annotated[BatchService, Depends(BatchService)],
     filter_owned_by_user: Annotated[bool, Query()] = False,
@@ -93,7 +99,9 @@ async def get_batches_paginated(
         )
     ],
 )
+@limiter.limit("1000/minute")
 async def get_batch(
+    request: Request,
     batch_id: int,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_service: Annotated[BatchService, Depends(BatchService)],
@@ -116,7 +124,9 @@ async def get_batch(
         )
     ],
 )
+@limiter.limit("100/minute")
 async def update_batch(
+    request: Request,
     batch_id: int,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     update_data: UpdateBatchRequest,
@@ -139,7 +149,9 @@ async def update_batch(
         )
     ],
 )
+@limiter.limit("100/minute")
 async def delete_batch(
+    request: Request,
     batch_id: int,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_service: Annotated[BatchService, Depends(BatchService)],
@@ -151,6 +163,7 @@ async def delete_batch(
 
 
 @router.get("/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))])
+@limiter.limit("1000/minute")
 async def get_batch_members(
     request: Request,
     batch_id: int,
@@ -165,6 +178,7 @@ async def get_batch_members(
     response_model=BatchPermissionAddResponse,
     dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
+@limiter.limit("100/minute")
 async def bulk_add_batch_members(
     request: Request,
     batch_id: int,
@@ -184,6 +198,7 @@ async def bulk_add_batch_members(
     response_model=BatchPermissionUpdateResponse,
     dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
+@limiter.limit("100/minute")
 async def bulk_update_batch_members(
     request: Request,
     batch_id: int,
@@ -205,6 +220,7 @@ async def bulk_update_batch_members(
     response_model=BatchPermissionDeleteResponse,
     dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
+@limiter.limit("100/minute")
 async def bulk_delete_batch_members(
     request: Request,
     batch_id: int,

@@ -50,7 +50,7 @@ router = APIRouter(prefix="/books", tags=["books"])
         )
     ],
 )
-@limiter.limit("50/minute")
+@limiter.limit("500/minute")
 async def list_books(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -105,6 +105,8 @@ async def list_books(
     ],
     status_code=status.HTTP_201_CREATED,
 )
+
+@limiter.limit("100/minute")
 async def create_book_record(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -132,6 +134,7 @@ async def create_book_record(
     ],
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("100/minute")
 async def upload_book_image(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -159,6 +162,8 @@ async def upload_book_image(
     ],
     status_code=status.HTTP_200_OK,
 )
+
+@limiter.limit("100/minute")
 async def delete_book_image(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -186,6 +191,8 @@ async def delete_book_image(
     ],
     status_code=status.HTTP_202_ACCEPTED,
 )
+
+@limiter.limit("100/minute")
 async def start_book_workflow(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -210,7 +217,7 @@ async def start_book_workflow(
         )
     ],
 )
-@limiter.limit("10/minute")
+@limiter.limit("100/minute")
 async def upload_book_images(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -266,7 +273,7 @@ async def upload_book_images(
         )
     ],
 )
-@limiter.limit("50/minute")
+@limiter.limit("1000/minute")
 async def get_book_status(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -292,7 +299,7 @@ async def get_book_status(
         )
     ],
 )
-@limiter.limit("10/minute")
+@limiter.limit("50/minute")
 async def delete_book_record(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -317,7 +324,7 @@ async def delete_book_record(
         )
     ],
 )
-@limiter.limit("10/minute")
+@limiter.limit("50/minute")
 async def submit_book_revision(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -344,7 +351,7 @@ async def submit_book_revision(
     ],
     status_code=status.HTTP_202_ACCEPTED,
 )
-@limiter.limit("10/minute")
+@limiter.limit("50/minute")
 async def rerun_book_workflow(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -373,7 +380,8 @@ async def rerun_book_workflow(
         )
     ],
 )
-@limiter.limit("50/minute")
+
+@limiter.limit("1000/minute")
 async def get_candidate_provenance(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -402,7 +410,7 @@ async def get_candidate_provenance(
         )
     ],
 )
-@limiter.limit("50/minute")
+@limiter.limit("1000/minute")
 async def get_book_result(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -428,7 +436,8 @@ async def get_book_result(
         )
     ],
 )
-@limiter.limit("90/minute")
+@limiter.limit("1000/minute")
+
 async def get_book_image(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -460,7 +469,7 @@ async def get_book_image(
         )
     ],
 )
-@limiter.limit("90/minute")
+@limiter.limit("1000/minute")
 async def get_book_image_url(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],

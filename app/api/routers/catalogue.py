@@ -36,7 +36,7 @@ router = APIRouter(prefix="/catalogue/providers", tags=["catalogue"])
     response_model=AutocompleteResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 async def autocomplete_anakon(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -70,7 +70,7 @@ async def autocomplete_anakon(
     response_model=list[AutocompleteDictionarySuggestion],
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 async def autocomplete_anakon_dictionary(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -100,7 +100,7 @@ async def autocomplete_anakon_dictionary(
     response_model=list[AutocompletePersonSuggestion],
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 async def autocomplete_anakon_person_name(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -120,7 +120,7 @@ async def autocomplete_anakon_person_name(
     response_model=PaginatedMARCSearchResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 def search_provider_records(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -164,7 +164,7 @@ def search_provider_records(
     response_model=GetRecordByIdResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 def get_provider_record(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -192,7 +192,7 @@ def get_provider_record(
     response_model=PaginatedMARCSearchResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 def search_provider_authorities(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -233,7 +233,7 @@ def search_provider_authorities(
     response_model=GetRecordByIdResponse,
     dependencies=[Depends(require_role(UserRole.USER))],
 )
-@limiter.limit("30/minute")
+@limiter.limit("100/minute")
 def get_provider_authority(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],

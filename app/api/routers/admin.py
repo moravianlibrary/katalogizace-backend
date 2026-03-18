@@ -1,6 +1,7 @@
 from app.schemas.user.user import UserInfo, UserRole, UserUpdate
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status, Request
+from fastapi import HTTPException
 from typing import Annotated
 import logging
 
@@ -8,6 +9,7 @@ from app.api.authz import require_role
 from app.api.auth_operations import get_current_user
 from app.services.user_service import UserService
 from app.exceptions import UserNotFoundError
+from app.api.limiter import limiter
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -18,7 +20,9 @@ router = APIRouter(
 
 
 @router.get("/user-stats")
+@limiter.limit("1000/minute")
 async def get_user_stats(
+    request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
@@ -30,7 +34,9 @@ async def get_user_stats(
 
 
 @router.get("/users")
+@limiter.limit("1000/minute")
 async def list_users(
+    request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
@@ -42,7 +48,9 @@ async def list_users(
 
 
 @router.patch("/users/{user_id}")
+@limiter.limit("100/minute")
 async def update_user(
+    request: Request,
     user_id: int,
     user_update: UserUpdate,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
@@ -64,7 +72,9 @@ async def update_user(
 
 
 @router.delete("/users/{user_id}", status_code=status.HTTP_200_OK)
+@limiter.limit("100/minute")
 async def delete_user(
+    request: Request,
     user_id: int,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
