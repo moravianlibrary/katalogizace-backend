@@ -19,7 +19,8 @@ postgresql:
 apiAuth:
   secretName: api-auth-secret
 s3:
-  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  public_endpoint: "ai-katalogizace-s3.service.trinera.cloud"
   secretName: s3-api-creds
   imagesBucketName: images
 hatchet:

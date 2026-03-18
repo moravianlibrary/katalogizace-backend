@@ -1,5 +1,6 @@
 from typing import Annotated, Optional
-from app.core.dependencies import get_s3_client
+from app.core.dependencies import get_s3_client, get_presign_s3_client
+from app.object_storage.PresignS3Client import PresignS3Client
 from app.object_storage.S3Client import S3Client
 from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
@@ -53,12 +54,14 @@ class BookService:
         book_repository: Annotated[BookRepository, Depends(BookRepository)],
         warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
         s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
+        presign_s3_storage_client: Annotated[PresignS3Client, Depends(get_presign_s3_client)],
         image_service: Annotated[ImageService, Depends(ImageService)],
     ):
         self.book_repository = book_repository
         self.image_service = image_service
         self.warning_repository = warning_repository
         self.s3_storage_client = s3_storage_client
+        self.presign_s3_storage_client = presign_s3_storage_client
 
     async def get_books_paginated(
         self,
@@ -478,7 +481,7 @@ class BookService:
 
         key = f"{book_id}/{prefix}/{image_id}.jpg"
 
-        url = self.s3_storage_client.get_signed_url(key)
+        url = self.presign_s3_storage_client.get_signed_url(key)
         return url
 
 

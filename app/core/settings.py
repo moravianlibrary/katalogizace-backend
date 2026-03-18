@@ -22,7 +22,8 @@ class CommonSettings(BaseSettings):
         default="postgresql+asyncpg://app:password@localhost:5432/app",
         validation_alias="POSTGRES_URI",
     )
-    s3_endpoint: str | None = Field(default=None, validation_alias="S3_ENDPOINT")
+    s3_endpoint_internal: str | None = Field(default=None, validation_alias="S3_ENDPOINT_INTERNAL")
+    s3_endpoint_public: str | None = Field(default=None, validation_alias="S3_ENDPOINT_PUBLIC")
     s3_access_key: str | None = Field(default=None, validation_alias="S3_ACCESS_KEY")
     s3_secret_key: str | None = Field(default=None, validation_alias="S3_SECRET_KEY")
     s3_bucket_name: str = Field(default="images", validation_alias="S3_BUCKET_NAME")
