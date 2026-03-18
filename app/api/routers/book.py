@@ -448,3 +448,35 @@ async def get_book_image(
         StreamingResponse with the image
     """
     return await book_service.get_book_image(book_id, image_id, thumbnail)
+
+
+@router.get(
+    "/{book_id}/images-url/{image_id}",
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.READ], batch_id_provider=batch_id_from_book_id
+            )
+        )
+    ],
+)
+@limiter.limit("90/minute")
+async def get_book_image_url(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    book_service: Annotated[BookService, Depends(BookService)],
+    book_id: Annotated[int, Path(description="The ID of the book")],
+    image_id: Annotated[int, Path(description="The ID of the image file")],
+    thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
+) -> str:
+    """
+    Stream a specific image directly through the API.
+
+    Args:
+        book_id: The ID of the book
+        image_key: The image filename
+
+    Returns:
+        StreamingResponse with the image
+    """
+    return await book_service.get_book_image_url(book_id, image_id, thumbnail)

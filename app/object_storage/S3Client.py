@@ -4,6 +4,7 @@ import io
 from botocore.exceptions import ClientError
 from PIL import Image
 import logging
+from botocore.client import Config
 
 logger = logging.getLogger(__name__)
 
@@ -15,8 +16,9 @@ class S3Client:
             endpoint_url=endpoint_url,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
+            config=Config(signature_version="s3v4"),
             region_name="us-west-2",
-            verify=False,
+            verify=True,
         )
         self.bucket_name = bucket_name
 
@@ -60,6 +62,13 @@ class S3Client:
         except ClientError as e:
             logger.error(f"Error uploading {image_id} for book {book_id}: {e}")
             raise e
+
+    def get_signed_url(self, key: str, ttl_seconds: int = 1000) -> str:
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": self.bucket_name, "Key": key},
+            ExpiresIn=ttl_seconds,
+        )
 
     def upload_text_file(
         self,

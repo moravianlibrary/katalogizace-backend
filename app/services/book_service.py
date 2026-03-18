@@ -459,6 +459,31 @@ class BookService:
             logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageDownloadError(book_id, key, str(e))
 
+
+    async def get_book_image_url(
+        self, book_id: int, image_id: int, thumbnail: bool
+    ) -> str:
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        image: BookImage | None = await self.image_service.get_image_by_id(image_id)
+        if not image:
+            raise ImageNotFoundError(book_id, str(image_id))
+        prefix = "raw"
+        if thumbnail:
+            prefix = "thumbnails"
+        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
+            prefix = "fiducial"
+
+        key = f"{book_id}/{prefix}/{image_id}.jpg"
+
+        url = self.s3_storage_client.get_signed_url(key)
+        return url
+
+
+
+
     async def get_book_warnings(self, book_id: int) -> list[str]:
         book = await self.get_book_by_id(book_id)
         if not book:
