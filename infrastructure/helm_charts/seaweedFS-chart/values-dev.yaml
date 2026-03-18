@@ -44,14 +44,14 @@ seaweedfs:
     ingress:
       enabled: true
       className: nginx
-      host: ai-katalogizace-s3.trinera.cloud
+      host: ai-katalogizace-s3.service.trinera.cloud
       path: /
       pathType: Prefix
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
       tls:
         - hosts:
-            - ai-katalogizace-s3.trinera.cloud
+            - ai-katalogizace-s3.service.trinera.cloud
           secretName: ai-katalogizace-s3-tls
 
   ingress:

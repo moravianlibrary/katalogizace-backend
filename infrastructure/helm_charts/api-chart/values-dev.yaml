@@ -20,7 +20,7 @@ apiAuth:
   secretName: api-auth-secret
 s3:
   internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
-  public_endpoint: "https://ai-katalogizace-s3.trinera.cloud"
+  public_endpoint: "https://ai-katalogizace-s3.service.trinera.cloud"
   secretName: s3-api-creds
   imagesBucketName: images
 hatchet:
