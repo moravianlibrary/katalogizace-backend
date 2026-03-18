@@ -9,7 +9,7 @@ async def get_db():
         yield session
 
 
-def get_s3_client():
+def get_s3_client() -> S3Client:
     settings = get_common_settings()
     return S3Client(
         endpoint_url=settings.s3_endpoint_internal,
@@ -18,8 +18,11 @@ def get_s3_client():
         bucket_name=settings.s3_bucket_name,
     )
 
-def get_presign_s3_client():
+
+def get_presign_s3_client() -> PresignS3Client | None:
     settings = get_common_settings()
+    if not settings.s3_endpoint_public:
+        return None
     return PresignS3Client(
         endpoint_url=settings.s3_endpoint_public,
         access_key=settings.s3_access_key,

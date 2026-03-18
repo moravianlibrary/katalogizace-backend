@@ -24,8 +24,7 @@ export S3_SECRET_KEY=${S3_SECRET_KEY}
 export POSTGRES_URI=${POSTGRES_URI}
 export HATCHET_CLIENT_TLS_STRATEGY=${HATCHET_CLIENT_TLS_STRATEGY:-none}
 export UDPIPE_SERVICE_URL=${UDPIPE_SERVICE_URL:-http://localhost:8001}
-export S3_ENDPOINT=${S3_ENDPOINT}
+export S3_ENDPOINT_INTERNAL=${S3_ENDPOINT_INTERNAL}
 uvx watchfiles --filter python \
   'uv run python -m app.workflows.worker'
    
-

@@ -54,8 +54,10 @@ class BookService:
         book_repository: Annotated[BookRepository, Depends(BookRepository)],
         warning_repository: Annotated[WarningRepository, Depends(WarningRepository)],
         s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
-        presign_s3_storage_client: Annotated[PresignS3Client, Depends(get_presign_s3_client)],
         image_service: Annotated[ImageService, Depends(ImageService)],
+        presign_s3_storage_client: Annotated[
+            PresignS3Client | None, Depends(get_presign_s3_client)
+        ] = None,
     ):
         self.book_repository = book_repository
         self.image_service = image_service
@@ -480,6 +482,9 @@ class BookService:
             prefix = "fiducial"
 
         key = f"{book_id}/{prefix}/{image_id}.jpg"
+
+        if self.presign_s3_storage_client is None:
+            raise ImageDownloadError(book_id, key, "Presign S3 client is not configured")
 
         url = self.presign_s3_storage_client.get_signed_url(key)
         return url

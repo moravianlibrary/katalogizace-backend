@@ -48,7 +48,7 @@ class WorkflowServices:
         self.library_config = get_library_settings()
         self.udpipe_service_url = workflow_settings.udpipe_service_url
         self.storage = S3Client(
-            endpoint_url=common_settings.s3_endpoint,
+            endpoint_url=common_settings.s3_endpoint_internal,
             access_key=common_settings.s3_access_key,
             secret_key=common_settings.s3_secret_key,
             bucket_name=common_settings.s3_bucket_name,
@@ -73,8 +73,13 @@ class WorkflowServices:
             city_marc_repository = CityMARCRepository(db=session)
 
             image_service = ImageService(image_repository=image_repository)
+
             book_service = BookService(
-                book_repository, warning_repository, self.storage, image_service
+                book_repository=book_repository,
+                warning_repository=warning_repository,
+                s3_storage_client=self.storage,
+                image_service=image_service,
+                presign_s3_storage_client=None,
             )
 
             yield WorkflowDbServices(
