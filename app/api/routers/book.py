@@ -460,7 +460,7 @@ async def get_book_image(
 
 
 @router.get(
-    "/{book_id}/images-url/{image_id}",
+    "/{book_id}/images/{image_id}/url",
     dependencies=[
         Depends(
             require_batch_permissions(
