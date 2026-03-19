@@ -1,7 +1,7 @@
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 
 
-def get_extraction_prompt(OCR_text: str) -> str:
+def get_extraction_prompt() -> str:
     prompt = f"""You are an expert librarian performing book archivation and digitization. Analyze the given images from a book and extract the following information for book archivation and digitalization in JSON format. The output of this step will then serve for creating of a MARC record:
 
     1. **title**: Extract the complete main title, preserving original capitalization and punctuation. 
@@ -36,8 +36,6 @@ def get_extraction_prompt(OCR_text: str) -> str:
     {BibliographyRecord.model_json_schema()}
 
     If the given information is not present in the image, assign null value to that field. 
-
-    Here is the OCR text from the images: {OCR_text}
 
     Do not include any explanations or additional text outside of the JSON structure
     example of output structure:

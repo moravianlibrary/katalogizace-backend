@@ -1,10 +1,10 @@
-from PyZ3950 import zoom
+from PyZ3950 import oids, pqf, z3950, zoom
 from typing import Dict, Any, List, Optional, Union, Tuple
 import logging
-from app.models.catalogues.z3950 import AUTAttribute
+from app.schemas.catalogues.z3950 import AUTAttribute
 
 import Levenshtein
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.helpers.name_converter import NameConverter
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
@@ -47,6 +47,61 @@ def _strip_honorifics(name: str) -> str:
     return " ".join(parts).strip()
 
 
+def _build_rpn_boolean_tree(
+    nodes: list[tuple[str, object]], operator: str
+) -> tuple[str, object]:
+    """Build left-associated boolean tree over RPN nodes."""
+    if not nodes:
+        raise ValueError("nodes must not be empty")
+    root = nodes[0]
+    for node in nodes[1:]:
+        op = z3950.RpnRpnOp()
+        op.op = (operator, None)
+        op.rpn1 = root
+        op.rpn2 = node
+        root = ("rpnRpnOp", op)
+    return root
+
+
+def _build_query_excluding_id_prefixes(
+    base_query_str: str, id_prefixes_to_exclude: Optional[list[str]]
+) -> zoom.Query:
+    """
+    Build an RPN query equivalent to:
+      base_query AND-NOT (id_prefix_1 OR id_prefix_2 OR ...)
+
+    Uses manual RPN composition because this PyZ3950 build parses '@not' as
+    'and-not', while encoder expects operator arm 'and_not'.
+    """
+    if not id_prefixes_to_exclude:
+        return zoom.Query("PQF", base_query_str)
+
+    normalized_prefixes = [p.strip() for p in id_prefixes_to_exclude if p.strip()]
+    if not normalized_prefixes:
+        return zoom.Query("PQF", base_query_str)
+
+    base_rpn = pqf.parse(base_query_str)[1].rpn
+    exclude_nodes = []
+    for prefix in normalized_prefixes:
+        q_prefix = _pqf_term(12, prefix, structure=2, truncation=1)
+        exclude_nodes.append(pqf.parse(q_prefix)[1].rpn)
+
+    exclude_tree = _build_rpn_boolean_tree(exclude_nodes, "or")
+    and_not = z3950.RpnRpnOp()
+    and_not.op = ("and_not", None)
+    and_not.rpn1 = base_rpn
+    and_not.rpn2 = exclude_tree
+
+    combined_rpn = z3950.RPNQuery()
+    combined_rpn.attributeSet = oids.Z3950_ATTRS_BIB1_ov
+    combined_rpn.rpn = ("rpnRpnOp", and_not)
+
+    query = zoom.Query("PQF", base_query_str)
+    query.typ = "RPN"
+    query.query = ("type_1", combined_rpn)
+    return query
+
+
 def filter_people_records_100_a(
     records: list[ExistingMARCRecord],
     query: str,
@@ -58,7 +113,7 @@ def filter_people_records_100_a(
         if min_levenshtein_sim <= 0.0:
             passing_records.append(record)
             continue
-        for field in record.normal_fields:
+        for field in record.data_fields:
             if field.tag == "100":
                 for subfield in field.subfields:
                     if subfield.code == "a":
@@ -207,7 +262,10 @@ def search_aut_generic(
 
 
 def search_for_person_AUT(
-    connection: zoom.Connection, person_name: str, or_surname: bool = False
+    connection: zoom.Connection,
+    person_name: str,
+    or_surname: bool = False,
+    or_inverted: bool = True,
 ) -> Tuple[list[ExistingMARCRecord], str]:
     page_num = 1
     person_name = (
@@ -223,7 +281,12 @@ def search_for_person_AUT(
         return fetched_records, query_str
 
     remaining_results, _, _ = search_for_person_AUT_paginated(
-        connection, person_name, or_surname, page=page_num, limit=total_results
+        connection,
+        person_name,
+        or_surname,
+        page=page_num,
+        limit=total_results,
+        or_inverted=or_inverted,
     )
 
     fetched_records.extend(remaining_results)
@@ -235,8 +298,10 @@ def search_for_person_AUT_paginated(
     connection: zoom.Connection,
     person_name: str,
     or_surname: bool = False,
+    or_inverted: bool = True,
     page: int = 1,
     limit: int = 100,
+    exclude_prefixes_serverside: bool = False,
     id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
     source: str = "AUT",
 ) -> Tuple[List[ExistingMARCRecord], str, int]:
@@ -246,19 +311,29 @@ def search_for_person_AUT_paginated(
     q_person_whole_name = _strip_honorifics(person_name)
     q_person_surname = person_name.split(" ")[-1]
     if or_surname:
-        query_str = f'@or @attr 1=1003 "{q_person_whole_name}" @attr 1=1003 "{q_person_surname}"'
+        q_full = _pqf_term(1003, q_person_whole_name, structure=1, truncation=1)
+        q_surname = _pqf_term(1003, q_person_surname, structure=1, truncation=1)
+        query_str = f"@or {q_full} {q_surname}"
+    elif or_inverted:
+        q_person_inverted = NameConverter.to_inverted_form(q_person_whole_name)
+        q_normal = _pqf_term(1003, q_person_whole_name, structure=1, truncation=1)
+        q_inverted = _pqf_term(1003, q_person_inverted, structure=1, truncation=1)
+        query_str = f"@or {q_normal} {q_inverted}"
     else:
         query_str = _pqf_term(1003, q_person_whole_name, structure=1, truncation=1)
-    query = zoom.Query(
-        "PQF",
-        query_str,
-    )
+
+    if exclude_prefixes_serverside:
+        query = _build_query_excluding_id_prefixes(
+            query_str, AUTHORITY_ID_PREFIX_TO_SKIP
+        )
+    else:
+        query = zoom.Query("PQF", query_str)
 
     logger.info(query_str)
     try:
         res = connection.search(query)
-        logger.info(f"Found: {len(res)} entries in the AUT catalogue")
         total_results = len(res)
+        logger.info(f"Found: {total_results} entries in the AUT catalogue")
 
         start_idx = (page - 1) * limit
         end_idx = start_idx + limit
@@ -267,6 +342,7 @@ def search_for_person_AUT_paginated(
                 f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
             )
             return [], query_str, total_results
+
         if total_results > 0:
             for i in range(start_idx, min(end_idx, total_results)):
                 record = res[i]
@@ -275,11 +351,14 @@ def search_for_person_AUT_paginated(
                     raw_data,
                     "latin-1",
                     do_quality_assessment=False,
-                    prefixes_to_skip=id_prefixes_to_exclude,
+                    id_prefixes_to_ignore=None
+                    if exclude_prefixes_serverside
+                    else id_prefixes_to_exclude,
                     source=source,
                 )
                 if record_model:
                     results.append(record_model)
+
         logger.info(
             f"Returning page {page} with {len(results)} records (total: {total_results})"
         )
@@ -289,24 +368,35 @@ def search_for_person_AUT_paginated(
         return [], query_str, 0
 
 
-# conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "AUT"
-# from app.workflows.tasks.query_catalogues.z39_50_helpers import (
-#     configure_utf8_connection,
-# )
+# if __name__ == "__main__":
+#     from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+#         configure_utf8_connection,
+#     )
 
-# configure_utf8_connection(conn)
+#     conn = zoom.Connection("aleph.nkp.cz", 9991)
+#     conn.databaseName = "AUT-UTF"
+#     configure_utf8_connection(conn)
 
-# res, q = search_for_person_AUT(conn, "Masaryk T.")
-# print(f"number of records: {len(res)}")
+#     person_name = "Čapek Karel"
+#     q_person = _pqf_term(1003, person_name, structure=1, truncation=1)
+#     filtered_query = _build_query_excluding_id_prefixes(
+#         q_person, AUTHORITY_ID_PREFIX_TO_SKIP
+#     )
 
-# skc_conn = zoom.Connection("aleph.nkp.cz", 9991)
-# skc_conn.databaseName = "SKC-UTF"
-# configure_utf8_connection(skc_conn)
+#     print("Base query:")
+#     print(q_person)
+#     base_res = conn.search(zoom.Query("PQF", q_person))
+#     print(f"Base total: {len(base_res)}")
 
-# existing_records = search_for_existing_records(
-#     skc_conn,
-#     title="Babička Obraz venkovského života",
-#     authors=["Božena Němcová"],
-#     # year=1855,
-# )
+#     filtered_res = conn.search(filtered_query)
+#     print(f"Filtered total: {len(filtered_res)}")
+#     for res in filtered_res:
+#         record: ExistingMARCRecord | None = parse_raw_record(
+#             res.data,
+#             "latin-1",
+#             do_quality_assessment=False,
+#             id_prefixes_to_ignore=None,
+#             source="AUT",
+#         )
+#         if record:
+#             print(record.record_id)

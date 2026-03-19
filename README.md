@@ -20,133 +20,125 @@ Navigate to the `infrastructure/helm_charts` directory:
 cd infrastructure/helm_charts
 ```
 
-### 1. Minio Object storage
+### 1. SeaweedFS Object storage
 
-> Prerequisites: set up and configured minio operator
+We use seaweedFS as a storage for images. 
 
-### 1.1 Installation of minio operator
-
-The operator can be installed with `kustomize`:
-
-```bash
-kubectl kustomize github.com/minio/operator\?ref=v7.1.1 | kubectl apply -f -
-```
-
-The operator will be installed into the `minio-operator` namespace
-
-
-```bash
-kubectl get pods -n minio-operator
-```
-
-```
-NAME                              READY   STATUS    RESTARTS   AGE
-minio-operator-69fd675557-lsrqg   1/1     Running   0          99s
-```
-
-### 1.2 Installation of minio tenant
-
-For easier configuration, a wrapper around the official minio-tenant chart was created. It can be found in `minio-tenant-chart`
+SeaweedFS can be installed using `Helm`. Our `Helm` chart, which wraps the official one can be found in `seaweedFS-chart`.
+The oficial seaweedFS chart is listed as a dependency in `Chart.yaml`
 
 > Prerequisites: the application requires 2 secrets to be created.
 > Example secrets are located at:
-    - `minio-tenant-chart/templates/minio-credentials-secret.example.yaml`
-    - `minio-tenant-chart/minio-env-configuration-secret.example.yaml`
-These example secrets will be created when `minio-tenant.env: dev` is set in `values.yaml`.
+    - `seaweedFS-chart/templates/s3-secrets-example.yaml`
 
-For production, make sure to securely create and store those secrets (e.g. with **sealed secrets** - `kubeseal`) 
-
-The chart is deployed with:
-
-#### 1.2.1 Build dependencies
-
-The oficial minio-tenant chart is listed as a dependency in `Chart.yaml`
-
-Before installation, you need to fetch and build the `Helm` dependencies:
+For production, make sure to securely create and store those secrets (e.g. with **sealed secrets** - `kubeseal`)
 
 ```bash
-helm dependency update minio-tenant-chart && helm dependency build minio-tenant-chart
+cd seaweedFS-chart
+helm dependency update && helm dependency build
+helm install -n katalogizace seaweed -f values-dev.yaml .
 ```
+
+You should see the pods being deployed:
+```bash
+➜  seaweedFS-chart git:(dev) ✗ kubectl get pods -n katalogizace
+NAME                                            READY   STATUS      RESTARTS        AGE
+seaweedfs-filer-0                               1/1     Running     0               18h
+seaweedfs-master-0                              1/1     Running     0               18h
+seaweedfs-s3-7c788bb94f-kcpql                   1/1     Running     0               18h
+seaweedfs-volume-0                              1/1     Running     0               18h
+```
+
+You can use the services to connect to the s3 / access the dashboard etc.
 
 ```bash
-helm install minio-tenant --namespace katalogizace minio-tenant-chart --values minio-tenant-chart/values-dev.yaml # change the values file for your intended environment
-```
-
-You should see the minio pod being deployed.
-
-```bash
-kubectl get pods -n katalogizace
-```
-
-```
-NAME                      READY   STATUS    RESTARTS   AGE
-myminio-tenant-pool-0-0   2/2     Running   0          2m39s
+➜  seaweedFS-chart git:(dev) ✗ kubectl get svc -n katalogizace
+NAME                           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                                 AGE
+seaweedfs-filer                ClusterIP   None            <none>        8888/TCP,18888/TCP,9327/TCP             18h
+seaweedfs-filer-client         ClusterIP   None            <none>        8888/TCP,18888/TCP,9327/TCP             18h
+seaweedfs-master               ClusterIP   None            <none>        9333/TCP,19333/TCP,9327/TCP             18h
+seaweedfs-s3                   ClusterIP   10.43.19.242    <none>        8333/TCP,9327/TCP                       18h
+seaweedfs-volume               ClusterIP   None            <none>        8080/TCP,18080/TCP,9327/TCP             18h
 ```
 
 Make sure the secrets are deployed:
 
 ```bash
-kubectl get secrets -n katalogizace
-
-NAME                                 TYPE                 DATA   AGE
-minio-credentials-secret             Opaque               2      7m23s
-myminio-env-configuration            Opaque               1      7m23s
-myminio-tenant-tls                   Opaque               2      7m13s
-sh.helm.release.v1.minio-tenant.v1   helm.sh/release.v1   1      7m23s
+➜  seaweedFS-chart git:(dev) ✗ kubectl get secrets -n katalogizace
+NAME                                    TYPE                             DATA   AGE
+s3-api-creds                            Opaque                           2      17h
+seaweedfs-db-secret                     Opaque                           2      17h
+seaweedfs-s3-config-secret              Opaque                           1      18h
 ```
 
-### 2. Installation of MongoDB community
+### 2. Installation of CloudNativePG cluster 
 
-See for more instructions [https://github.com/mongodb/mongodb-kubernetes-operator](https://github.com/mongodb/mongodb-kubernetes-operator)
+For more instructions see upstream docs:
+- https://github.com/cloudnative-pg/charts/blob/main/charts/cluster/README.md
+- https://github.com/cloudnative-pg/charts/blob/main/charts/cluster/docs/Getting%20Started.md
 
 
-> Prerequisites: correctly installed and set up `MongoDB Community Kubernetes Operator`
-
-### 2.1 Installation of MongoDB Community Kubernetes Operator
+#### 2.1 Installation of CloudNativePG Operator
 
 The operator can be installed using Helm.
 
-First, add the [MongoDB Helm Charts for Kubernetes](https://mongodb.github.io/helm-charts/) repository to Helm by running the following:
-
 ```bash
-helm repo add mongodb https://mongodb.github.io/helm-charts
+helm repo add cnpg https://cloudnative-pg.github.io/charts
+helm repo update
+
+helm upgrade --install cnpg \
+  cnpg/cloudnative-pg \
+  --namespace cnpg-system \
+  --create-namespace
 ```
 
-The operator can now be installed with:
+#### 2.2 Deploy CloudNativePG cluster 
+
+The `postgresql-chart/` contains the following values manifests:
+
+- `values-dev.yaml`: dev/local sizing + daily backup
+- `values-prod.yaml`: production sizing + daily backup
+
+#### 2.2.1 Prepare S3 Object storage backup bucket and credentials
+
+You can backup your database easily to an S3 storage (e.g. AWS / minio etc.) using CPNG barman store.
+
+1. Create a bucket in your S3 storage called `postgres-backups`.
+2. Create CNPG backup credentials secret in the target namespace (here: `katalogizace`):
+```bash
+kubectl create secret generic cnpg-s3-backup-creds \
+  -n katalogizace \
+  --from-literal=ACCESS_KEY_ID='backup_user_access_key' \
+  --from-literal=ACCESS_SECRET_KEY='backup_user_secret_key'
+```
+3. Set connection address to your S3 in the values file. You can also customize the frequency of the backups and retention period.
+
+#### 2.2.2 Install chart with `Helm`
+
+##### Dev/local
 
 ```bash
-helm install community-operator mongodb/community-operator --namespace mongodb-operator --create-namespace --set operator.watchNamespace="*"
+helm upgrade --install postgresql-cluster \
+  cnpg/cluster \
+  --namespace katalogizace \
+  --create-namespace \
+  -f infrastructure/helm_charts/postgresql-chart/values-dev.yaml
 ```
 
-
-### 2.2 Deploy MongoDB ReplicaSet
-
-The `mongo-chart/templates` contains the following resources manifests:
-
-- `replica-set.yaml` - resource specifying the MongoDB ReplicaSet
-- `mongodb-creds-example.yaml` - example secret for MongoDB credentials
-- `serviceaccount.yaml` - ServiceAccount and RBAC permissions required by MongoDB pods
-
-To deploy the ReplicaSet, first create a secret for MongoDB credentials. You can use the example file `mongodb-creds-example.yaml` as a template. Make sure to change the password to a secure one.
-
-The name of the secret must match the name specified in `replica-set.yaml` under `spec.credentialsSecret`.
-
+##### Production
 
 ```bash
-helm install mongo mongo-chart --namespace katalogizace --values mongo-chart/values-dev.yaml
+helm upgrade --install postgresql-cluster \
+  cnpg/cluster \
+  --namespace katalogizace \
+  --create-namespace \
+  -f infrastructure/helm_charts/postgresql-chart/values-prod.yaml
 ```
 
-MongoDB will create a secret with the connection string. The name of the secret follows the pattern <metadata.name>-<auth-db>-<username>.
+The connection secrets are located in the `postgresql-cluster-app` secret
 
-The `auth-db` and `username` are specified in the values file.
+Get the connection uri string with `kubectl get secret -n katalogizace postgresql-cluster-app -o jsonpath="{.data.uri}" | base64 --decode`
 
-e.g. `mongodb-replica-set-katalogizace-katalogizace-user`
-
-You can retrieve the connection string with:
-
-```bash
-kubectl get secret -n katalogizace mongodb-replica-set-katalogizace-katalogizace-user -o jsonpath="{.data.connectionString}" | base64 --decode
-```
 
 ### 3. Hatchet 
 
@@ -167,7 +159,7 @@ Then, install the chart with:
 helm install hatchet hatchet-chart --namespace katalogizace --values hatchet-chart/values-dev.yaml
 ```
 
-### 3.1 Accessing Hatchet frontend and generating API key
+#### 3.1 Accessing Hatchet frontend and generating API key
 
 Now we need to port-forward the Hatchet service in order to access the web interface:
 
@@ -192,7 +184,7 @@ kubectl create secret generic hatchet-secret --from-literal HATCHET_CLIENT_TOKEN
 ```
 
 
-### 4. Deployment of udpipe2
+#### 4. Deployment of udpipe2
 
 `udpipe2-chart` is a Helm chart for deploying udpipe2 application. This application is used for natural language processing tasks (lemmatization and normalization of names).
 
@@ -210,15 +202,18 @@ helm install udpipe2 udpipe-chart --namespace katalogizace --values udpipe-chart
 ```
 
 
-### 5. Deployment of FastAPI backend
+#### 5. Deployment of FastAPI backend
 
 `api-chart` is a Helm chart for deploying the FastAPI backend application.
 
 > Prerequisites: correctly created secrets:
-- `mongodb-replica-set-katalogizace-katalogizace-user` - MongoDB connection string secret created by the MongoDB chart
-- `api-secret` - secret for API authentication. Example manifest can be found at `api-chart/templates/api-secret.example.yaml`
+- `postgresql-cluster-app` - Postgresql connection secret created during its deployment 
+- `api-auth-secret` - secret for API authentication. Example manifest can be found at `api-chart/templates/api-auth-secret.example.yaml`
+    - `PASSWD_SECRET_KEY` - secret key for JWT token generation. To generate, run e.g. `openssl rand -hex 32`
+    - `PASSWD_ALGORITHM` - algorithm for JWT token generation. e.g. `HS256`
+    - `PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES` - expiration time for access tokens in minutes. e.g. `10080` for 7 days
 - `hatchet-secret` - secret containing Hatchet API token created in step 3.1
-- `minio-credentials-secret` - secret for Minio credentials created in step 1.2
+- `s3-api-creds ` - secret for S3 object storage credentials created in step 1
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials created in step 4.1
 
 Ingress is deployed if `ingress.enabled` is set to `true` in the values file.
@@ -234,15 +229,14 @@ helm install fastapi api-chart --namespace katalogizace --values api-chart/value
 `workers-chart` is a Helm chart for deploying the background workers for processing tasks.
 
 > Prerequisites: correctly created secrets:
-- `mongodb-replica-set-katalogizace-katalogizace-user` - MongoDB connection string secret created by the MongoDB chart
+- `postgresql-cluster-app` - Postgresql connection secret created during its deployment 
 - `llm-api` - secret for LLM API credentials. Must contain the following keys:
     - `API_KEY` - API key for the LLM service
     - `API_BASE_URL` - base URL for the LLM service
-- `minio-credentials-secret` - secret for Minio credentials created in step 1.2
+- `s3-api-creds ` - secret for S3 object storage credentials created in step 1
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials created in step 4.1
 
 
-the mongodb name is specified in the values file under `mongodb.dbName`
 
 
 Deploy the chart with:
@@ -300,14 +294,13 @@ Prerequisites: You need to have the following secrets created in the `katalogiza
     - `API_BASE_URL` - base URL for the LLM service
 - `ghcr-login-secret` - secret for GitHub Container Registry credentials
 
-Plus all the secrets required for minio, mongodb, hatchet and the FastAPI backend as described in the Helm deployment section.
+Plus all the secrets required for seaweedFS, postgresql, hatchet and the FastAPI backend as described in the Helm deployment section.
 
 There are separate manifests for each component of the stack:
-- `minio-operator.yaml` - minio operator deployment
-- `minio-tenant.yaml` - minio tenant deployment
+- `seaweedfs.yaml` - S3 object storage
 
-- `mongodb-operator.yaml` - mongodb community operator deployment
-- `mongodb.yaml` - mongodb replica set deployment
+- `postgres-operator.yaml` - cloudnative PG operator deployment
+- `postgres-cluster.yaml` - cloudnative PG cluster deployment
 
 - `hatchet.yaml` - hatchet application deployment
 - `udpipe2.yaml` - udpipe2 application deployment

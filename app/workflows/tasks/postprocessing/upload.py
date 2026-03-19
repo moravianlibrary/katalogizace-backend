@@ -2,9 +2,11 @@ from typing import Dict, List
 import json
 import logging
 from app.workflows.workflow_services import WorkflowServices
-from app.models.workflow.context import WorkflowContext
+from app.schemas.workflow.context import WorkflowContext
+from app.core.settings import get_common_settings
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
 
 
 def upload_to_object_storage(
@@ -26,7 +28,10 @@ def upload_to_object_storage(
     logger.info("Uploading files to storage")
     try:
         services.storage.upload_text_file(
-            "images", workflow_ctx.book_id, "record_MARC.txt", data=MARC_text
+            common_settings.s3_bucket_name,
+            workflow_ctx.book_id,
+            "record_MARC.txt",
+            data=MARC_text,
         )
         logger.debug(f"Uploaded record_MARC.txt ({len(MARC_text)} bytes)")
     except Exception as e:
@@ -36,7 +41,7 @@ def upload_to_object_storage(
     try:
         MARC_json_str = json.dumps(MARC_json, indent=2, ensure_ascii=False)
         services.storage.upload_text_file(
-            "images",
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_selected.json",
             data=MARC_json_str,
@@ -49,7 +54,7 @@ def upload_to_object_storage(
     try:
         workflow_dump = workflow_ctx.model_dump_json(indent=2)
         services.storage.upload_text_file(
-            "images",
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_workflow_context_dump.json",
             data=workflow_dump,
@@ -66,7 +71,7 @@ def upload_to_object_storage(
             MARC_candidate_json, indent=2, ensure_ascii=False
         )
         services.storage.upload_text_file(
-            "images",
+            common_settings.s3_bucket_name,
             workflow_ctx.book_id,
             "record_MARC_candidates.json",
             data=MARC_candidate_json_str,

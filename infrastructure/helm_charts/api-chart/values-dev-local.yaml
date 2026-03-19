@@ -2,7 +2,7 @@ replicaCount: 1
 env: dev
 image:
   repository: ghcr.io/vojtam/katalogizace-backend
-  tag: "0.8"
+  tag: "0.21"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
@@ -14,15 +14,19 @@ ingress:
   host: ai-katalogizace-api.trinera.cloud
   tlsSecretName: ai-katalogizace-api.trinera.cloud-tls
 
-mongodb:
-  secretName: mongodb-replica-set-katalogizace-katalogizace-user
-  dbName: katalogizace
+postgresql:
+  secretName: postgresql-cluster-app
+
 apiAuth:
-  secretName: api-secret
-minio:
-  endpoint: "https://minio.katalogizace.svc.cluster.local:443"
-  secretName: minio-credentials-secret
+  secretName: api-auth-secret
+s3:
+  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  secretName: s3-api-creds
+  imagesBucketName: images
 hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
   host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
+
+anakon:
+  secretName: anakon-secret

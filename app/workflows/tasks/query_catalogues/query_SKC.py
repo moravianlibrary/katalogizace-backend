@@ -1,8 +1,10 @@
 from PyZ3950 import zoom
 from typing import Optional, Dict, Any, Union
 import logging
+import pymarc
+import unicodedata
 
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
     build_pqf_author_query,
@@ -23,18 +25,36 @@ FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
 
 
+def remove_diacritics(input_str: str) -> str:
+    normalized_str = unicodedata.normalize("NFD", input_str)
+    return "".join(
+        char for char in normalized_str if unicodedata.category(char) != "Mn"
+    )
+
+
 def build_query_str_SKC(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
+    *,
+    title_structure: Optional[int] = 2,
+    author_structure: Optional[int] = 6,
+    truncation: Optional[int] = 1,
 ) -> str:
     query_parts = []
     if title:
-        q_title = build_pqf_title_query(title, structure=2, truncation=1)
+        q_title = build_pqf_title_query(
+            title, structure=title_structure, truncation=truncation
+        )
         if q_title:
             query_parts.append(q_title)
     if authors and any(authors):
-        q_author = build_pqf_author_query(authors, 1003, structure=6, truncation=1)
+        q_author = build_pqf_author_query(
+            authors,
+            1003,
+            structure=author_structure,
+            truncation=truncation,
+        )
         query_parts.append(q_author)
 
     if year:
@@ -50,6 +70,77 @@ def build_query_str_SKC(
         query_str = f"@and {query_str} {part}"
 
     return query_str
+
+
+def _build_skc_query_variants(
+    title: Optional[str], authors: Optional[list[str]], year: Optional[int]
+) -> list[tuple[str, str]]:
+    variants: list[tuple[str, str]] = []
+
+    def _add_variant(name: str, query_str: str):
+        if query_str and query_str not in [q for _, q in variants]:
+            variants.append((name, query_str))
+
+    _add_variant("strict", build_query_str_SKC(title, authors, year))
+
+    ascii_title = remove_diacritics(title) if title else title
+    ascii_authors = [remove_diacritics(author) for author in authors] if authors else []
+    _add_variant("strict_ascii", build_query_str_SKC(ascii_title, ascii_authors, year))
+
+    _add_variant(
+        "phrase_relaxed",
+        build_query_str_SKC(
+            title,
+            authors,
+            year,
+            title_structure=1,
+            author_structure=1,
+            truncation=None,
+        ),
+    )
+
+    _add_variant(
+        "phrase_relaxed_ascii",
+        build_query_str_SKC(
+            ascii_title,
+            ascii_authors,
+            year,
+            title_structure=1,
+            author_structure=1,
+            truncation=None,
+        ),
+    )
+
+    return variants
+
+
+def _search_skc_with_query_fallback(
+    connection: zoom.Connection,
+    title: Optional[str],
+    authors: Optional[list[str]],
+    year: Optional[int],
+    source: str = "SKC",
+):
+    last_exception: Optional[Exception] = None
+    variants = _build_skc_query_variants(title, authors, year)
+
+    for variant_name, query_str in variants:
+        query = zoom.Query("PQF", query_str)
+        logger.info("PQF query (%s/%s): %s", source, variant_name, query_str)
+        try:
+            res = connection.search(query)
+            return res, query_str
+        except zoom.Bib1Err as e:
+            last_exception = e
+            logger.warning(
+                "SKC query variant '%s' failed with Bib1Err: %s",
+                variant_name,
+                e,
+            )
+
+    if last_exception:
+        raise last_exception
+    return [], ""
 
 
 def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
@@ -152,12 +243,9 @@ def search_for_existing_records_SKC(
             )
             return records
 
-    query_str = build_query_str_SKC(title, authors, year)
-
-    query = zoom.Query("PQF", query_str)
-    logger.info("PQF query (SKC): %s", query_str)
-
-    res = connection.search(query)
+    res, query_str = _search_skc_with_query_fallback(
+        connection, title, authors, year, source=source
+    )
 
     logger.info(f"Found {len(res)} entries in the SKC catalogue")
 
@@ -186,12 +274,12 @@ def search_for_existing_records_SKC_paginated(
     # - return records, query_str, total_results
 
     query_str = build_query_str_SKC(title, authors, year)
-    query = zoom.Query("PQF", query_str)
-    logger.info(f"PQF query ({source}): {query_str}")
     results = []
 
     try:
-        res = connection.search(query)
+        res, query_str = _search_skc_with_query_fallback(
+            connection, title, authors, year, source=source
+        )
         logger.info(f"Found: {len(res)} entries in the {source} catalogue")
         total_results = len(res)
 

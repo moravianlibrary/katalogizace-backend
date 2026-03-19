@@ -1,0 +1,57 @@
+seaweedfs:
+  global:
+    enableSecurity: false
+
+  master:
+    enabled: true
+    replicas: 1
+    volumeSizeLimitMB: 2048
+    defaultReplication: "000"
+    data:
+      type: persistentVolumeClaim
+      size: 2Gi
+      storageClass: hcloud-volumes
+
+  volume:
+    enabled: true
+    replicas: 1
+    dataDirs:
+      - name: data1
+        type: persistentVolumeClaim
+        storageClass: hcloud-volumes
+        size: 2Gi
+        maxVolumes: 0
+
+  filer:
+    enabled: true
+    replicas: 1
+    data:
+      type: persistentVolumeClaim
+      size: 1Gi
+      storageClass: hcloud-volumes
+
+  s3:
+    enabled: true
+    replicas: 1
+    port: 8333
+    enableAuth: true
+    existingConfigSecret: seaweedfs-s3-config-secret
+    ingress:
+      enabled: true
+      className: nginx
+      host: ai-katalogizace-s3.service.trinera.cloud
+      path: /
+      pathType: Prefix
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+      tls:
+        - hosts:
+            - ai-katalogizace-s3.service.trinera.cloud
+          secretName: ai-katalogizace-s3-tls
+
+    createBuckets:
+      - name: images
+        anonymousRead: false
+
+  ingress:
+    enabled: false

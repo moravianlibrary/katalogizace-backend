@@ -1,0 +1,32 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: alembic-db-migrate
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+      imagePullSecrets:
+      - name: {{ .Values.imagePullSecret }}
+      restartPolicy: Never
+      containers:
+      - name: migrate
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: POSTGRES_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.postgresql.secretName }}
+              key: uri
+        command: ["/bin/sh", "-c"]
+        args:
+        - /src/.venv/bin/python -c "from alembic.config import Config; from alembic import command; cfg = Config(); cfg.set_main_option('script_location', '/src/app/alembic'); cfg.set_main_option('prepend_sys_path', '/src'); command.upgrade(cfg, 'head')"

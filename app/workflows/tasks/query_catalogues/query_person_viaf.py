@@ -3,12 +3,12 @@ import logging
 from viapy.api import ViafAPI
 from typing import Optional
 
-from app.models.catalogues.authority import (
+from app.schemas.catalogues.authority import (
     NameField,
     LifeDates,
 )
 
-from app.models.catalogues.viaf import (
+from app.schemas.catalogues.viaf import (
     ViafPersonRecord,
 )
 

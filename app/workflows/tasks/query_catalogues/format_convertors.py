@@ -1,6 +1,6 @@
 from typing import Any, Optional
-from app.models.MARC.records import ExistingMARCRecord
-from app.models.catalogues.quality import (
+from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.catalogues.quality import (
     QualityScore,
 )
 from typing import List
@@ -23,18 +23,18 @@ def convert_MARC_dict_to_existing_record_model(
     rec = {}
     rec["leader"] = record_dict.get("leader", "")
     rec["record_id"] = record_id
-    special_fields, normal_fields = [], []
+    control_fields, data_fields = [], []
     for field_dict in record_dict.get("fields", []):
         for tag, val in field_dict.items():
             if isinstance(val, str):
-                special_fields.append({"tag": tag, "value": val})
+                control_fields.append({"tag": tag, "value": val})
             elif isinstance(val, dict):
                 MARC_subfields = [
                     {"code": k, "value": v}
                     for sf in val.get("subfields", [])
                     for k, v in sf.items()
                 ]
-                normal_fields.append(
+                data_fields.append(
                     {
                         "tag": tag,
                         "ind1": val.get("ind1", ""),
@@ -42,8 +42,8 @@ def convert_MARC_dict_to_existing_record_model(
                         "subfields": MARC_subfields,
                     }
                 )
-    rec["special_fields"] = special_fields
-    rec["normal_fields"] = normal_fields
+    rec["control_fields"] = control_fields
+    rec["data_fields"] = data_fields
     rec["record_id"] = record_id
     rec["source"] = source
     if record_assessment_score:
@@ -66,7 +66,7 @@ def parse_raw_record(
     encoding: str,
     source: str = "UNKNOWN",
     do_quality_assessment: bool = True,
-    prefixes_to_skip: Optional[List[str]] = None,
+    id_prefixes_to_ignore: Optional[List[str]] = None,
 ) -> Optional[ExistingMARCRecord]:
     raw_data = record_data.encode(encoding)
     if encoding.lower() in ("utf-8", "utf8"):
@@ -90,13 +90,12 @@ def parse_raw_record(
         return None
 
     record_id = get_record_id_from_MARC_dict(record_dict)
-
     if record_id is None:
         logger.warning("Record ID (001) not found in MARC record")
         return None
 
-    if record_id and prefixes_to_skip:
-        for prefix in prefixes_to_skip:
+    if record_id and id_prefixes_to_ignore:
+        for prefix in id_prefixes_to_ignore:
             if record_id.startswith(prefix):
                 logger.info(f"Skipping record with ID {record_id} due to prefix filter")
                 return None
@@ -145,20 +144,20 @@ def convert_MARCxml_to_existing_record_model(
     leader = leader_elem.text if leader_elem is not None and leader_elem.text else ""
 
     # Extract control fields (001-009)
-    special_fields = []
+    control_fields = []
     record_id = ""
 
     for controlfield in MARC_record_element.findall("MARC:controlfield", ns):
         tag = controlfield.get("tag", "")
         value = controlfield.text if controlfield.text else ""
-        special_fields.append({"tag": tag, "value": value})
+        control_fields.append({"tag": tag, "value": value})
 
         # Capture record ID from 001 field
         if tag == "001":
             record_id = value
 
     # Extract data fields (010+)
-    normal_fields = []
+    data_fields = []
 
     for datafield in MARC_record_element.findall("MARC:datafield", ns):
         tag = datafield.get("tag", "")
@@ -172,7 +171,7 @@ def convert_MARCxml_to_existing_record_model(
             value = subfield.text if subfield.text else ""
             MARC_subfields.append({"code": code, "value": value})
 
-        normal_fields.append(
+        data_fields.append(
             {
                 "tag": tag,
                 "ind1": ind1,
@@ -184,10 +183,10 @@ def convert_MARCxml_to_existing_record_model(
     # Build record dict for quality assessment
     record_dict = {"leader": leader, "fields": []}
 
-    for sf in special_fields:
+    for sf in control_fields:
         record_dict["fields"].append({sf["tag"]: sf["value"]})
 
-    for nf in normal_fields:
+    for nf in data_fields:
         subfields_list = [{sf["code"]: sf["value"]} for sf in nf["subfields"]]
         record_dict["fields"].append(
             {
@@ -209,8 +208,8 @@ def convert_MARCxml_to_existing_record_model(
         "leader": leader,
         "record_id": record_id,
         "source": source,
-        "special_fields": special_fields,
-        "normal_fields": normal_fields,
+        "control_fields": control_fields,
+        "data_fields": data_fields,
     }
 
     if quality_assessment:

@@ -1,21 +1,21 @@
-from app.models.workflow.context import WorkflowContext
-from app.models.MARC.fields import (
-    MARCField,
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.MARC.fields import (
+    MARCDataField,
     MARCFieldCandidate,
     FeatureValue,
     MARCFieldValue,
     MARCSubfield,
 )
-from app.models.workflow.provenance import Step, StepKind
-from app.models.catalogues.authority import PersonRecord, ResponsiblePerson
-from app.models.catalogues.authority import Role
+from app.schemas.workflow.provenance import Step, StepKind
+from app.schemas.catalogues.authority import PersonRecord, ResponsiblePerson
+from app.schemas.catalogues.authority import Role
 from app.workflows.workflow_services import WorkflowServices
-from app.models.catalogues.disambiguate import (
+from app.schemas.catalogues.disambiguate import (
     PersonDisambiguationRecordOutput,
 )
-from app.models.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 import Levenshtein
-from app.models.catalogues.viaf import ViafPersonRecord
+from app.schemas.catalogues.viaf import ViafPersonRecord
 from app.workflows.helpers import NameConverter
 from .extract_person_info import extract_person_info
 from .query_person_viaf import search_viaf_for_person
@@ -24,6 +24,7 @@ from .query_AUT import (
     search_aut_by_id,
     search_for_person_AUT,
 )
+from .query_anakon import search_for_person_AUT_anakon
 from typing import Optional
 from .disambiguate import disambiguate_LLM
 from app.utils import compare_levenshtein
@@ -40,7 +41,7 @@ def process_people(
 ):
     logger.info("Starting person authority lookup and disambiguation")
 
-    def find_field_by_person_id(field: MARCField, person_id):
+    def find_field_by_person_id(field: MARCDataField, person_id):
         return field.id == person_id
 
     extracted_bib_data = workflow_ctx.raw_extracted_bibliography
@@ -52,12 +53,12 @@ def process_people(
 
     def process_with_aut_connection():
         with services.get_aut_connection() as aut_conn:
-            f700_fields: list[MARCField] = workflow_ctx.fields.get("700", [])
+            f700_fields: list[MARCDataField] = workflow_ctx.fields.get("700", [])
             if direct_creators:
                 first_author = direct_creators[0]
                 logger.info(f"Processing main author (100 field): {first_author.name}")
 
-                f100_field: MARCField = workflow_ctx.fields.get("100", [])[0]
+                f100_field: MARCDataField = workflow_ctx.fields.get("100", [])[0]
                 if not f100_field:
                     logger.warning(
                         f"No 100 field found for first author {first_author.name}"
@@ -260,25 +261,25 @@ def fetch_aut_from_viaf_records(
 
 
 def search_aut_candidates(
-    services: WorkflowServices, person_name_raw: str, authorized_person_name: str
+    services: WorkflowServices, person_name_raw: str, inverted_person_name: str
 ) -> tuple[list[PersonRecord], Step]:
     """
-    Search AUT directly for both raw and authorized name forms.
+    Search AUT directly for both raw and inverted name forms (surname, firstname).
     Returns AUT records and provenance step.
     """
+    # Z39.50 search
     with services.get_aut_connection() as aut_conn:
-        aut_candidates_raw, _ = search_for_person_AUT(
+        aut_candidates_z3950, _ = search_for_person_AUT(
             aut_conn, person_name_raw, or_surname=False
         )
 
-        aut_candidates_auth, _ = search_for_person_AUT(
-            aut_conn, authorized_person_name, or_surname=False
-        )
+    # anakon search
+    aut_candidates_raw_anakon, _ = search_for_person_AUT_anakon(person_name_raw)
 
     ids = []
     candidates_MARC_records = []
     candidates_info = []
-    for candidate_MARC in aut_candidates_raw + aut_candidates_auth:
+    for candidate_MARC in aut_candidates_z3950 + aut_candidates_raw_anakon:
         if candidate_MARC.record_id not in ids:
             ids.append(candidate_MARC.record_id)
             candidate_info = extract_person_info(candidate_MARC, "AUT")
@@ -287,7 +288,7 @@ def search_aut_candidates(
 
     step = Step(
         kind=StepKind.AUTHORITY_SEARCH,
-        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {authorized_person_name}. Nalezeno {len(candidates_info)} záznamů.",
+        description=f"Vyhledávání v AUT pro jmenné varianty: {person_name_raw} a {inverted_person_name}. Nalezeno {len(candidates_info)} záznamů.",
     )
     return candidates_info, step
 
@@ -319,7 +320,7 @@ def disambiguate_and_attach_candidates(
     candidates: list[PersonRecord],
     extracted_bib_data: BibliographyRecord,
     roles: list[Role],
-    field: MARCField,
+    field: MARCDataField,
     steps_so_far: list[Step],
     authorized_person_name: str,
 ) -> None:
@@ -375,7 +376,7 @@ def add_person_candidates(
     services,
     extracted_bib_data: BibliographyRecord,
     person_name_raw: str,
-    field: MARCField,
+    field: MARCDataField,
     roles: list[Role],
     steps_so_far: list[Step] = [],
 ):

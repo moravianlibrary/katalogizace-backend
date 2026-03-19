@@ -1,0 +1,181 @@
+# serializer version: 1
+# name: test_render_marc_json_skips_missing_selected_candidate_snapshot
+  dict({
+    '008': list([
+      dict({
+        'ind1': None,
+        'ind2': None,
+        'subfields': list([
+        ]),
+        'tag': '008',
+        'value': '1234567890123456789012345678901234567890',
+      }),
+    ]),
+    '100': list([
+      dict({
+        'ind1': '1',
+        'ind2': ' ',
+        'subfields': list([
+          dict({
+            'code': 'a',
+            'value': 'Novak, Jan',
+          }),
+          dict({
+            'code': 'd',
+            'value': '1970-',
+          }),
+          dict({
+            'code': 'e',
+            'value': 'author',
+          }),
+        ]),
+        'tag': '100',
+      }),
+    ]),
+  })
+# ---
+# name: test_render_marc_json_snapshot
+  dict({
+    '008': list([
+      dict({
+        'ind1': None,
+        'ind2': None,
+        'subfields': list([
+        ]),
+        'tag': '008',
+        'value': '1234567890123456789012345678901234567890',
+      }),
+    ]),
+    '100': list([
+      dict({
+        'ind1': '1',
+        'ind2': ' ',
+        'subfields': list([
+          dict({
+            'code': 'a',
+            'value': 'Novak, Jan',
+          }),
+          dict({
+            'code': 'd',
+            'value': '1970-',
+          }),
+          dict({
+            'code': 'e',
+            'value': 'author',
+          }),
+        ]),
+        'tag': '100',
+      }),
+    ]),
+    '245': list([
+      dict({
+        'ind1': '1',
+        'ind2': '0',
+        'subfields': list([
+          dict({
+            'code': 'a',
+            'value': 'Deterministic snapshots',
+          }),
+          dict({
+            'code': 'c',
+            'value': 'Snapshot Tester',
+          }),
+        ]),
+        'tag': '245',
+      }),
+    ]),
+  })
+# ---
+# name: test_render_marc_text_snapshot
+  '''
+       008                 1234567890123456789012345678901234567890
+       100                1  |a Novak, Jan |d 1970- |e author
+       245                10 |a Deterministic snapshots |c Snapshot Tester
+  '''
+# ---
+# name: test_select_best_candidates_snapshot
+  dict({
+    '100': list([
+      dict({
+        'candidates': list([
+          dict({
+            'MARC_representation': dict({
+              'ind1': '1',
+              'ind2': ' ',
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Novak, Jan',
+                }),
+                dict({
+                  'code': 'e',
+                  'value': 'author',
+                }),
+              ]),
+            }),
+            'id': 'cand-100-a',
+            'score': 0.42,
+          }),
+          dict({
+            'MARC_representation': dict({
+              'ind1': '1',
+              'ind2': ' ',
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Novak, Jan',
+                }),
+                dict({
+                  'code': 'd',
+                  'value': '1970-',
+                }),
+                dict({
+                  'code': 'e',
+                  'value': 'author',
+                }),
+              ]),
+            }),
+            'id': 'cand-100-b',
+            'score': 0.95,
+          }),
+        ]),
+        'id': 'field-100-main-author',
+        'selected_candidate_id': 'cand-100-b',
+      }),
+    ]),
+    '245': list([
+      dict({
+        'candidates': list([
+          dict({
+            'MARC_representation': dict({
+              'ind1': '1',
+              'ind2': '0',
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Deterministic snapshots',
+                }),
+                dict({
+                  'code': 'c',
+                  'value': 'Snapshot Tester',
+                }),
+              ]),
+            }),
+            'id': 'cand-245-a',
+            'score': 0.88,
+          }),
+        ]),
+        'id': 'field-245-title',
+        'selected_candidate_id': 'cand-245-a',
+      }),
+    ]),
+    '260': list([
+      dict({
+        'candidates': list([
+        ]),
+        'id': 'field-260-empty',
+        'selected_candidate_id': None,
+      }),
+    ]),
+  })
+# ---

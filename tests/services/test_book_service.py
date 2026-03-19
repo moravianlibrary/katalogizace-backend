@@ -1,0 +1,414 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from app.exceptions import (
+    BatchNotFoundError,
+    BookDeletionError,
+    BookNoImagesError,
+    BookNotFoundError,
+    BookProcessingIncompleteError,
+    CandidateNotFoundError,
+    ImageNotFoundError,
+)
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.image import PageType
+from app.schemas.workflow.provenance import Step, StepKind
+from app.schemas.workflow.state import ProcessState, RecordState
+from app.services.book_service import BookService, common_settings
+
+
+def make_book(
+    *,
+    book_id: int = 1,
+    batch_id: int = 2,
+    process_state: ProcessState = ProcessState.CREATED,
+    record_state: RecordState = RecordState.NEW,
+    images_bucket: str | None = None,
+    images: list[object] | None = None,
+    warnings: list[str] | None = None,
+    provenance: dict | None = None,
+    hatchet_workflow_id: str | None = None,
+    error_message: str | None = None,
+    title: str | None = None,
+    author: str | None = None,
+    year_of_publishing: int | None = None,
+    created_by: str | None = "owner@example.com",
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=book_id,
+        batch_id=batch_id,
+        created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        modified_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+        title=title,
+        author=author,
+        year_of_publishing=year_of_publishing,
+        created_by=created_by,
+        process_state=process_state,
+        record_state=record_state,
+        images=images or [],
+        warnings=[SimpleNamespace(warning=warning) for warning in (warnings or [])],
+        hatchet_workflow_id=hatchet_workflow_id,
+        error_message=error_message,
+        extracted_MARC_record=None,
+        images_bucket=images_bucket or common_settings.book_images_bucket,
+        existing_MARC_records=[],
+        last_edited_record=None,
+        provenance=provenance or {},
+    )
+
+
+@pytest.fixture
+def repo() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def warning_repo() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def image_service() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.fixture
+def s3_client() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def service(
+    repo: AsyncMock,
+    warning_repo: AsyncMock,
+    s3_client: MagicMock,
+    image_service: AsyncMock,
+) -> BookService:
+    return BookService(
+        book_repository=repo,
+        warning_repository=warning_repo,
+        s3_storage_client=s3_client,
+        image_service=image_service,
+    )
+
+
+@pytest.fixture
+def batch_service() -> AsyncMock:
+    return AsyncMock()
+
+
+@pytest.mark.asyncio
+async def test_get_books_paginated_returns_book_infos_and_pagination_flags(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_books_paginated.return_value = (
+        [
+            make_book(book_id=10),
+            make_book(book_id=11),
+        ],
+        3,
+    )
+
+    books, total, has_next, has_prev = await service.get_books_paginated(
+        page=2,
+        page_size=1,
+        process_state=ProcessState.CREATED,
+        record_state=RecordState.NEW,
+        batch_id=99,
+    )
+
+    assert total == 3
+    assert has_next is True
+    assert has_prev is True
+    assert [book.book_id for book in books] == [10, 11]
+    repo.get_books_paginated.assert_awaited_once_with(
+        2,
+        1,
+        batch_id=99,
+        process_state=ProcessState.CREATED,
+        record_state=RecordState.NEW,
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_book_by_id_returns_none_when_missing(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = None
+
+    book = await service.get_book_by_id(495734)
+
+    assert book is None
+
+
+@pytest.mark.asyncio
+async def test_create_book_raises_when_batch_missing(
+    service: BookService, batch_service: AsyncMock
+) -> None:
+    batch_service.get_batch_by_id.return_value = None
+
+    with pytest.raises(BatchNotFoundError):
+        await service.create_book(7, batch_service)
+
+
+@pytest.mark.asyncio
+async def test_create_book_uses_repository_and_returns_book_record(
+    service: BookService, repo: AsyncMock, batch_service: AsyncMock
+) -> None:
+    batch_service.get_batch_by_id.return_value = SimpleNamespace(id=5)
+    repo.create_book.return_value = make_book(book_id=123, batch_id=5)
+
+    created = await service.create_book(5, batch_service, auto_commit=False)
+
+    assert created.book_id == 123
+    assert created.batch_id == 5
+    repo.create_book.assert_awaited_once_with(
+        batch_id=5,
+        created_by=None,
+        images_bucket=common_settings.book_images_bucket,
+        auto_commit=False,
+    )
+
+
+@pytest.mark.asyncio
+async def test_update_book_process_state_returns_transformed_book(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.update_book_process_state.return_value = make_book(
+        book_id=8,
+        process_state=ProcessState.FAILED,
+        error_message="boom",
+    )
+
+    updated = await service.update_book_process_state(8, ProcessState.FAILED, "boom")
+
+    assert updated is not None
+    assert updated.book_id == 8
+    assert updated.process_state == ProcessState.FAILED
+    assert updated.error_message == "boom"
+
+
+@pytest.mark.asyncio
+async def test_start_book_workflow_raises_when_no_images_are_available(
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=15, images_bucket="images")
+    s3_client.list_book_images.return_value = []
+
+    with pytest.raises(BookNoImagesError):
+        await service.start_book_workflow(15)
+
+
+@pytest.mark.asyncio
+async def test_start_book_workflow_schedules_book_and_persists_workflow_id(
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=21, batch_id=4)
+    s3_client.list_book_images.return_value = ["21/raw/1.jpg"]
+    update_workflow = AsyncMock()
+
+    with (
+        patch.object(service, "update_hatchet_workflow_id", update_workflow),
+        patch.dict(
+            "sys.modules",
+            {
+                "app.workflows.workflow": SimpleNamespace(
+                    digitization_workflow=SimpleNamespace(
+                        run_no_wait=MagicMock(
+                            return_value=SimpleNamespace(workflow_run_id="wf-321")
+                        )
+                    )
+                )
+            },
+        ),
+    ):
+        response = await service.start_book_workflow(21)
+
+    assert response.book_id == 21
+    assert response.process_state == ProcessState.SCHEDULED
+    assert response.hatchet_workflow_id == "wf-321"
+    update_workflow.assert_awaited_once_with(21, "wf-321", ProcessState.SCHEDULED)
+
+
+@pytest.mark.asyncio
+async def test_get_candidate_provenance_returns_steps_for_completed_book(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=30,
+        process_state=ProcessState.COMPLETED,
+        provenance={
+            "245_a": [
+                {"kind": StepKind.EXTRACTION.value, "description": "extraction output"}
+            ]
+        },
+    )
+
+    response = await service.get_candidate_provenance(30, "245_a")
+
+    assert response.book_id == 30
+    assert response.candidate_id == "245_a"
+    assert response.provenance == [
+        Step(kind=StepKind.EXTRACTION, description="extraction output")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_candidate_provenance_raises_when_processing_not_complete(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=30,
+        process_state=ProcessState.IN_PROGRESS,
+    )
+
+    with pytest.raises(BookProcessingIncompleteError):
+        await service.get_candidate_provenance(30, "245_a")
+
+
+@pytest.mark.asyncio
+async def test_get_candidate_provenance_raises_when_candidate_missing(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=30,
+        process_state=ProcessState.READY,
+        provenance={},
+    )
+
+    with pytest.raises(CandidateNotFoundError):
+        await service.get_candidate_provenance(30, "245_a")
+
+
+@pytest.mark.asyncio
+async def test_get_book_result_returns_batch_name_for_completed_book(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=41,
+        batch_id=9,
+        process_state=ProcessState.READY,
+        title="Title",
+        author="Author",
+    )
+    repo.get_batch_name_for_book.return_value = "Batch 9"
+
+    result = await service.get_book_result(41)
+
+    assert result.book_id == 41
+    assert result.batch_name == "Batch 9"
+    assert result.title == "Title"
+
+
+@pytest.mark.asyncio
+async def test_delete_book_removes_object_storage_payload_after_repository_delete(
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=51)
+    repo.delete_book.return_value = True
+
+    deleted = await service.delete_book(51)
+
+    assert deleted is True
+    s3_client.delete_book_images.assert_called_once_with(51)
+
+
+@pytest.mark.asyncio
+async def test_delete_book_raises_when_repository_delete_fails(
+    service: BookService, repo: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=52)
+    repo.delete_book.return_value = False
+
+    with pytest.raises(BookDeletionError):
+        await service.delete_book(52)
+
+    s3_client.delete_book_images.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_update_book_metadata_flattens_bibliography_fields(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.update_book_extracted_metadata.return_value = make_book(
+        book_id=61,
+        title="The Title",
+        author="Alice, Bob",
+        year_of_publishing=1899,
+    )
+
+    updated = await service.update_book_metadata(
+        61,
+        BibliographyRecord(
+            title="The Title",
+            authors=["Alice", "Bob"],
+            year_of_publishing=1899,
+        ),
+    )
+
+    assert updated is not None
+    assert updated.author == "Alice, Bob"
+    assert updated.year_of_publishing == 1899
+    repo.update_book_extracted_metadata.assert_awaited_once_with(
+        61,
+        "The Title",
+        "Alice, Bob",
+        1899,
+    )
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_uses_fiducial_prefix_for_fiducial_pages(
+    service: BookService,
+    repo: AsyncMock,
+    image_service: AsyncMock,
+    s3_client: MagicMock,
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=71)
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=9,
+        page_type=PageType.FIDUCIAL.value,
+    )
+    s3_client.download_file.return_value = b"jpeg-bytes"
+
+    response = await service.get_book_image(71, 9, thumbnail=False)
+
+    assert response.media_type == "image/jpeg"
+    s3_client.download_file.assert_called_once_with("71/fiducial/9.jpg")
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_raises_when_image_lookup_fails(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=72)
+    image_service.get_image_by_id.return_value = None
+
+    with pytest.raises(ImageNotFoundError):
+        await service.get_book_image(72, 99, thumbnail=False)
+
+
+@pytest.mark.asyncio
+async def test_add_and_remove_book_warning_delegate_to_warning_repository(
+    service: BookService, repo: AsyncMock, warning_repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=81)
+
+    await service.add_book_warning(81, "Needs review")
+    await service.remove_book_warning(81, 3)
+
+    warning_repo.create_warning.assert_awaited_once_with(81, "Needs review")
+    warning_repo.delete_warning.assert_awaited_once_with(81, 3)
+
+
+@pytest.mark.asyncio
+async def test_get_book_warnings_raises_when_book_missing(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = None
+
+    with pytest.raises(BookNotFoundError):
+        await service.get_book_warnings(404)

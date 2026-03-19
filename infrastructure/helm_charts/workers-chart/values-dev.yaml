@@ -1,7 +1,7 @@
-replicaCount: 1
+replicaCount: 2
 image:
   repository: ghcr.io/vojtam/katalogizace-backend
-  tag: "0.8"
+  tag: "20260319-0656"
 imagePullSecret: ghcr-login-secret
 service:
   port: 8000
@@ -9,19 +9,25 @@ service:
 
 selectorLabels:
   app: workers
-mongodb:
-  secretName: mongodb-replica-set-katalogizace-katalogizace-user
-  dbName: katalogizace
-minio:
-  endpoint: "https://minio.katalogizace.svc.cluster.local:443"
-  secretName: minio-credentials-secret
+
+postgresql:
+  secretName: postgresql-cluster-app
+
+s3:
+  internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  secretName: s3-api-creds
+  imagesBucketName: images
+
 hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
   host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
 
 llm:
-  model: "google/gemini-2.5-flash-lite"
+  model: "google/gemini-3.1-flash-lite-preview"
 
 udpipe:
   serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"
+
+anakon:
+  secretName: anakon-secret

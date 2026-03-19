@@ -1,209 +1,120 @@
-# name: Build pipeline
+name: CI/CD Pipeline
 
-# on:
-#   push:
-#     branches: ["dev", "main"]
-#   pull_request:
-#     branches: ["dev", "main"]
+on:
+  push:
+    branches: ["dev", "main"]
+  pull_request:
+    branches: ["dev", "main"]
 
-# env:
-#   REGISTRY: ghcr.io
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: vojtam/katalogizace-backend
 
-# jobs:
-#   detect-changes:
-#     name: Detect Changes
-#     runs-on: ubuntu-latest
-#     outputs:
-#       api-changed: ${{ steps.changes.outputs.api }}
-#       workers-changed: ${{ steps.changes.outputs.workers }}
-#       shared-changed: ${{ steps.changes.outputs.shared }}
-#       helm-changed: ${{ steps.changes.outputs.helm }}
-#     steps:
-#       - uses: actions/checkout@v4
+jobs:
+  build:
+    name: Build and Push Docker Image
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    outputs:
+      image-tag: ${{ steps.vars.outputs.tag }}
+    permissions:
+      contents: read
+      packages: write
 
-#       - uses: dorny/paths-filter@v3
-#         id: changes
-#         with:
-#           filters: |
-#             api:
-#               - 'services/api/**'
-#               - 'services/shared/**'
-#               - 'pyproject.toml'
-#               - 'uv.lock'
-#             workers:
-#               - 'services/workers/**'
-#               - 'services/shared/**'
-#               - 'pyproject.toml'
-#               - 'uv.lock'
-#             shared:
-#               - 'services/shared/**'
-#             helm:
-#               - 'infrastructure/helm_charts/**'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          lfs: true
 
-#   # test-api:
-#   #   name: Test API
-#   #   needs: detect-changes
-#   #   if: needs.detect-changes.outputs.api-changed == 'true' || github.event_name == 'pull_request'
-#   #   runs-on: ubuntu-latest
-#   #   steps:
-#   #     - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-#   #     - name: Install uv
-#   #       uses: astral-sh/setup-uv@v5
-#   #       with:
-#   #         version: "latest"
-#   #         enable-cache: true
+      - name: Login to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: vojtam
+          password: ${{ secrets.GHCR_VOJTAM_SECRET }}
 
-#   #     - name: Set up Python
-#   #       uses: actions/setup-python@v5
-#   #       with:
-#   #         python-version: "3.12"
+      - name: Set Tag
+        id: vars
+        run: echo "tag=$(date +'%Y%m%d-%H%M')" >> $GITHUB_OUTPUT
 
-#   #     - name: Install dependencies
-#   #       run: |
-#   #         uv sync --project services/api
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=${{ steps.vars.outputs.tag }}
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
-#   #     - name: Run tests
-#   #       run: |
-#   #         uv run --project services/api pytest services/api/tests/ --cov=services/api/app --cov-report=xml --cov-report=term
 
-#   #     - name: Upload coverage
-#   #       uses: codecov/codecov-action@v4
-#   #       if: always()
-#   #       with:
-#   #         file: ./coverage.xml
-#   #         flags: api
-#   #         token: ${{ secrets.CODECOV_TOKEN }}
-#   #         fail_ci_if_error: false
+      - name: Build and push Docker image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
 
-#   # lint-api:
-#   #   name: Lint API
-#   #   needs: detect-changes
-#   #   if: needs.detect-changes.outputs.api-changed == 'true' || github.event_name == 'pull_request'
-#   #   runs-on: ubuntu-latest
-#   #   steps:
-#   #     - uses: actions/checkout@v4
+  update-helm:
+    name: Update Helm Charts
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
 
-#   #     - name: Install uv
-#   #       uses: astral-sh/setup-uv@v5
-#   #       with:
-#   #         version: "latest"
-#   #         enable-cache: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
 
-#   #     - name: Set up Python
-#   #       uses: actions/setup-python@v5
-#   #       with:
-#   #         python-version: "3.12"
+      - name: Determine environment
+        id: env
+        run: |
+          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            echo "environment=prod" >> $GITHUB_OUTPUT
+          else
+            echo "environment=dev" >> $GITHUB_OUTPUT
+          fi
 
-#   #     - name: Install dependencies
-#   #       run: |
-#   #         uv sync --project services/api
+      - name: Update image tags in values files
+        run: |
+          ENV=${{ steps.env.outputs.environment }}
+          TAG=${{ needs.build.outputs.image-tag }}
+          echo "Updating environment: $ENV"
+          echo "With tag: $TAG"
+          
+          if [ -z "$TAG" ]; then
+            echo "Error: TAG is empty"
+            exit 1
+          fi
 
-#   #     - name: Run Ruff linter
-#   #       run: |
-#   #         uv run ruff check services/api/
+          # Update API chart
+          sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/api-chart/values-$ENV.yaml
 
-#   #     - name: Run Ruff formatter
-#   #       run: |
-#   #         uv run ruff format --check services/api/
+          # Update Workers chart
+          sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/workers-chart/values-$ENV.yaml
+          
+          echo "Changes detected by git:"
+          git diff infrastructure/helm_charts/
 
-#   #     - name: Run Pyright
-#   #       run: |
-#   #         uv run pyright services/api/
-
-#   build-api:
-#     name: Build API Docker Image
-#     needs: [detect-changes]
-#     if: |
-#       always() &&
-#       needs.detect-changes.outputs.api-changed == 'true' &&
-#       github.event_name == 'push'
-#     runs-on: ubuntu-latest
-#     outputs:
-#       image-tag: ${{ steps.meta.outputs.tags }}
-#       image-digest: ${{ steps.build.outputs.digest }}
-#     steps:
-#       - name: Checkout code
-#         uses: actions/checkout@v4
-
-#       - name: Set up Docker Buildx
-#         uses: docker/setup-buildx-action@v3
-
-#       - name: Login to Container Registry
-#         uses: docker/login-action@v3
-#         with:
-#           registry: ${{ env.REGISTRY }}
-#           username: ${{ github.actor }}
-#           password: ${{ secrets.GHCR_TOKEN }}
-
-#       - name: Extract metadata
-#         id: meta
-#         uses: docker/metadata-action@v5
-#         with:
-#           images: ${{ env.REGISTRY }}/${{ github.repository }}-api
-#           tags: |
-#             type=ref,event=branch
-#             type=sha,prefix={{branch}}-
-#             type=raw,value=latest,enable={{is_default_branch}}
-#             type=raw,value={{date 'YYYYMMDD-HHmm'}}
-
-#       - name: Build and push API Docker image
-#         id: build
-#         uses: docker/build-push-action@v6
-#         with:
-#           context: .
-#           file: ./services/api/Dockerfile
-#           push: true
-#           tags: ${{ steps.meta.outputs.tags }}
-#           labels: ${{ steps.meta.outputs.labels }}
-#           cache-from: type=gha
-#           cache-to: type=gha,mode=max
-#           platforms: linux/amd64
-
-#   build-workers:
-#     name: Build Workers Docker Image
-#     needs: [detect-changes]
-#     if: |
-#       needs.detect-changes.outputs.workers-changed == 'true' &&
-#       github.event_name == 'push'
-#     runs-on: ubuntu-latest
-#     outputs:
-#       image-tag: ${{ steps.meta.outputs.tags }}
-#       image-digest: ${{ steps.build.outputs.digest }}
-#     steps:
-#       - name: Checkout code
-#         uses: actions/checkout@v4
-
-#       - name: Set up Docker Buildx
-#         uses: docker/setup-buildx-action@v3
-
-#       - name: Login to Container Registry
-#         uses: docker/login-action@v3
-#         with:
-#           registry: ${{ env.REGISTRY }}
-#           username: ${{ github.actor }}
-#           password: ${{ secrets.GHCR_TOKEN }}
-
-#       - name: Extract metadata
-#         id: meta
-#         uses: docker/metadata-action@v5
-#         with:
-#           images: ${{ env.REGISTRY }}/${{ github.repository }}-workers
-#           tags: |
-#             type=ref,event=branch
-#             type=sha,prefix={{branch}}-
-#             type=raw,value=latest,enable={{is_default_branch}}
-#             type=raw,value={{date 'YYYYMMDD-HHmm'}}
-
-#       - name: Build and push Workers Docker image
-#         id: build
-#         uses: docker/build-push-action@v6
-#         with:
-#           context: .
-#           file: ./services/workers/Dockerfile
-#           push: true
-#           tags: ${{ steps.meta.outputs.tags }}
-#           labels: ${{ steps.meta.outputs.labels }}
-#           cache-from: type=gha
-#           cache-to: type=gha,mode=max
-#           platforms: linux/amd64
+      - name: Commit and push changes
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add infrastructure/helm_charts/*/values-*.yaml
+          git status
+          git commit -m "chore: update image tags to ${{ needs.build.outputs.image-tag }}" || echo "No changes to commit"
+          git push

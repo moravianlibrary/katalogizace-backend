@@ -1,0 +1,9 @@
+apiVersion: v2
+name: seaweedFS-wrapper
+version: 1.0.0
+dependencies:
+  - name: seaweedfs
+    version: "4.17.0"
+    repository: "https://seaweedfs.github.io/seaweedfs/helm"
+    tags:
+      - seaweedfs

@@ -1,10 +1,10 @@
-from typing import Optional
+from typing import Optional, cast
 from hatchet_sdk import Context
 from datetime import timedelta
-from app.models.catalogues.authority import Role
-from app.models.workflow.context import WorkflowContext
+from app.schemas.catalogues.authority import Role
+from app.schemas.workflow.context import WorkflowContext
 from app.workflows.workflow_services import WorkflowServices
-from app.models.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord
 import logging
 
 import asyncio
@@ -85,7 +85,7 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"SKC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_loc_async():
@@ -101,14 +101,14 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"LOC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_dnb_async():
         # DNB uses SRU
         return await search_with_timeout(
             lambda: search_for_existing_records_DNB(title, authors, year),
-            timeout=60,
+            timeout=30,
         )
 
     async def search_sudoc_async():
@@ -124,7 +124,7 @@ async def search_multiple_catalogues(
                 max_retries=3,
                 operation_name=f"SUDOC search for '{title}'",
             ),
-            timeout=60,
+            timeout=30,
         )
 
     results = await asyncio.gather(
@@ -139,9 +139,10 @@ async def search_multiple_catalogues(
     for catalog_name, records in zip(catalog_names, results):
         if isinstance(records, Exception):
             logger.error(f"Error searching {catalog_name}: {records}", exc_info=records)
-        elif records:
-            logger.info(f"Found {len(records)} records in {catalog_name}")
-            all_existing_records.extend(records)
+        elif isinstance(records, list) and records:
+            records_list = cast(list[ExistingMARCRecord], records)
+            logger.info(f"Found {len(records_list)} records in {catalog_name}")
+            all_existing_records.extend(records_list)
 
     logger.info(
         f"Found {len(all_existing_records)} total existing book records across all catalogs"
@@ -165,27 +166,28 @@ def register(workflow, services: WorkflowServices, parents=None):
                 parent_task_output
             )
             logger.debug("Successfully validated workflow context from parent task")
-        except Exception as e:
-            raise e
+        except Exception:
+            raise
 
         extracted_bib_data = workflow_ctx.raw_extracted_bibliography
+        authors = list(
+            filter(
+                lambda person: Role.AUTHOR in person.roles,
+                workflow_ctx.responsible_persons,
+            )
+        )
+        authors_names = [author.lemmatized_name for author in authors]
+        title = get_title_for_search(workflow_ctx)
+        year = extracted_bib_data.year_of_publishing
+        isbn = extracted_bib_data.isbn
+
+        logger.info(
+            f"Searching for existing records: title='{title}', "
+            f"authors={authors_names}, year={year}, isbn={isbn}"
+        )
+
+        existing_records: list[ExistingMARCRecord] = []
         try:
-            authors = list(
-                filter(
-                    lambda person: Role.AUTHOR in person.roles,
-                    workflow_ctx.responsible_persons,
-                )
-            )
-            authors_names = [author.lemmatized_name for author in authors]
-            title = get_title_for_search(workflow_ctx)
-            year = extracted_bib_data.year_of_publishing
-            isbn = extracted_bib_data.isbn
-
-            logger.info(
-                f"Searching for existing records: title='{title}', "
-                f"authors={authors_names}, year={year}, isbn={isbn}"
-            )
-
             existing_records = await search_multiple_catalogues(
                 services, title, authors_names, year, isbn
             )
@@ -197,19 +199,34 @@ def register(workflow, services: WorkflowServices, parents=None):
                     logger.info(
                         f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
                     )
-                    existing_records = search_multiple_catalogues(
+                    existing_records = await search_multiple_catalogues(
                         services, title_without_subtitle, authors_names, year, isbn
                     )
-
-            if existing_records and isinstance(existing_records, list):
-                await services.db_service.upload_existing_records(
-                    input.book_id, existing_records
-                )
         except Exception as e:
-            logger.error(f"Failed to search for existing records: {e}", exc_info=True)
+            logger.error(
+                "Catalogue search failed for book %s.",
+                input.book_id,
+                e,
+                exc_info=True,
+            )
+
+        if existing_records:
+            try:
+                async with services.db_session_scope() as db_services:
+                    await db_services.book_service.update_existing_records(
+                        input.book_id, existing_records
+                    )
+            except Exception as e:
+                logger.error(
+                    "Failed to persist existing records for book %s: %s",
+                    input.book_id,
+                    e,
+                    exc_info=True,
+                )
+                raise
 
         try:
-            process_people(workflow_ctx, services)
+            await asyncio.to_thread(process_people, workflow_ctx, services)
             logger.info(
                 f"Successfully completed query_catalogues task for book: {input.book_id}"
             )
@@ -218,7 +235,6 @@ def register(workflow, services: WorkflowServices, parents=None):
                 f"Failed to complete query_catalogues task for book {input.book_id}: {e}",
                 exc_info=True,
             )
-            raise e
 
         return workflow_ctx
 

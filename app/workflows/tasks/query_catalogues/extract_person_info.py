@@ -1,10 +1,10 @@
 import re
 import logging
 from typing import Optional, List, Dict, Any, Tuple
-from app.models.catalogues.authority import PersonRecord
-from app.models.MARC.records import (
+from app.schemas.catalogues.authority import PersonRecord
+from app.schemas.MARC.records import (
     ExistingMARCRecord,
-    ExistingMARCRecordNormalField,
+    ExistingMARCRecordDataField,
 )
 
 logger = logging.getLogger(__name__)
@@ -12,37 +12,35 @@ logger = logging.getLogger(__name__)
 YEAR_PATTERN = re.compile(r"\d{4}")
 
 
-def get_special_field(record: ExistingMARCRecord, tag: str) -> Optional[str]:
-    """Get value from a special (control) field."""
-    for field in record.special_fields:
+def get_control_field(record: ExistingMARCRecord, tag: str) -> Optional[str]:
+    """Get value from a control field."""
+    for field in record.control_fields:
         if field.tag == tag:
             return field.value
     return None
 
 
-def get_normal_fields(
+def get_data_fields(
     record: ExistingMARCRecord, tag: str
-) -> List[ExistingMARCRecordNormalField]:
-    """Get all normal (data) fields matching a tag."""
-    return [field for field in record.normal_fields if field.tag == tag]
+) -> List[ExistingMARCRecordDataField]:
+    """Get all data fields matching a tag."""
+    return [field for field in record.data_fields if field.tag == tag]
 
 
-def get_first_normal_field(
+def get_first_data_field(
     record: ExistingMARCRecord, tag: str
-) -> Optional[ExistingMARCRecordNormalField]:
-    """Get the first normal field matching a tag."""
-    fields = get_normal_fields(record, tag)
+) -> Optional[ExistingMARCRecordDataField]:
+    """Get the first data field matching a tag."""
+    fields = get_data_fields(record, tag)
     return fields[0] if fields else None
 
 
-def get_subfield_values(field: ExistingMARCRecordNormalField, code: str) -> List[str]:
+def get_subfield_values(field: ExistingMARCRecordDataField, code: str) -> List[str]:
     """Extract all subfield values for a given code."""
     return [sf.value for sf in field.subfields if sf.code == code]
 
 
-def get_first_subfield(
-    field: ExistingMARCRecordNormalField, code: str
-) -> Optional[str]:
+def get_first_subfield(field: ExistingMARCRecordDataField, code: str) -> Optional[str]:
     """Get the first subfield value for a given code."""
     values = get_subfield_values(field, code)
     return values[0] if values else None
@@ -63,18 +61,18 @@ def extract_identity_fields(
     Returns:
         Tuple of (record_id, record_source, other_ids)
     """
-    record_id = get_special_field(record, "001") or "unknown"
-    record_source = get_special_field(record, "003") or "unknown"
+    record_id = get_control_field(record, "001") or "unknown"
+    record_source = get_control_field(record, "003") or "unknown"
 
     other_ids: List[Dict[str, str]] = []
 
-    for field in get_normal_fields(record, "024"):
+    for field in get_data_fields(record, "024"):
         id_values = get_subfield_values(field, "a")
         source = get_first_subfield(field, "2") or "unknown"
         for value in id_values:
             other_ids.append({"type": source, "value": value})
 
-    for field in get_normal_fields(record, "035"):
+    for field in get_data_fields(record, "035"):
         id_values = get_subfield_values(field, "a")
         for value in id_values:
             other_ids.append({"type": "035", "value": value})
@@ -90,7 +88,7 @@ def extract_name_field(record: ExistingMARCRecord) -> Dict[str, Optional[str]]:
     Returns dict with keys: a (name), q (fuller form), d (dates),
     c (titles/qualifiers), 0 (authority ID), 7 (control number)
     """
-    field_100 = filter(lambda f: f.tag == "100", record.normal_fields)
+    field_100 = filter(lambda f: f.tag == "100", record.data_fields)
     field_100 = next(field_100, None)
     if not field_100:
         logger.warning("No 100 field found in authority record")
@@ -125,7 +123,7 @@ def extract_dates(
     birth: Optional[str] = None
     death: Optional[str] = None
 
-    field_046 = get_first_normal_field(record, "046")
+    field_046 = get_first_data_field(record, "046")
     if field_046:
         birth_subfield = get_first_subfield(field_046, "f")  # Birth date
         if birth_subfield:
@@ -160,7 +158,7 @@ def extract_places(record: ExistingMARCRecord) -> Dict[str, Any]:
         "other": [],  # 370$f - Other associated place
     }
 
-    for field in get_normal_fields(record, "370"):
+    for field in get_data_fields(record, "370"):
         birth_vals = get_subfield_values(field, "a")
         if birth_vals and not places["birth"]:
             places["birth"] = birth_vals[0]  # Take first value
@@ -188,22 +186,22 @@ def extract_demographics(record: ExistingMARCRecord) -> Dict[str, Any]:
     """
     # 374 - Occupation
     occupation = []
-    for field in get_normal_fields(record, "374"):
+    for field in get_data_fields(record, "374"):
         occupation.extend(get_subfield_values(field, "a"))
 
     # 372 - Field of activity
     field_of_activity = []
-    for field in get_normal_fields(record, "372"):
+    for field in get_data_fields(record, "372"):
         field_of_activity.extend(get_subfield_values(field, "a"))
 
     # 377 - Associated language
     languages = []
-    for field in get_normal_fields(record, "377"):
+    for field in get_data_fields(record, "377"):
         languages.extend(get_subfield_values(field, "a"))
 
     # 375 - Gender
     gender: Optional[str] = None
-    field_375 = get_first_normal_field(record, "375")
+    field_375 = get_first_data_field(record, "375")
     if field_375:
         gender = get_first_subfield(field_375, "a")
 
@@ -220,7 +218,7 @@ def extract_demographics(record: ExistingMARCRecord) -> Dict[str, Any]:
 
 
 def extract_name_bundle(
-    field: ExistingMARCRecordNormalField,
+    field: ExistingMARCRecordDataField,
 ) -> Dict[str, Optional[str]]:
     """
     Extract common name subfields from a field (used for 400, 500).
@@ -241,7 +239,7 @@ def extract_name_variants(record: ExistingMARCRecord) -> List[Dict[str, Optional
     Extract name variants from field 400.
     """
     variants = []
-    for field in get_normal_fields(record, "400"):
+    for field in get_data_fields(record, "400"):
         variants.append(extract_name_bundle(field))
 
     return variants
@@ -254,7 +252,7 @@ def extract_related_identities(
     Extract related identities from field 500.
     """
     related = []
-    for field in get_normal_fields(record, "500"):
+    for field in get_data_fields(record, "500"):
         related.append(extract_name_bundle(field))
 
     return related
@@ -265,7 +263,7 @@ def extract_biographical_notes(record: ExistingMARCRecord) -> List[str]:
     Extract biographical notes from field 678.
     """
     notes = []
-    for field in get_normal_fields(record, "678"):
+    for field in get_data_fields(record, "678"):
         notes.extend(get_subfield_values(field, "a"))
 
     return notes
@@ -278,7 +276,7 @@ def extract_sources(record: ExistingMARCRecord) -> List[str]:
     Combines $a (citation) and $b (information found) when both present.
     """
     sources = []
-    for field in get_normal_fields(record, "670"):
+    for field in get_data_fields(record, "670"):
         citation = get_subfield_values(field, "a")
         info_found = get_subfield_values(field, "b")
 
@@ -297,7 +295,7 @@ def extract_external_links(record: ExistingMARCRecord) -> List[str]:
     Extract external URLs from field 856.
     """
     links = []
-    for field in get_normal_fields(record, "856"):
+    for field in get_data_fields(record, "856"):
         links.extend(get_subfield_values(field, "u"))
 
     return links

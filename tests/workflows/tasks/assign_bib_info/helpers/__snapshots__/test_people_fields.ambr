@@ -1,0 +1,173 @@
+# serializer version: 1
+# name: test_process_people_snapshot_author_and_contributor
+  dict({
+    '100': list([
+      dict({
+        'MARC_code': '100',
+        'candidates': list([
+          dict({
+            'MARC_representation': dict({
+              'ind1': None,
+              'ind2': None,
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Novak, Jan',
+                }),
+                dict({
+                  'code': '4',
+                  'value': 'aut',
+                }),
+              ]),
+            }),
+            'id': '00000000-0000-0000-0000-000000000001',
+            'is_extracted': True,
+            'provenance': list([
+              dict({
+                'description': 'Jméno Jan Novak extrahováno z fotografií pomocí vLLM. Přiřazení rolí: aut.',
+                'kind': 'extraction',
+              }),
+              dict({
+                'description': 'Lemmatizace jména Jan Novak na Jan Novak.',
+                'kind': 'normalization',
+              }),
+              dict({
+                'description': 'Přiřazení MARC pole 100 pro osobu Jan Novak s rolemi: aut.',
+                'kind': 'assignment',
+              }),
+              dict({
+                'description': 'Převedení jména Jan Novak na autorskou formu Novak, Jan.',
+                'kind': 'normalization',
+              }),
+            ]),
+            'score': 0.75,
+            'scoring_features': dict({
+            }),
+          }),
+        ]),
+        'flags': list([
+        ]),
+        'id': 'person-author-main',
+        'repeatable': False,
+        'selected_candidate_id': None,
+        'stage': 'draft',
+      }),
+    ]),
+    '700': list([
+      dict({
+        'MARC_code': '700',
+        'candidates': list([
+          dict({
+            'MARC_representation': dict({
+              'ind1': None,
+              'ind2': None,
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Prekladatelova, Anna',
+                }),
+                dict({
+                  'code': '7',
+                  'value': 'nkc12345',
+                }),
+                dict({
+                  'code': '4',
+                  'value': 'trl',
+                }),
+              ]),
+            }),
+            'id': '00000000-0000-0000-0000-000000000002',
+            'is_extracted': True,
+            'provenance': list([
+              dict({
+                'description': 'Jméno Anna Prekladatelova extrahováno z fotografií pomocí vLLM. Přiřazení rolí: trl.',
+                'kind': 'extraction',
+              }),
+              dict({
+                'description': 'Lemmatizace jména Anna Prekladatelova na Anna Prekladatelova.',
+                'kind': 'normalization',
+              }),
+              dict({
+                'description': 'Přiřazení MARC pole 700 pro osobu Anna Prekladatelova s rolemi: trl.',
+                'kind': 'assignment',
+              }),
+              dict({
+                'description': 'Převedení jména Anna Prekladatelova na autorskou formu Prekladatelova, Anna.',
+                'kind': 'normalization',
+              }),
+            ]),
+            'score': 0.75,
+            'scoring_features': dict({
+            }),
+          }),
+        ]),
+        'flags': list([
+        ]),
+        'id': 'person-translator',
+        'repeatable': True,
+        'selected_candidate_id': None,
+        'stage': 'draft',
+      }),
+    ]),
+  })
+# ---
+# name: test_process_people_snapshot_no_authors_only_contributors
+  dict({
+    '700': list([
+      dict({
+        'MARC_code': '700',
+        'candidates': list([
+          dict({
+            'MARC_representation': dict({
+              'ind1': None,
+              'ind2': None,
+              'subfields': list([
+                dict({
+                  'code': 'a',
+                  'value': 'Editorka, Eva',
+                }),
+                dict({
+                  'code': '7',
+                  'value': 'viaf:987654',
+                }),
+                dict({
+                  'code': '4',
+                  'value': 'edt',
+                }),
+              ]),
+            }),
+            'id': '00000000-0000-0000-0000-000000000001',
+            'is_extracted': True,
+            'provenance': list([
+              dict({
+                'description': 'Jméno Eva Editorka extrahováno z fotografií pomocí vLLM. Přiřazení rolí: edt.',
+                'kind': 'extraction',
+              }),
+              dict({
+                'description': 'Lemmatizace jména Eva Editorka na Eva Editorka.',
+                'kind': 'normalization',
+              }),
+              dict({
+                'description': 'Přiřazení MARC pole 700 pro osobu Eva Editorka s rolemi: edt.',
+                'kind': 'assignment',
+              }),
+              dict({
+                'description': 'Převedení jména Eva Editorka na autorskou formu Editorka, Eva.',
+                'kind': 'normalization',
+              }),
+            ]),
+            'score': 0.75,
+            'scoring_features': dict({
+            }),
+          }),
+        ]),
+        'flags': list([
+        ]),
+        'id': 'person-editor',
+        'repeatable': True,
+        'selected_candidate_id': None,
+        'stage': 'draft',
+      }),
+    ]),
+  })
+# ---

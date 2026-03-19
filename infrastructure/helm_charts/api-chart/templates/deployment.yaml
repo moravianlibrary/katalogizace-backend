@@ -35,40 +35,58 @@ spec:
             drop:
             - ALL
         env:
-        - name: MINIO_ENDPOINT
-          value: {{ if .Values.minio.endpoint }}{{ .Values.minio.endpoint | quote }}{{ else }}{{ printf "minio.%s.svc.cluster.local:443" (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: HATCHET_CLIENT_TLS_STRATEGY
           value: {{ .Values.hatchet.tlsStrategy | quote }}
         - name: HATCHET_CLIENT_HOST
           value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: WEBAPP_URL_CORS
           value: "*"
-        - name: MINIO_ACCESS_KEY
+        - name: ANAKON_ACCESS_KEY
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.minio.secretName }}
-              key: MINIO_ROOT_USER
-        - name: MINIO_SECRET_KEY
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ACCESS_KEY
+        - name: S3_ENDPOINT_INTERNAL
+          value: {{ .Values.s3.internal_endpoint }}
+        - name: S3_ENDPOINT_PUBLIC
+          value: {{ .Values.s3.public_endpoint }}
+        - name: S3_ACCESS_KEY
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.minio.secretName }}
-              key: MINIO_ROOT_PASSWORD
+              name: {{ .Values.s3.secretName }}
+              key: S3_ACCESS_KEY
+        - name: S3_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.s3.secretName }}
+              key: S3_SECRET_KEY
+        - name: S3_BUCKET_NAME
+          value: {{ .Values.s3.imagesBucketName | quote }}
+        - name: POSTGRES_URI
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.postgresql.secretName }}
+              key: uri
         - name: HATCHET_CLIENT_TOKEN
           valueFrom:
             secretKeyRef:
               name: {{ .Values.hatchet.tokenSecretName }}
               key: HATCHET_CLIENT_TOKEN
-        - name: API_AUTH_KEY
+        - name: PASSWD_SECRET_KEY
           valueFrom:
             secretKeyRef:
               name: {{ .Values.apiAuth.secretName }}
-              key: API_AUTH_KEY
-        - name: MONGODB_URI
+              key: PASSWD_SECRET_KEY
+        - name: PASSWD_ALGORITHM
           valueFrom:
             secretKeyRef:
-              name: {{ .Values.mongodb.secretName }}
-              key: connectionString.standard
-        - name: MONGODB_DB
-          value: {{ .Values.mongodb.dbName | quote }}
+              name: {{ .Values.apiAuth.secretName }}
+              key: PASSWD_ALGORITHM
+        - name: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.apiAuth.secretName }}
+              key: PASSWD_ACCESS_TOKEN_EXPIRE_MINUTES
+            
         ports:
         - containerPort: {{ .Values.service.targetPort }}

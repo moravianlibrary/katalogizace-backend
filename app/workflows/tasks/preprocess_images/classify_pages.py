@@ -1,13 +1,15 @@
 from app.utils import encode_image
 from PIL import Image
-from app.models.protocols import LLMClient
+from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionContentPartParam
 from typing import cast
-
-from app.models.workflow.image import (
+from app.schemas.workflow.image import (
+    BookImagesClassificationLLMList,
     BookImagesClassificationList,
     BookImage,
 )
+from .image_utils import pil_image_to_opencv, detect_apriltag
+import cv2
 
 prompt_classification = """
 You are a bibliographic expert helping to digitize books. You will receive a few images from a single book. The images generally correspond to: Front Cover, Title Page, Impressum, Table of Contents, and the Last Numbered Page—but they may be in mixed order or some may be missing.
@@ -35,10 +37,24 @@ respond in JSON format containing "image_classification" field (list of identifi
 """
 
 
+def contains_fiducial_mark(image: Image.Image) -> bool:
+    opencv_image = pil_image_to_opencv(image)
+    gray_img = cv2.cvtColor(opencv_image, cv2.COLOR_BGR2GRAY)
+    corners, ids, _ = detect_apriltag(gray_img)
+    return bool(corners and ids)
+
+
+def find_img_with_fiducial_mark(images: list[Image.Image]) -> int | None:
+    for i, pil_image in enumerate(images):
+        if contains_fiducial_mark(pil_image):
+            return i
+    return None
+
+
 def classify_images(
     images: list[Image.Image], llm_client: LLMClient, model: str
 ) -> BookImagesClassificationList:
-    base64_imgs = [encode_image(img) for img in images]
+    base64_imgs = [encode_image(image) for image in images]
 
     content: list[ChatCompletionContentPartParam] = [
         {"type": "text", "text": prompt_classification},
@@ -61,24 +77,28 @@ def classify_images(
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=BookImagesClassificationList,
+            response_format=BookImagesClassificationLLMList,
             temperature=0.1,
         )
         result_obj = cast(BookImagesClassificationList, result_obj)
-    except Exception as e:
-        raise e
+    except Exception:
+        raise
     return result_obj
 
 
 def assign_page_types(
-    page_images_names: list[str],
+    page_images_names: list[int],
     classification: BookImagesClassificationList,
 ) -> list[BookImage]:
+    from app.schemas.workflow.image import PageType
+
     page_types = []
-    for image_name, page_type in zip(
+    for img_id, page_type_str in zip(
         page_images_names, classification.image_classification
     ):
-        page_type = BookImage(image_id=image_name, page_type=page_type)
+        # Convert string to PageType enum
+        page_type_enum = PageType(page_type_str) if page_type_str else None
+        page_type = BookImage(image_id=img_id, page_type=page_type_enum)
         page_types.append(page_type)
 
     return page_types

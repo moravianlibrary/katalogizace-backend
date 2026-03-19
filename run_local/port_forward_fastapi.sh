@@ -1,5 +1,13 @@
 #!/bin/sh
 
-POD_NAME=$(kubectl get pods --n katalogizace -l "app=backend" -o jsonpath="{.items[0].metadata.name}")
+set -euo pipefail
 
-kubectl port-forward $POD_NAME 8000:8000
+PODS=$(kubectl get pods -n katalogizace -l "app=backend" -o jsonpath='{.items[*].metadata.name}')
+POD_NAME=${PODS%% *}
+
+if [ -z "$POD_NAME" ]; then
+  echo "No backend pod found in namespace katalogizace" >&2
+  exit 1
+fi
+
+kubectl port-forward -n katalogizace "$POD_NAME" 8000:8000

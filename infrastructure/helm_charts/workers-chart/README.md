@@ -47,7 +47,8 @@ hatchet:
   host: "hatchet-dev-engine.katalogizace.svc.cluster.local:7070"
 
 llm:
-  model: "google/gemini-2.5-flash-lite"
+  model: "google/gemini-3.1-flash-lite-preview"
+
 
 udpipe:
   serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"

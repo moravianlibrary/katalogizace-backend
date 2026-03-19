@@ -1,88 +1,100 @@
-import os
-from openai import OpenAI
-from app.minio_storage.MinIOClient import MinIOClient
-from pymongo import AsyncMongoClient
-from typing import Iterable, Callable, TypeVar
-from openai.types.chat import ChatCompletionMessageParam
 import logging
-from app.db.db_operations import DBBookService
-from app.workflows.connection_pool import Z3950ConnectionPool
-from PyZ3950 import zoom
-import time
+from dataclasses import dataclass
+from contextlib import asynccontextmanager
+from typing import Iterable, Callable, TypeVar, AsyncIterator
+import stamina
+from openai import OpenAI
+from openai.types.chat import ChatCompletionMessageParam
 from pydantic import BaseModel
-from .config import LibraryConfig
-import polars as pl
-from pathlib import Path
-
-###### Local .env loading ######
-# Load .env_local from project root
-from dotenv import load_dotenv
-
-env_path = Path(__file__).parent.parent.parent / ".env_local"
-if env_path.exists():
-    load_dotenv(env_path)
-##################################
+from PyZ3950 import zoom
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.object_storage.S3Client import S3Client
+from app.repositories.book_repository import BookRepository
+from app.repositories.image_repository import ImageRepository
+from app.repositories.warning_repository import WarningRepository
+from app.repositories.city_marc_repository import CityMARCRepository
+from app.services.book_service import BookService
+from app.services.image_service import ImageService
+from app.workflows.connection_pool import Z3950ConnectionPool
+from app.core.database.db import AsyncSessionLocal
+from app.core.settings import (
+    get_common_settings,
+    get_workflow_settings,
+    get_library_settings,
+)
 
 logger = logging.getLogger(__name__)
+common_settings = get_common_settings()
+workflow_settings = get_workflow_settings()
+
 
 T = TypeVar("T")
+
+
+@dataclass
+class WorkflowDbServices:
+    session: AsyncSession
+    book_service: BookService
+    image_service: ImageService
+    city_marc_repository: CityMARCRepository
+    warning_repository: WarningRepository
 
 
 class WorkflowServices:
     def __init__(self):
         self._cities_MARC_lookup = None  # lazy loaded when first accessed
-        self.vision_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
-        self.text_model = os.getenv("API_MODEL", "qwen/qwen2.5-vl-7b")
-        self.library_config = LibraryConfig()
-        self.udpipe_service_url = os.getenv(
-            "UDPIPE_SERVICE_URL", "http://localhost:8001"
-        )
-        self.storage = MinIOClient(
-            endpoint_url=os.getenv("MINIO_ENDPOINT"),
-            access_key=os.getenv("MINIO_ACCESS_KEY"),
-            secret_key=os.getenv("MINIO_SECRET_KEY"),
+        self.vision_model = workflow_settings.api_model
+        self.text_model = workflow_settings.api_model
+        self.library_config = get_library_settings()
+        self.udpipe_service_url = workflow_settings.udpipe_service_url
+        self.storage = S3Client(
+            endpoint_url=common_settings.s3_endpoint_internal,
+            access_key=common_settings.s3_access_key,
+            secret_key=common_settings.s3_secret_key,
+            bucket_name=common_settings.s3_bucket_name,
         )
 
         self.llm_api = LLMAdapter(
             OpenAI(
-                base_url=os.getenv("API_BASE_URL", "http://localhost:1234/v1"),
-                api_key=os.getenv("API_KEY", "lm-studio"),
+                base_url=workflow_settings.api_base_url,
+                api_key=workflow_settings.api_key,
             )
         )
-
-        mongodb_uri = os.getenv(
-            "MONGODB_URI",
-            "mongodb://katalogizace:your-password@mongodb:27017/katalogizace",
-        )
-        db_client = AsyncMongoClient(
-            mongodb_uri,
-            serverSelectionTimeoutMS=5000,
-            uuidRepresentation="standard",
-            # tls=True,
-            # tlsAllowInvalidCertificates=False,
-            # tlsCAFile=certifi.where(),
-        )
-
-        mongodb_db = os.getenv("MONGODB_DB", "katalogizace_db")
-        db = db_client.get_database(mongodb_db)
-        self.db_service = DBBookService(db)
 
         self.connection_pool = Z3950ConnectionPool()
 
-    @property
-    def cities_MARC_lookup(self) -> pl.DataFrame:
-        """Lazy-loaded cities MARC lookup DataFrame"""
-        if self._cities_MARC_lookup is None:
-            import polars as pl
+    @asynccontextmanager
+    async def db_session_scope(self) -> AsyncIterator[WorkflowDbServices]:
+        session = AsyncSessionLocal()
+        try:
+            book_repository = BookRepository(db=session)
+            image_repository = ImageRepository(db=session)
+            warning_repository = WarningRepository(db=session)
+            city_marc_repository = CityMARCRepository(db=session)
 
-            static_data_path = (
-                Path(__file__).parent.parent
-                / "static_data"
-                / "cities_marc_lookup_expanded.csv"
+            image_service = ImageService(image_repository=image_repository)
+
+            book_service = BookService(
+                book_repository=book_repository,
+                warning_repository=warning_repository,
+                s3_storage_client=self.storage,
+                image_service=image_service,
+                presign_s3_storage_client=None,
             )
-            print(f"Loading cities MARC lookup from {static_data_path}")
-            self._cities_MARC_lookup = pl.read_csv(static_data_path)
-        return self._cities_MARC_lookup
+
+            yield WorkflowDbServices(
+                session=session,
+                book_service=book_service,
+                image_service=image_service,
+                city_marc_repository=city_marc_repository,
+                warning_repository=warning_repository,
+            )
+        finally:
+            await session.close()
+
+    async def close(self):
+        """Close shared resources"""
+        self.connection_pool.close_all()
 
     def get_aut_connection(self):
         """Get AUT connection from pool"""
@@ -105,34 +117,30 @@ class WorkflowServices:
     def with_z3950_retry(
         self,
         operation: Callable[[], T],
-        max_retries: int = 3,
+        max_retries: int = 2,
         initial_delay: float = 1.0,
         operation_name: str = "Z39.50 operation",
     ) -> T:
-        last_exception = None
-        delay = initial_delay
+        try:
+            for attempt in stamina.retry_context(
+                on=(zoom.ConnectionError, zoom.UnexpectedCloseError),
+                attempts=max_retries + 1,
+                wait_initial=initial_delay,
+                wait_exp_base=2,
+                wait_jitter=0.0,
+            ):
+                with attempt:
+                    return operation()
+        except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
+            logger.error(
+                f"{operation_name} failed after {max_retries + 1} attempts: {e}"
+            )
+            raise
+        except Exception as e:
+            logger.error(f"{operation_name} failed with non-retryable error: {e}")
+            raise
 
-        for attempt in range(max_retries + 1):
-            try:
-                return operation()
-            except (zoom.ConnectionError, zoom.UnexpectedCloseError) as e:
-                last_exception = e
-                if attempt < max_retries:
-                    logger.warning(
-                        f"{operation_name} failed (attempt {attempt + 1}/{max_retries + 1}): {e}. "
-                        f"Retrying in {delay}s..."
-                    )
-                    time.sleep(delay)
-                    delay *= 2
-                else:
-                    logger.error(
-                        f"{operation_name} failed after {max_retries + 1} attempts: {e}"
-                    )
-            except Exception as e:
-                logger.error(f"{operation_name} failed with non-retryable error: {e}")
-                raise
-
-        raise last_exception  # type: ignore
+        raise RuntimeError("Retry context exited without returning or raising")
 
     def close_connections(self):
         """close all z39.50 connections"""
@@ -140,6 +148,9 @@ class WorkflowServices:
 
 
 class LLMAdapter:
+    STRUCTURED_OUTPUT_MAX_RETRIES = 2
+    STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS = 0.5
+
     def __init__(self, openai_client: OpenAI):
         """
 
@@ -181,29 +192,42 @@ class LLMAdapter:
         temperature: float = 0.1,
     ) -> BaseModel:
         logger.info(f"Calling LLM API with model: {model}")
+        retries = self.STRUCTURED_OUTPUT_MAX_RETRIES
 
         try:
-            completion = self.client.beta.chat.completions.parse(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-                response_format=response_format,
-            )
-
-            usage = getattr(completion.usage, "total_tokens", "unknown")
-            logger.info(f"Structured LLM call successful. Tokens used: {usage}")
-
-            parsed_response = completion.choices[0].message.parsed
-
-            if not parsed_response:
-                if completion.choices[0].message.refusal:
-                    raise ValueError(
-                        f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+            for attempt in stamina.retry_context(
+                on=Exception,
+                attempts=retries + 1,
+                wait_initial=self.STRUCTURED_OUTPUT_RETRY_DELAY_SECONDS,
+                wait_exp_base=2,
+                wait_jitter=0.0,
+            ):
+                with attempt:
+                    completion = self.client.beta.chat.completions.parse(
+                        model=model,
+                        messages=messages,
+                        temperature=temperature,
+                        response_format=response_format,
                     )
-                raise ValueError("LLM failed to parse structure")
 
-            return parsed_response
+                    usage = getattr(completion.usage, "total_tokens", "unknown")
+                    logger.info(f"Structured LLM call successful. Tokens used: {usage}")
 
+                    parsed_response = completion.choices[0].message.parsed
+
+                    if not parsed_response:
+                        if completion.choices[0].message.refusal:
+                            raise ValueError(
+                                f"Model refused to generate structure: {completion.choices[0].message.refusal}"
+                            )
+                        raise ValueError("LLM failed to parse structure")
+
+                    return parsed_response
         except Exception as e:
-            logger.error(f"Structured LLM call failed: {e}", exc_info=True)
+            logger.error(
+                f"Structured LLM call failed after {retries + 1} attempts: {e}",
+                exc_info=True,
+            )
             raise
+
+        raise RuntimeError("Retry context exited without returning or raising")

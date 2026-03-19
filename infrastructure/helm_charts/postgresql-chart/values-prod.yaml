@@ -1,0 +1,49 @@
+type: postgresql
+mode: standalone
+
+cluster:
+  instances: 3
+
+  storage:
+    size: 20Gi
+
+  walStorage:
+    size: 30Gi
+
+  bootstrap:
+    initdb:
+      database: katalogizace
+      owner: katalogizace
+      secret:
+        name: cnpg-app-user
+
+backups:
+  enabled: true
+  provider: s3
+  endpointURL: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  destinationPath: "s3://postgres-backups"
+  retentionPolicy: "30d"
+  endpointCA:
+    create: false
+    name: minio-ca
+    key: ca.crt
+  s3:
+    region: "us-east-1"
+    bucket: "postgres-backups"
+    path: "/prod"
+  secret:
+    create: false
+    name: cnpg-s3-backup-creds
+  wal:
+    compression: gzip
+    encryption: ""
+  data:
+    compression: bzip2
+    encryption: ""
+    immediateCheckpoint: false
+    jobs: 4
+  scheduledBackups:
+    - name: daily-backup
+      schedule: "0 0 1 * * *"
+      backupOwnerReference: self
+      method: barmanObjectStore
