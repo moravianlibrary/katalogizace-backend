@@ -2,9 +2,9 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: ["dev", "main"]
+    branches: ["dev"]
   pull_request:
-    branches: ["dev", "main"]
+    branches: ["dev"]
 
 env:
   REGISTRY: ghcr.io
@@ -52,7 +52,6 @@ jobs:
             type=sha,prefix={{branch}}-
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
-
       - name: Build and push Docker image
         id: build
         uses: docker/build-push-action@v6
@@ -95,7 +94,7 @@ jobs:
           TAG=${{ needs.build.outputs.image-tag }}
           echo "Updating environment: $ENV"
           echo "With tag: $TAG"
-          
+
           if [ -z "$TAG" ]; then
             echo "Error: TAG is empty"
             exit 1
@@ -106,7 +105,7 @@ jobs:
 
           # Update Workers chart
           sed -i "s/tag: .*/tag: \"$TAG\"/" infrastructure/helm_charts/workers-chart/values-$ENV.yaml
-          
+
           echo "Changes detected by git:"
           git diff infrastructure/helm_charts/
 
