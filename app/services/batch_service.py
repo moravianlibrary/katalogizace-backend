@@ -53,11 +53,13 @@ class BatchService:
         new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
 
 
-        await self.batch_membership_repository.set_user_batch_permissions(
+        success = await self.batch_membership_repository.set_user_batch_permissions(
             creator_id,
             new_batch_info.batch_id,
             DEFAULT_BATCH_PERMISSIONS,
         )
+        if not success:
+            raise BatchCreationError("Failed to assign default permissions to batch creator")
 
         return new_batch_info
 
