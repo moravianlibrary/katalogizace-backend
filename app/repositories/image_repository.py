@@ -79,7 +79,7 @@ class ImageRepository:
     async def create_book_images(self, book_id: int, count: int) -> list[Image]:
         """
         Create empty image records for a book and return them with their IDs.
-        Image files should be uploaded to MinIO using these IDs.
+        Image files should be uploaded to S3 using these IDs.
 
         Args:
             book_id: The ID of the book
@@ -89,7 +89,6 @@ class ImageRepository:
             List of created Image objects with their PostgreSQL IDs
         """
 
-        # Create new image records
         new_images = []
         for _ in range(count):
             image = Image(book_id=book_id, page_type=None)
@@ -99,7 +98,6 @@ class ImageRepository:
         # Flush to get IDs without committing
         await self.db.flush()
 
-        # Refresh to ensure IDs are loaded
         for image in new_images:
             await self.db.refresh(image)
 
