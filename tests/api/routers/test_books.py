@@ -1,13 +1,14 @@
 from fastapi.testclient import TestClient
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import ANY, AsyncMock, MagicMock
 
 import pytest
 
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
+from app.exceptions import ImageIDNotFoundInBook
 from app.schemas.user.user import UserInfo, UserRole
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.services.batch_service import BatchService
@@ -214,6 +215,20 @@ def test_delete_book_record_returns_success_message(mocked_book_router):
     assert response.status_code == 200
     assert response.json() == {"result": "Book 42 deleted successfully"}
     book_service.delete_book.assert_awaited_once_with(42)
+
+
+def test_delete_book_image_returns_404_when_image_not_in_book(mocked_book_router):
+    client, book_service, _, image_service, _ = mocked_book_router
+    book_service.delete_book_image.side_effect = ImageIDNotFoundInBook(12, 999)
+
+    response = client.delete("/books/12/999")
+
+    assert response.status_code == 404
+    assert (
+        response.json()["detail"]
+        == "Image with ID 999 does not belong to book with ID 12"
+    )
+    book_service.delete_book_image.assert_awaited_once_with(12, 999, image_service, ANY)
 
 
 def test_upload_book_images_commits_transaction_on_success(mocked_book_router):

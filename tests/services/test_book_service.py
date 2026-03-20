@@ -11,6 +11,7 @@ from app.exceptions import (
     BookNotFoundError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
+    ImageIDNotFoundInBook,
     ImageNotFoundError,
 )
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
@@ -327,6 +328,41 @@ async def test_delete_book_raises_when_repository_delete_fails(
         await service.delete_book(52)
 
     s3_client.delete_book_images.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_delete_book_image_raises_when_image_does_not_belong_to_book(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=53,
+        images=[SimpleNamespace(id=10, page_type=None)],
+    )
+
+    with pytest.raises(ImageIDNotFoundInBook):
+        await service.delete_book_image(53, 99, image_service)
+
+    s3_client.delete_book_image.assert_not_called()
+    image_service.delete_book_image.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_delete_book_image_deletes_when_image_belongs_to_book(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=54,
+        images=[SimpleNamespace(id=11, page_type=None)],
+    )
+    image_service.delete_book_image.return_value = True
+
+    response = await service.delete_book_image(54, 11, image_service)
+
+    assert response.book_id == 54
+    assert response.image_id == 11
+    assert response.deleted is True
+    s3_client.delete_book_image.assert_called_once_with(54, "11")
+    image_service.delete_book_image.assert_awaited_once_with(11)
 
 
 @pytest.mark.asyncio

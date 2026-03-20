@@ -5,7 +5,7 @@ import pytest
 
 from app.exceptions import UserAlreadyExistsError, UserLoginError, UserNotFoundError
 from app.schemas.user.user import UserCreate, UserPermission, UserRole
-from app.services.user_service import DEFAULT_BATCH_PERMISSIONS, UserService
+from app.services.user_service import UserService
 
 
 def make_user(
@@ -72,13 +72,11 @@ async def test_register_user_raises_when_email_exists(
 
 
 @pytest.mark.asyncio
-async def test_register_user_hashes_password_assigns_default_role_and_batch_permissions(
+async def test_register_user_hashes_password_assigns_default_role_only(
     service: UserService, repo: AsyncMock, membership_repo: AsyncMock
 ) -> None:
     repo.get_user_by_email.return_value = None
     repo.create_user.return_value = make_user(user_id=7, email="new@test.com")
-    repo.get_all_batch_ids.return_value = [10, 11]
-    membership_repo.set_user_batch_permissions.return_value = True
 
     with patch("app.services.user_service.get_password_hash", return_value="hashed-x"):
         user = await service.register_user(
@@ -98,14 +96,7 @@ async def test_register_user_hashes_password_assigns_default_role_and_batch_perm
     assert created_payload.full_name == "Brand New"
     assert created_payload.hashed_password == "hashed-x"
     assert created_payload.roles == [UserRole.USER]
-
-    assert membership_repo.set_user_batch_permissions.await_count == 2
-    membership_repo.set_user_batch_permissions.assert_any_await(
-        7, 10, DEFAULT_BATCH_PERMISSIONS
-    )
-    membership_repo.set_user_batch_permissions.assert_any_await(
-        7, 11, DEFAULT_BATCH_PERMISSIONS
-    )
+    membership_repo.set_user_batch_permissions.assert_not_awaited()
 
 
 @pytest.mark.asyncio
