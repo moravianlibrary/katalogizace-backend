@@ -3,6 +3,9 @@
 from pathlib import Path
 import asyncio
 import sys
+import os
+
+from sqlalchemy import select, and_
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
@@ -14,14 +17,21 @@ from app.core.auth import get_password_hash
 from app.core.database.db import AsyncSessionLocal
 
 
+
 async def seed_admin():
-    admin_email = "admin@test.com"
-    admin_full_name = "ADMIN"
-    admin_password = "test"
+    admin_email = os.getenv("ADMIN_EMAIL")
+    admin_full_name = os.getenv("ADMIN_NAME")
+    admin_password = os.getenv("ADMIN_PASSWORD")
+    if admin_email is None or admin_full_name is None or admin_password is None:
+        return
     hashed_password = get_password_hash(admin_password)
     roles_to_seed = ["admin", "user"]
     permissions_to_seed = ["read", "write", "delete", "save"]
     async with AsyncSessionLocal() as session:
+        existing_admin = await session.execute(select(User).where(and_(User.email == admin_email, User.full_name == admin_full_name)))
+        if existing_admin.scalars().all():
+            print("Admin has already been seeded, exiting!")
+            return
         role_objects = []
         for role in roles_to_seed:
             role_obj = Role(name=role)

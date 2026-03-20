@@ -1,9 +1,9 @@
 replicaCount: 1
 env: prod
 image:
-  repository: ghcr.io/vojtam/katalogizace-backend
-  tag: "20260319-1328"
-imagePullSecret: ghcr-login-secret
+  repository: trinera/katalogizace-backend
+  tag: "1.0.0"
+# imagePullSecret: ghcr-login-secret
 service:
   port: 8000
   targetPort: 8000
@@ -16,16 +16,20 @@ ingress:
 
 postgresql:
   secretName: postgresql-cluster-app
-
 apiAuth:
   secretName: api-auth-secret
 s3:
-  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  public_endpoint: "https://ai-katalogizace-s3.service.trinera.cloud"
   secretName: s3-api-creds
   imagesBucketName: images
 hatchet:
   tlsStrategy: none
   tokenSecretName: hatchet-secret
-  host: "hatchet-prod-engine.hatchet-prod.svc.cluster.local:7070"
+  host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
+
 anakon:
   secretName: anakon-secret
+
+admin:
+  secretName: api-admin-seed-secret

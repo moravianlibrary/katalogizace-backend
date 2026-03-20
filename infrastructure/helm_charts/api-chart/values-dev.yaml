@@ -30,3 +30,6 @@ hatchet:
 
 anakon:
   secretName: anakon-secret
+
+admin:
+  secretName: api-admin-seed-secret
