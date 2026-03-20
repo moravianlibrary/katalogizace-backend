@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from unittest.mock import ANY, AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -228,7 +228,7 @@ def test_delete_book_image_returns_404_when_image_not_in_book(mocked_book_router
         response.json()["detail"]
         == "Image with ID 999 does not belong to book with ID 12"
     )
-    book_service.delete_book_image.assert_awaited_once_with(12, 999, image_service, ANY)
+    book_service.delete_book_image.assert_awaited_once_with(12, 999, image_service)
 
 
 def test_upload_book_images_commits_transaction_on_success(mocked_book_router):

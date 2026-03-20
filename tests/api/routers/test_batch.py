@@ -55,13 +55,13 @@ def test_create_batch_not_admin(client: TestClient, non_admin_user_headers):
 
 
 def test_get_batches_admin(
-    client: TestClient, admin_auth_headers, non_admin_user_headers
+    client: TestClient, admin_auth_headers
 ):
     create_batch(client, admin_auth_headers, "test1")
     create_batch(client, admin_auth_headers, "test2")
     create_batch(client, admin_auth_headers, "test3")
 
-    get_batches_response = client.get("/batches/", headers=non_admin_user_headers)
+    get_batches_response = client.get("/batches/", headers=admin_auth_headers)
     assert get_batches_response.status_code == 200
     response_dict = get_batches_response.json()
 
@@ -84,7 +84,7 @@ def test_get_batches_admin_multiple_pages(
 
     get_batches_response = client.get(
         "/batches/",
-        headers=non_admin_user_headers,
+        headers=admin_auth_headers,
         params={"page": page, "page_size": page_size},
     )
     assert get_batches_response.status_code == 200
