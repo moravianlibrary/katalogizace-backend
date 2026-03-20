@@ -5,7 +5,6 @@ from pwdlib import PasswordHash
 from app.core.settings import get_api_auth_settings
 
 password_hash = PasswordHash.recommended()
-auth_settings = get_api_auth_settings()
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -33,6 +32,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
+    auth_settings = get_api_auth_settings()
     encoded_jwt = jwt.encode(
         to_encode,
         auth_settings.passwd_secret_key,
