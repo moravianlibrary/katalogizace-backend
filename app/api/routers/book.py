@@ -176,7 +176,7 @@ async def delete_book_image(
     """
     Delete a single image from an existing book record.
     """
-    return await book_service.delete_book_image(book_id, image_id, image_service, db)
+    return await book_service.delete_book_image(book_id, image_id, image_service)
 
 
 @router.post(
