@@ -39,7 +39,7 @@ WORKDIR /src
 COPY --from=base /src/.venv /src/.venv
 COPY alembic.ini /src/alembic.ini
 COPY app /src/app/
-COPY scripts/seed_roles_permissions.py scripts/seed_cities_marc_lookup_table.py /src/scripts/
+COPY scripts/seed_roles_permissions.py scripts/seed_admin.py scripts/seed_cities_marc_lookup_table.py /src/scripts/
 
 # Create a non-root user
 RUN useradd -m -u 1000 appuser && \
