@@ -32,24 +32,40 @@ async def seed_admin():
         if existing_admin.scalars().all():
             print("Admin has already been seeded, exiting!")
             return
-        role_objects = []
-        for role in roles_to_seed:
-            role_obj = Role(name=role)
-            session.add(role_obj)
-            role_objects.append(role_obj)
 
-        permission_objects = []
-        for permission in permissions_to_seed:
-            perm_obj = Permission(name=permission)
-            session.add(perm_obj)
-            permission_objects.append(perm_obj)
+        existing_roles = await session.execute(
+            select(Role).where(Role.name.in_(roles_to_seed))
+        )
+        existing_permissions = await session.execute(
+            select(Permission).where(Permission.name.in_(permissions_to_seed))
+        )
+        existing_role_names = {role.name for role in existing_roles.scalars()}
+        existing_permission_names = {
+            perm.name for perm in existing_permissions.scalars()
+        }
+        admin_roles = list(existing_roles.scalars())
+        if (not existing_role_names == set(
+            roles_to_seed
+        )) and (not existing_permission_names == set(permissions_to_seed)):
+            role_objects = []
+            for role in roles_to_seed:
+                role_obj = Role(name=role)
+                session.add(role_obj)
+                role_objects.append(role_obj)
+            admin_roles = role_objects
+
+            permission_objects = []
+            for permission in permissions_to_seed:
+                perm_obj = Permission(name=permission)
+                session.add(perm_obj)
+                permission_objects.append(perm_obj)
 
         admin = User(
             email=admin_email,
             full_name=admin_full_name,
             hashed_password=hashed_password,
         )
-        admin.roles = role_objects
+        admin.roles = admin_roles
         session.add(admin)
         await session.commit()
 
