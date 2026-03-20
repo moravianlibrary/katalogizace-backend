@@ -48,7 +48,7 @@ async def create_batch(
     """
     Create a new batch.
     """
-    return await batch_service.create_batch(batch_data, created_by=current_user.email)
+    return await batch_service.create_batch(batch_data, created_by=current_user.email, creator_id=current_user.id)
 
 
 @router.get(

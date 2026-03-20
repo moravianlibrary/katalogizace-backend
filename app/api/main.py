@@ -16,6 +16,7 @@ from app.exceptions import (
     BookNoImagesError,
     UserLoginError,
     WorkflowStartError,
+    ImageIDNotFoundInBook,
     ImageUploadError,
     ImageDeleteError,
     ImageDownloadError,
@@ -108,11 +109,16 @@ async def candidate_not_found_handler(request: Request, exc: CandidateNotFoundEr
 
 
 @app.exception_handler(ImageNotFoundError)
-async def image_not_found_handler(request: Request, exc: ImageNotFoundError):
+@app.exception_handler(ImageIDNotFoundInBook)
+async def image_not_found_handler(
+    request: Request, exc: ImageNotFoundError | ImageIDNotFoundInBook
+):
     return JSONResponse(
         status_code=status.HTTP_404_NOT_FOUND,
         content={"detail": str(exc)},
     )
+
+
 
 
 @app.exception_handler(BookNoImagesError)

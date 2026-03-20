@@ -30,7 +30,7 @@ from app.exceptions import (
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
-    BookDeletionError,
+    BookDeletionError, ImageIDNotFoundInBook,
 )
 from app.workflows.tasks.preprocess_images.classify_pages import contains_fiducial_mark
 from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
@@ -240,11 +240,13 @@ class BookService:
             raise e
 
     async def delete_book_image(
-        self, book_id: int, image_id: int, image_service: ImageService, db
+        self, book_id: int, image_id: int, image_service: ImageService
     ) -> BookImageDeleteResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+        if image_id not in [image_record.image_id for image_record in book.images]:
+            raise ImageIDNotFoundInBook(book_id, image_id)
 
         try:
             self.s3_storage_client.delete_book_image(book_id, str(image_id))

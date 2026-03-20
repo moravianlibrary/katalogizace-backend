@@ -102,6 +102,10 @@ class CandidateNotFoundError(Exception):
             f"Candidate with id {candidate_id} not found in book {book_id}"
         )
 
+class ImageIDNotFoundInBook(Exception):
+    def __init__(self, book_id: int, image_id: int):
+        super().__init__(f"Image with ID {image_id} does not belong to book with ID {book_id}")
+
 
 class ImageNotFoundError(Exception):
     """Raised when an image is not found in storage."""

@@ -44,7 +44,7 @@ class BatchService:
         self.user_repository = user_repository
         self.batch_membership_repository = batch_membership_repository
 
-    async def create_batch(self, batch_data: BatchCreate, created_by: str) -> BatchInfo:
+    async def create_batch(self, batch_data: BatchCreate, created_by: str, creator_id: int) -> BatchInfo:
         new_batch = await self.batch_repository.create_batch(
             batch=batch_data, created_by=created_by, state=BatchState.CREATED
         )
@@ -52,14 +52,12 @@ class BatchService:
             raise BatchCreationError("Database insertion failed")
         new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
 
-        # Grant default permissions on newly created batch to all existing users.
-        user_ids = await self.user_repository.get_all_user_ids()
-        for user_id in user_ids:
-            await self.batch_membership_repository.set_user_batch_permissions(
-                user_id,
-                new_batch_info.batch_id,
-                DEFAULT_BATCH_PERMISSIONS,
-            )
+
+        await self.batch_membership_repository.set_user_batch_permissions(
+            creator_id,
+            new_batch_info.batch_id,
+            DEFAULT_BATCH_PERMISSIONS,
+        )
 
         return new_batch_info
 

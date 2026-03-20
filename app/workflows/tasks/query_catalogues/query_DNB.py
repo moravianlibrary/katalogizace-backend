@@ -3,13 +3,15 @@ import logging
 import unicodedata
 from app.schemas.MARC.records import ExistingMARCRecord
 import requests
-import xml.etree.ElementTree as ET
+from lxml import etree as LET
 from app.workflows.tasks.query_catalogues.format_convertors import (
     convert_MARCxml_to_existing_record_model,
 )
 
 
 logger = logging.getLogger(__name__)
+
+DNB_HTTP_TIMEOUT_SECONDS = 10.0
 
 
 def remove_diacritics(input_str: str) -> str:
@@ -21,6 +23,24 @@ def remove_diacritics(input_str: str) -> str:
 
 FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
+
+
+def _parse_remote_xml(
+    xml_content: bytes, source: str
+) -> Optional[LET._Element]:
+    try:
+        parser = LET.XMLParser(
+            resolve_entities=False,
+            no_network=True,
+            load_dtd=False,
+            dtd_validation=False,
+            huge_tree=False,
+            recover=False,
+        )
+        return LET.fromstring(xml_content, parser=parser)
+    except LET.XMLSyntaxError as e:
+        logger.error("Invalid or unsafe XML response from %s: %s", source, e)
+        return None
 
 
 def build_query_str_DNB(
@@ -70,12 +90,18 @@ def search_for_existing_records_all_DNB(
         "maximumRecords": 1,
     }
     try:
-        response = requests.get(base_url, params=params)
+        response = requests.get(
+            base_url,
+            params=params,
+            timeout=DNB_HTTP_TIMEOUT_SECONDS,
+        )
         response.raise_for_status()
     except requests.exceptions.RequestException as e:
         logger.error(f"Error connecting to {source}: {e}")
         return []
-    root = ET.fromstring(response.content)
+    root = _parse_remote_xml(response.content, source)
+    if root is None:
+        return []
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
         "MARC": "http://www.loc.gov/MARC21/slim",
@@ -112,13 +138,19 @@ def search_for_existing_records_DNB(
     logger.info(f"SRU query ({source}): %s", query_str)
 
     try:
-        response = requests.get(base_url, params=params)
+        response = requests.get(
+            base_url,
+            params=params,
+            timeout=DNB_HTTP_TIMEOUT_SECONDS,
+        )
         response.raise_for_status()
     except requests.exceptions.RequestException as e:
         logger.error(f"Error connecting to {source}: {e}")
         return []
 
-    root = ET.fromstring(response.content)
+    root = _parse_remote_xml(response.content, source)
+    if root is None:
+        return []
 
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
@@ -167,13 +199,19 @@ def search_for_existing_records_DNB_paginated(
     logger.info(f"SRU query ({source}): %s (page {page}, limit {limit})", query_str)
 
     try:
-        response = requests.get(base_url, params=params)
+        response = requests.get(
+            base_url,
+            params=params,
+            timeout=DNB_HTTP_TIMEOUT_SECONDS,
+        )
         response.raise_for_status()
     except requests.exceptions.RequestException as e:
         logger.error(f"Error connecting to {source}: {e}")
         return [], query_str, 0
 
-    root = ET.fromstring(response.content)
+    root = _parse_remote_xml(response.content, source)
+    if root is None:
+        return [], query_str, 0
     ns = {
         "sru": "http://www.loc.gov/zing/srw/",
         "MARC": "http://www.loc.gov/MARC21/slim",
