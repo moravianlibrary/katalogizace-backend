@@ -1,3 +1,10 @@
+## 1.1.0
+
+### Security:
+During deployment, a default admin user will be created based on environment variables (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME). New admin will be recreated if email variable changes.
+
+
+
 ## 1.0.0 - 2026-20-03
 The initial release of the AI-assisted cataloguing application.
 
