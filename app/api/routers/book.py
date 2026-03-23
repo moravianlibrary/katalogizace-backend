@@ -5,6 +5,7 @@ from fastapi import (
     Query,
     Depends,
     Request,
+    HTTPException,
     status,
     UploadFile,
 )
@@ -37,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
+MAX_IMAGES_PER_UPLOAD_REQUEST = 10
 
 
 @router.get(
@@ -228,6 +230,14 @@ async def upload_book_images(
     batch_id: Annotated[int, Query(description="Batch ID")],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
+    if len(image_files) > MAX_IMAGES_PER_UPLOAD_REQUEST:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"A maximum of {MAX_IMAGES_PER_UPLOAD_REQUEST} images is allowed per request"
+            ),
+        )
+
     book_id: int | None = None
     uploaded_image_ids: list[int] = []
 

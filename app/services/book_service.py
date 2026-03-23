@@ -9,6 +9,7 @@ from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
 from PIL import Image, ImageOps
+from PIL import UnidentifiedImageError
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
@@ -25,6 +26,9 @@ from app.exceptions import (
     BookNoImagesError,
     WorkflowStartError,
     ImageUploadError,
+    ImageTooLargeError,
+    UnsupportedImageMediaTypeError,
+    InvalidImageContentError,
     ImageDeleteError,
     ImageDownloadError,
     BookProcessingIncompleteError,
@@ -46,6 +50,17 @@ from app.services.image_service import ImageService
 
 logger = logging.getLogger(__name__)
 common_settings = get_common_settings()
+if common_settings.max_image_pixels > 0:
+    Image.MAX_IMAGE_PIXELS = common_settings.max_image_pixels
+
+ALLOWED_UPLOAD_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/tiff",
+    "application/octet-stream",
+}
 
 
 class BookService:
@@ -191,10 +206,33 @@ class BookService:
         if not book:
             raise BookNotFoundError(book_id)
 
+        filename = image_file.filename or "unknown"
+        content_type = image_file.content_type
+        normalized_content_type = (
+            content_type.split(";", 1)[0].strip().lower() if content_type else None
+        )
+        if (
+            normalized_content_type is not None
+            and normalized_content_type not in ALLOWED_UPLOAD_CONTENT_TYPES
+        ):
+            raise UnsupportedImageMediaTypeError(
+                filename=filename,
+                content_type=content_type,
+            )
+
         try:
             content: bytes = await image_file.read()
+            if not content:
+                raise InvalidImageContentError(filename, reason="empty file")
+            if len(content) > common_settings.max_image_upload_bytes:
+                raise ImageTooLargeError(
+                    filename=filename,
+                    size=len(content),
+                    max_size=common_settings.max_image_upload_bytes,
+                )
             image_stream = io.BytesIO(content)
             pil_image = Image.open(image_stream)
+            pil_image.load()
             pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
             is_fiducial = contains_fiducial_mark(pil_image)
             image_stream = io.BytesIO()
@@ -207,7 +245,7 @@ class BookService:
             new_image = await image_service.create_book_image(book.book_id, is_fiducial)
 
             logger.info(
-                f"Uploading image {image_file.filename} to object storage as {new_image.image_id}"
+                f"Uploading image {filename} to object storage as {new_image.image_id}"
             )
 
             try:
@@ -220,9 +258,9 @@ class BookService:
                 )
             except ClientError as e:
                 await db.rollback()
-                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+                logger.error(f"Failed to upload image {filename}: {str(e)}")
                 raise ImageUploadError(
-                    image_file.filename if image_file.filename else "unknown", str(e)
+                    filename, str(e)
                 )
 
             if auto_commit:
@@ -231,11 +269,23 @@ class BookService:
                 book_id=book.book_id, image_id=new_image.image_id
             )
         except Exception as e:
+            if isinstance(
+                e,
+                (
+                    UnidentifiedImageError,
+                    Image.DecompressionBombError,
+                    OSError,
+                    ValueError,
+                ),
+            ):
+                await db.rollback()
+                logger.error(f"Failed to decode image {filename}: {str(e)}")
+                raise InvalidImageContentError(filename, reason="invalid image payload")
             if not isinstance(e, (ImageUploadError, BookNotFoundError)):
                 await db.rollback()
-                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
+                logger.error(f"Failed to upload image {filename}: {str(e)}")
                 raise ImageUploadError(
-                    image_file.filename if image_file.filename else "unknown", str(e)
+                    filename, str(e)
                 )
             raise e
 

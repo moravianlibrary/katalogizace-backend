@@ -29,6 +29,14 @@ class CommonSettings(BaseSettings):
     s3_bucket_name: str = Field(default="images", validation_alias="S3_BUCKET_NAME")
 
     webapp_url_cors: str = Field(default="*", validation_alias="WEBAPP_URL_CORS")
+    max_image_upload_bytes: int = Field(
+        default=25 * 1024 * 1024,
+        validation_alias="MAX_IMAGE_UPLOAD_BYTES",
+    )
+    max_image_pixels: int = Field(
+        default=80_000_000,
+        validation_alias="MAX_IMAGE_PIXELS",
+    )
 
     @field_validator("database_uri", mode="before")
     @classmethod

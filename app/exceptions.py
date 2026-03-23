@@ -57,6 +57,33 @@ class ImageUploadError(Exception):
         super().__init__(f"Failed to upload image {filename}: {reason}")
 
 
+class ImageTooLargeError(ImageUploadError):
+    """Raised when an uploaded image exceeds max allowed size."""
+
+    def __init__(self, filename: str, size: int, max_size: int):
+        self.size = size
+        self.max_size = max_size
+        super().__init__(
+            filename,
+            f"image size {size} bytes exceeds max allowed {max_size} bytes",
+        )
+
+
+class UnsupportedImageMediaTypeError(ImageUploadError):
+    """Raised when uploaded file media type is unsupported."""
+
+    def __init__(self, filename: str, content_type: str):
+        self.content_type = content_type
+        super().__init__(filename, f"unsupported media type '{content_type}'")
+
+
+class InvalidImageContentError(ImageUploadError):
+    """Raised when uploaded file is not a valid image payload."""
+
+    def __init__(self, filename: str, reason: str = "invalid image content"):
+        super().__init__(filename, reason)
+
+
 class ImageDeleteError(Exception):
     """Raised when image deletion fails."""
 

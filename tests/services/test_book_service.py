@@ -1,8 +1,10 @@
+import io
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from starlette.datastructures import UploadFile
 
 from app.exceptions import (
     BatchNotFoundError,
@@ -11,8 +13,11 @@ from app.exceptions import (
     BookNotFoundError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
+    InvalidImageContentError,
     ImageIDNotFoundInBook,
     ImageNotFoundError,
+    ImageTooLargeError,
+    UnsupportedImageMediaTypeError,
 )
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.image import PageType
@@ -59,6 +64,10 @@ def make_book(
         last_edited_record=None,
         provenance=provenance or {},
     )
+
+
+def make_upload_file(data: bytes, filename: str, content_type: str) -> UploadFile:
+    return UploadFile(filename=filename, file=io.BytesIO(data), headers={"content-type": content_type})
 
 
 @pytest.fixture
@@ -172,6 +181,83 @@ async def test_create_book_uses_repository_and_returns_book_record(
         images_bucket=common_settings.book_images_bucket,
         auto_commit=False,
     )
+
+
+@pytest.mark.asyncio
+async def test_upload_book_image_rejects_oversized_payload(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=501)
+    upload = make_upload_file(
+        data=b"a" * 11,
+        filename="oversized.jpg",
+        content_type="image/jpeg",
+    )
+    db = AsyncMock()
+
+    with patch("app.services.book_service.common_settings.max_image_upload_bytes", 10):
+        with pytest.raises(ImageTooLargeError):
+            await service.upload_book_image(501, upload, image_service, db)
+
+    image_service.create_book_image.assert_not_awaited()
+    db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_upload_book_image_rejects_unsupported_media_type(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=502)
+    upload = make_upload_file(
+        data=b"not-used",
+        filename="image.gif",
+        content_type="image/gif",
+    )
+    db = AsyncMock()
+
+    with pytest.raises(UnsupportedImageMediaTypeError):
+        await service.upload_book_image(502, upload, image_service, db)
+
+    image_service.create_book_image.assert_not_awaited()
+    db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_upload_book_image_rejects_empty_payload(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=503)
+    upload = make_upload_file(
+        data=b"",
+        filename="empty.jpg",
+        content_type="image/jpeg",
+    )
+    db = AsyncMock()
+
+    with pytest.raises(InvalidImageContentError):
+        await service.upload_book_image(503, upload, image_service, db)
+
+    image_service.create_book_image.assert_not_awaited()
+    db.rollback.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_upload_book_image_rejects_invalid_image_payload(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=504)
+    upload = make_upload_file(
+        data=b"this-is-not-a-real-image",
+        filename="broken.jpg",
+        content_type="image/jpeg",
+    )
+    db = AsyncMock()
+
+    with pytest.raises(InvalidImageContentError):
+        await service.upload_book_image(504, upload, image_service, db)
+
+    db.rollback.assert_awaited_once()
+    image_service.create_book_image.assert_not_awaited()
 
 
 @pytest.mark.asyncio

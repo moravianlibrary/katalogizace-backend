@@ -18,6 +18,9 @@ from app.exceptions import (
     WorkflowStartError,
     ImageIDNotFoundInBook,
     ImageUploadError,
+    ImageTooLargeError,
+    UnsupportedImageMediaTypeError,
+    InvalidImageContentError,
     ImageDeleteError,
     ImageDownloadError,
     BookProcessingIncompleteError,
@@ -149,8 +152,16 @@ async def workflow_start_error_handler(request: Request, exc: WorkflowStartError
 
 @app.exception_handler(ImageUploadError)
 async def image_upload_error_handler(request: Request, exc: ImageUploadError):
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    if isinstance(exc, ImageTooLargeError):
+        status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    elif isinstance(exc, UnsupportedImageMediaTypeError):
+        status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    elif isinstance(exc, InvalidImageContentError):
+        status_code = status.HTTP_400_BAD_REQUEST
+
     return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        status_code=status_code,
         content={"detail": str(exc)},
     )
 
