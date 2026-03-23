@@ -135,7 +135,7 @@ class S3Client:
             return None
 
     def delete_book_image(self, book_id: int, image_id: str):
-        image_types = ["raw", "processed", "thumbnails"]
+        image_types = ["raw", "processed", "thumbnails", "fiducial"]
         for image_type in image_types:
             object_name = f"{book_id}/{image_type}/{image_id}.jpg"
             try:
