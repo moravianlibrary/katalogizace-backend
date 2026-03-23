@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from botocore.exceptions import ClientError
 from starlette.datastructures import UploadFile
 
 from app.exceptions import (
@@ -14,6 +15,7 @@ from app.exceptions import (
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     InvalidImageContentError,
+    ImageDownloadError,
     ImageIDNotFoundInBook,
     ImageNotFoundError,
     ImageTooLargeError,
@@ -517,6 +519,63 @@ async def test_get_book_image_raises_when_image_lookup_fails(
 
     with pytest.raises(ImageNotFoundError):
         await service.get_book_image(72, 99, thumbnail=False)
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_raises_not_found_when_storage_returns_none(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=720,
+        images=[SimpleNamespace(id=99, page_type=None)],
+    )
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=99,
+        page_type=None,
+    )
+    s3_client.download_file.return_value = None
+
+    with pytest.raises(ImageNotFoundError):
+        await service.get_book_image(720, 99, thumbnail=False)
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_raises_download_error_for_storage_client_errors(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=721,
+        images=[SimpleNamespace(id=7, page_type=None)],
+    )
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=7,
+        page_type=None,
+    )
+    s3_client.download_file.side_effect = ClientError(
+        error_response={"Error": {"Code": "AccessDenied", "Message": "denied"}},
+        operation_name="GetObject",
+    )
+
+    with pytest.raises(ImageDownloadError):
+        await service.get_book_image(721, 7, thumbnail=False)
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_raises_download_error_for_unexpected_storage_failures(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=722,
+        images=[SimpleNamespace(id=8, page_type=None)],
+    )
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=8,
+        page_type=None,
+    )
+    s3_client.download_file.side_effect = RuntimeError("network down")
+
+    with pytest.raises(ImageDownloadError):
+        await service.get_book_image(722, 8, thumbnail=False)
 
 
 @pytest.mark.asyncio

@@ -107,8 +107,17 @@ class S3Client:
         try:
             response = self.client.get_object(Bucket=self.bucket_name, Key=key)
             return response["Body"].read()
-        except Exception:
-            return None
+        except ClientError as e:
+            error_code = e.response.get("Error", {}).get("Code")
+            if error_code in {"NoSuchKey", "404", "NotFound"}:
+                logger.warning(
+                    f"Object not found during download: {key} in bucket {self.bucket_name}"
+                )
+                return None
+            logger.error(
+                f"Failed to download object {key} from bucket {self.bucket_name}: {e}"
+            )
+            raise
 
     def download_image(self, key: str) -> Optional[Image.Image]:
         img_bytes = self.download_file(key)

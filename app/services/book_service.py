@@ -506,17 +506,22 @@ class BookService:
 
         try:
             image_bytes = self.s3_storage_client.download_file(key)
-            if not image_bytes:
-                logger.warning(f"Image not found: {key} for book {book_id}")
-                raise ImageNotFoundError(book_id, key)
-            logger.info(f"Streaming image {key} for book {book_id}")
-            return StreamingResponse(
-                io.BytesIO(image_bytes),
-                media_type="image/jpeg",
-            )
         except ClientError as e:
             logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageDownloadError(book_id, key, str(e))
+        except Exception as e:
+            logger.error(f"Unexpected failure while streaming image for book {book_id}: {str(e)}")
+            raise ImageDownloadError(book_id, key, str(e))
+
+        if image_bytes is None:
+            logger.warning(f"Image not found: {key} for book {book_id}")
+            raise ImageNotFoundError(book_id, key)
+
+        logger.info(f"Streaming image {key} for book {book_id}")
+        return StreamingResponse(
+            io.BytesIO(image_bytes),
+            media_type="image/jpeg",
+        )
 
 
     async def get_book_image_url(
