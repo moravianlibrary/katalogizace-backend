@@ -104,6 +104,14 @@ class WorkflowServices:
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
 
+    def get_MZK01_connection(self):
+        """Get MZK01 connection from pool"""
+        return self.connection_pool.get_connection("aleph.mzk.cz", 9991, "MZK01-UTF")
+
+    def get_MZK03_connection(self):
+        """Get MZK03 connection from pool"""
+        return self.connection_pool.get_connection("aleph.mzk.cz", 9991, "MZK03-UTF")
+
     def get_loc_connection(self):
         """Get LOC connection from pool"""
         return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")

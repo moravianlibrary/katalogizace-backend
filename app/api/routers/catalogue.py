@@ -1,14 +1,11 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from app.api.auth_operations import get_current_user
 from app.api.authz import require_role
 from app.api.deps import (
     get_AUT_zoom_connection,
-    get_LOC_zoom_connection,
-    get_NKC_zoom_connection,
-    get_SKC_zoom_connection,
-    get_SUDOC_zoom_connection,
+    get_bibliographic_zoom_connection,
 )
 from app.api.limiter import limiter
 from app.schemas.api.responses import GetRecordByIdResponse, PaginatedMARCSearchResponse
@@ -126,11 +123,11 @@ def search_provider_records(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
-    provider: BibliographicProvider,
-    skc_connection: Annotated[Connection | None, Depends(get_SKC_zoom_connection)],
-    nkc_connection: Annotated[Connection | None, Depends(get_NKC_zoom_connection)],
-    loc_connection: Annotated[Connection | None, Depends(get_LOC_zoom_connection)],
-    sudoc_connection: Annotated[Connection | None, Depends(get_SUDOC_zoom_connection)],
+    provider: Annotated[
+        BibliographicProvider,
+        Path(description="The provider (Base / Library) you wish to search in"),
+    ],
+    connection: Annotated[Connection | None, Depends(get_bibliographic_zoom_connection)],
     title: Annotated[str | None, Query(description="Book title")] = None,
     authors: Annotated[list[str] | None, Query(description="Author names")] = None,
     year: Annotated[int | None, Query(description="Publication year")] = None,
@@ -144,10 +141,7 @@ def search_provider_records(
         year=year,
         page=page,
         limit=limit,
-        skc_connection=skc_connection,
-        nkc_connection=nkc_connection,
-        loc_connection=loc_connection,
-        sudoc_connection=sudoc_connection,
+        connection=connection,
     )
 
 
@@ -163,14 +157,12 @@ def get_provider_record(
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
     provider: BibliographicProvider,
     record_id: str,
-    skc_connection: Annotated[Connection | None, Depends(get_SKC_zoom_connection)],
-    nkc_connection: Annotated[Connection | None, Depends(get_NKC_zoom_connection)],
+    connection: Annotated[Connection | None, Depends(get_bibliographic_zoom_connection)],
 ):
     return catalogue_service.get_bibliographic_record(
         provider=provider,
         record_id=record_id,
-        skc_connection=skc_connection,
-        nkc_connection=nkc_connection,
+        connection=connection,
     )
 
 

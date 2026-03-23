@@ -222,32 +222,6 @@ def search_for_existing_records_NKC_paginated(
         return [], query_str, 0
 
 
-def search_NKC_by_record_id(
-    connection: zoom.Connection, record_id: str
-) -> Optional[ExistingMARCRecord]:
-    query_str = f"@attr 1=12 {record_id}"  # 1=12 is for record ID (001)
-    query = zoom.Query("PQF", query_str)
-    logger.info(f"PQF query (NKC by record ID): {query_str}")
-
-    try:
-        res = connection.search(query)
-        logger.info(
-            f"Found {len(res)} entries in NKC catalogue for record ID {record_id}"
-        )
-
-        if len(res) > 0:
-            record = res[0]
-            raw_data = record.data
-            existing_MARC_record = parse_raw_record(raw_data, "latin-1", source="NKC")
-            return existing_MARC_record
-
-        return None
-
-    except Exception as e:
-        logger.error(f"Error searching by record ID {record_id}: {e}")
-        return None
-
-
 # conn = zoom.Connection("aleph.nkp.cz", 9991)
 # conn.databaseName = "NKC"
 

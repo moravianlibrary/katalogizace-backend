@@ -32,7 +32,7 @@ def remove_diacritics(input_str: str) -> str:
     )
 
 
-def build_query_str_SKC(
+def build_query_str(
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
     year: Optional[int] = None,
@@ -72,7 +72,7 @@ def build_query_str_SKC(
     return query_str
 
 
-def _build_skc_query_variants(
+def _build_query_variants(
     title: Optional[str], authors: Optional[list[str]], year: Optional[int]
 ) -> list[tuple[str, str]]:
     variants: list[tuple[str, str]] = []
@@ -81,15 +81,15 @@ def _build_skc_query_variants(
         if query_str and query_str not in [q for _, q in variants]:
             variants.append((name, query_str))
 
-    _add_variant("strict", build_query_str_SKC(title, authors, year))
+    _add_variant("strict", build_query_str(title, authors, year))
 
     ascii_title = remove_diacritics(title) if title else title
     ascii_authors = [remove_diacritics(author) for author in authors] if authors else []
-    _add_variant("strict_ascii", build_query_str_SKC(ascii_title, ascii_authors, year))
+    _add_variant("strict_ascii", build_query_str(ascii_title, ascii_authors, year))
 
     _add_variant(
         "phrase_relaxed",
-        build_query_str_SKC(
+        build_query_str(
             title,
             authors,
             year,
@@ -101,7 +101,7 @@ def _build_skc_query_variants(
 
     _add_variant(
         "phrase_relaxed_ascii",
-        build_query_str_SKC(
+        build_query_str(
             ascii_title,
             ascii_authors,
             year,
@@ -114,7 +114,7 @@ def _build_skc_query_variants(
     return variants
 
 
-def _search_skc_with_query_fallback(
+def _search_with_query_fallback(
     connection: zoom.Connection,
     title: Optional[str],
     authors: Optional[list[str]],
@@ -122,7 +122,7 @@ def _search_skc_with_query_fallback(
     source: str = "SKC",
 ):
     last_exception: Optional[Exception] = None
-    variants = _build_skc_query_variants(title, authors, year)
+    variants = _build_query_variants(title, authors, year)
 
     for variant_name, query_str in variants:
         query = zoom.Query("PQF", query_str)
@@ -133,9 +133,7 @@ def _search_skc_with_query_fallback(
         except zoom.Bib1Err as e:
             last_exception = e
             logger.warning(
-                "SKC query variant '%s' failed with Bib1Err: %s",
-                variant_name,
-                e,
+                f"{source} query variant {variant_name} failed with Bib1Err: {e}",
             )
 
     if last_exception:
@@ -143,11 +141,11 @@ def _search_skc_with_query_fallback(
     return [], ""
 
 
-def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
+def validate_isbn(connection: zoom.Connection, isbn: str) -> bool:
     """
-    Validate ISBN by searching the SKC catalog.
+    Validate ISBN by searching the catalog.
 
-    Makes a Z39.50 API call to the SKC catalog to verify the ISBN exists.
+    Makes a Z39.50 API call to the catalog to verify the ISBN exists.
 
     Args:
         isbn: The ISBN to validate (hyphens and spaces will be cleaned)
@@ -155,10 +153,10 @@ def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
     Returns:
         bool: True if found in catalog, False otherwise
     """
-    logger.info(f"Validating ISBN via NKC catalog: {isbn}")
+    logger.info(f"Validating ISBN via catalog: {isbn}")
 
     try:
-        result = search_by_isbn(SKC_connection, isbn)
+        result = search_by_isbn(connection, isbn)
         is_valid = bool(result)
 
         if is_valid:
@@ -176,17 +174,17 @@ def validate_isbn(SKC_connection: zoom.Connection, isbn: str) -> bool:
 
 
 def search_by_isbn(connection: zoom.Connection, isbn: str):
-    """Search NKC catalog by ISBN."""
+    """Search catalog by ISBN."""
     clean_isbn = isbn.replace("-", "").replace(" ", "")
 
     q_isbn = _pqf_term(7, clean_isbn)  # @attr 1=7 is for ISBN
     query = zoom.Query("PQF", q_isbn)
 
-    logger.info("PQF query (SKC by ISBN): %s", q_isbn)
+    logger.info(f"PQF query (by ISBN): {q_isbn}")
 
     try:
         res = connection.search(query)
-        logger.info(f"Found {len(res)} entries in SKC catalogue for ISBN {isbn}")
+        logger.info(f"Found {len(res)} entries in catalogue for ISBN {isbn}")
 
         record_quality_list = []
         record_dicts = []
@@ -211,7 +209,7 @@ def search_by_isbn(connection: zoom.Connection, isbn: str):
     #     connection.close()
 
 
-def search_for_existing_records_SKC(
+def search_for_existing_records(
     connection: zoom.Connection,
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
@@ -233,7 +231,7 @@ def search_for_existing_records_SKC(
                 existing_MARC_record = convert_MARC_dict_to_existing_record_model(
                     record_dict,
                     quality_assessment.record_id,
-                    source="SKC",
+                    source=source,
                     record_assessment_score=quality_assessment.score,
                 )
                 records.append(existing_MARC_record)
@@ -243,11 +241,11 @@ def search_for_existing_records_SKC(
             )
             return records
 
-    res, query_str = _search_skc_with_query_fallback(
+    res, query_str = _search_with_query_fallback(
         connection, title, authors, year, source=source
     )
 
-    logger.info(f"Found {len(res)} entries in the SKC catalogue")
+    logger.info(f"Found {len(res)} entries in the {source} catalogue")
 
     existing_records = []
     if len(res) > 0:
@@ -261,7 +259,7 @@ def search_for_existing_records_SKC(
     return existing_records
 
 
-def search_for_existing_records_SKC_paginated(
+def search_for_existing_records_paginated(
     connection: zoom.Connection,
     title: Optional[str] = None,
     authors: Optional[list[str]] = None,
@@ -273,11 +271,11 @@ def search_for_existing_records_SKC_paginated(
     # - fetch records for the requested page
     # - return records, query_str, total_results
 
-    query_str = build_query_str_SKC(title, authors, year)
+    query_str = build_query_str(title, authors, year)
     results = []
 
     try:
-        res, query_str = _search_skc_with_query_fallback(
+        res, query_str = _search_with_query_fallback(
             connection, title, authors, year, source=source
         )
         logger.info(f"Found: {len(res)} entries in the {source} catalogue")
@@ -309,29 +307,29 @@ def search_for_existing_records_SKC_paginated(
         return [], query_str, 0
 
 
-def search_SKC_by_SYS(
-    connection: zoom.Connection, record_SYS: str
+def search_by_SYS(
+    connection: zoom.Connection, record_SYS: str, source: str = "SKC"
 ) -> Optional[ExistingMARCRecord]:
-    """Search SKC catalog by record SYS (998).
+    """Search the catalog by record SYS (998).
     SKC does not support searching by record ID (001).
     """
     query_str = (
         f"@attr 1=1032 {record_SYS}"  # 1=1032 is for system control number SYS (998)
     )
     query = zoom.Query("PQF", query_str)
-    logger.info(f"PQF query (SKC by record SYS): {query_str}")
+    logger.info(f"PQF query (by record SYS): {query_str}")
     print(query_str)
 
     try:
         res = connection.search(query)
         logger.info(
-            f"Found {len(res)} entries in SKC catalogue for record SYS {record_SYS}"
+            f"Found {len(res)} entries in {source} catalogue for record SYS {record_SYS}"
         )
 
         if len(res) > 0:
             record = res[0]
             raw_data = record.data
-            existing_MARC_record = parse_raw_record(raw_data, "latin-1", source="SKC")
+            existing_MARC_record = parse_raw_record(raw_data, "latin-1", source=source)
             return existing_MARC_record
 
         return None
@@ -341,8 +339,10 @@ def search_SKC_by_SYS(
         return None
 
 
-# conn = zoom.Connection("aleph.nkp.cz", 9991)
-# conn.databaseName = "SKC"
+# from rich import print
+
+# conn = zoom.Connection("aleph.mzk.cz", 9991)
+# conn.databaseName = "MZK01-UTF"
 
 # from app.workflows.tasks.query_catalogues.z39_50_helpers import (
 #     configure_utf8_connection,
@@ -350,5 +350,5 @@ def search_SKC_by_SYS(
 
 # configure_utf8_connection(conn)
 
-# record = search_SKC_by_SYS(conn, "003889800")
-# print(record)
+# records, _, _ = search_for_existing_records_paginated(conn, "Ostrava", source="MZK")
+# print(records)

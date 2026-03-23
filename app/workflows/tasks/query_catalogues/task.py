@@ -11,7 +11,7 @@ import asyncio
 from app.workflows.tasks.query_catalogues.query_SUDOC import (
     search_for_existing_records_SUDOC,
 )
-from .query_SKC import search_for_existing_records_SKC
+from .query_SKC_MZK import search_for_existing_records
 from .query_LOC import search_for_existing_records_LOC
 from .query_DNB import (
     search_for_existing_records_all_DNB as search_for_existing_records_DNB,
@@ -77,13 +77,47 @@ async def search_multiple_catalogues(
     async def search_skc_async():
         def search_skc():
             with services.get_skc_connection() as conn:
-                return search_for_existing_records_SKC(conn, title, authors, year, isbn)
+                return search_for_existing_records(
+                    conn, title, authors, year, isbn, source="SKC"
+                )
 
         return await search_with_timeout(
             lambda: services.with_z3950_retry(
                 search_skc,
                 max_retries=3,
                 operation_name=f"SKC search for '{title}'",
+            ),
+            timeout=30,
+        )
+
+    async def search_MZK01_async():
+        def search_MZK01():
+            with services.get_MZK01_connection() as conn:
+                return search_for_existing_records(
+                    conn, title, authors, year, isbn, source="MZK01"
+                )
+
+        return await search_with_timeout(
+            lambda: services.with_z3950_retry(
+                search_MZK01,
+                max_retries=3,
+                operation_name=f"MZK01 search for '{title}'",
+            ),
+            timeout=30,
+        )
+
+    async def search_MZK03_async():
+        def search_MZK03():
+            with services.get_MZK03_connection() as conn:
+                return search_for_existing_records(
+                    conn, title, authors, year, isbn, source="MZK03"
+                )
+
+        return await search_with_timeout(
+            lambda: services.with_z3950_retry(
+                search_MZK03,
+                max_retries=3,
+                operation_name=f"MZK03 search for '{title}'",
             ),
             timeout=30,
         )
@@ -128,6 +162,8 @@ async def search_multiple_catalogues(
         )
 
     results = await asyncio.gather(
+        search_MZK01_async(),
+        search_MZK03_async(),
         search_skc_async(),
         search_loc_async(),
         search_dnb_async(),
@@ -135,7 +171,7 @@ async def search_multiple_catalogues(
         return_exceptions=True,
     )
 
-    catalog_names = ["SKC", "LOC", "DNB", "SUDOC"]
+    catalog_names = ["MZK01", "MZK03", "SKC", "LOC", "DNB", "SUDOC"]
     for catalog_name, records in zip(catalog_names, results):
         if isinstance(records, Exception):
             logger.error(f"Error searching {catalog_name}: {records}", exc_info=records)

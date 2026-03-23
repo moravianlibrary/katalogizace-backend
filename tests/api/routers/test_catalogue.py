@@ -6,10 +6,7 @@ from fastapi.testclient import TestClient
 from app.api.auth_operations import get_current_user
 from app.api.deps import (
     get_AUT_zoom_connection,
-    get_LOC_zoom_connection,
-    get_NKC_zoom_connection,
-    get_SKC_zoom_connection,
-    get_SUDOC_zoom_connection,
+    get_bibliographic_zoom_connection,
 )
 from app.api.main import app
 from app.schemas.user.user import UserInfo, UserRole
@@ -61,27 +58,25 @@ def mocked_catalogue_router():
     sudoc_connection = object()
     aut_connection = object()
 
-    def override_skc_connection(provider: str):
-        return skc_connection if provider == "skc" else None
-
-    def override_nkc_connection(provider: str):
-        return nkc_connection if provider == "nkc" else None
-
-    def override_loc_connection(provider: str):
-        return loc_connection if provider == "loc" else None
-
-    def override_sudoc_connection(provider: str):
-        return sudoc_connection if provider == "sudoc" else None
+    def override_bibliographic_connection(provider: str):
+        if provider == "skc":
+            return skc_connection
+        if provider == "nkc":
+            return nkc_connection
+        if provider == "loc":
+            return loc_connection
+        if provider == "sudoc":
+            return sudoc_connection
+        return None
 
     def override_aut_connection(provider: str, backend: str = "z3950"):
         return aut_connection if provider == "aut" and backend == "z3950" else None
 
     app.dependency_overrides[get_current_user] = override_current_user
     app.dependency_overrides[CatalogueService] = lambda: catalogue_service
-    app.dependency_overrides[get_SKC_zoom_connection] = override_skc_connection
-    app.dependency_overrides[get_NKC_zoom_connection] = override_nkc_connection
-    app.dependency_overrides[get_LOC_zoom_connection] = override_loc_connection
-    app.dependency_overrides[get_SUDOC_zoom_connection] = override_sudoc_connection
+    app.dependency_overrides[get_bibliographic_zoom_connection] = (
+        override_bibliographic_connection
+    )
     app.dependency_overrides[get_AUT_zoom_connection] = override_aut_connection
 
     with TestClient(app) as client:
@@ -184,10 +179,7 @@ def test_search_bibliographic_records_uses_provider_connection(mocked_catalogue_
         year=1901,
         page=1,
         limit=10,
-        skc_connection=connections["skc"],
-        nkc_connection=None,
-        loc_connection=None,
-        sudoc_connection=None,
+        connection=connections["skc"],
     )
 
 
@@ -204,8 +196,7 @@ def test_get_provider_record_uses_nkc_connection(mocked_catalogue_router):
     catalogue_service.get_bibliographic_record.assert_called_once_with(
         provider=BibliographicProvider.NKC,
         record_id="42",
-        skc_connection=None,
-        nkc_connection=connections["nkc"],
+        connection=connections["nkc"],
     )
 
 
