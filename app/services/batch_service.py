@@ -45,23 +45,34 @@ class BatchService:
         self.batch_membership_repository = batch_membership_repository
 
     async def create_batch(self, batch_data: BatchCreate, created_by: str, creator_id: int) -> BatchInfo:
-        new_batch = await self.batch_repository.create_batch(
-            batch=batch_data, created_by=created_by, state=BatchState.CREATED
-        )
-        if not new_batch:
-            raise BatchCreationError("Database insertion failed")
-        new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
+        try:
+            new_batch = await self.batch_repository.create_batch(
+                batch=batch_data,
+                created_by=created_by,
+                state=BatchState.CREATED,
+                auto_commit=False,
+            )
+            if not new_batch:
+                raise BatchCreationError("Database insertion failed")
 
+            new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
 
-        success = await self.batch_membership_repository.set_user_batch_permissions(
-            creator_id,
-            new_batch_info.batch_id,
-            DEFAULT_BATCH_PERMISSIONS,
-        )
-        if not success:
-            raise BatchCreationError("Failed to assign default permissions to batch creator")
+            success = await self.batch_membership_repository.set_user_batch_permissions(
+                creator_id,
+                new_batch_info.batch_id,
+                DEFAULT_BATCH_PERMISSIONS,
+                auto_commit=False,
+            )
+            if not success:
+                raise BatchCreationError(
+                    "Failed to assign default permissions to batch creator"
+                )
 
-        return new_batch_info
+            await self.batch_repository.db.commit()
+            return new_batch_info
+        except Exception:
+            await self.batch_repository.db.rollback()
+            raise
 
     async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks:
         batch = await self.batch_repository.get_batch_by_id(batch_id)

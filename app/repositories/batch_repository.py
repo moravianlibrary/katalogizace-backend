@@ -17,7 +17,11 @@ class BatchRepository:
         return batch
 
     async def create_batch(
-        self, batch: BatchCreate, created_by: str, state: BatchState
+        self,
+        batch: BatchCreate,
+        created_by: str,
+        state: BatchState,
+        auto_commit: bool = True,
     ) -> Batch:
         new_batch = Batch(
             name=batch.name,
@@ -26,7 +30,9 @@ class BatchRepository:
             state=state.value,
         )
         self.db.add(new_batch)
-        await self.db.commit()
+        await self.db.flush()
+        if auto_commit:
+            await self.db.commit()
         await self.db.refresh(new_batch)
         return new_batch
 

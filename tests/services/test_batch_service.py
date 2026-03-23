@@ -80,6 +80,9 @@ async def test_create_batch_raises_when_repository_returns_none(
             creator_id=10,
         )
 
+    service.batch_repository.db.rollback.assert_awaited_once()
+    service.batch_repository.db.commit.assert_not_awaited()
+
 
 @pytest.mark.asyncio
 async def test_create_batch_raises_when_default_permissions_assignment_fails(
@@ -96,6 +99,9 @@ async def test_create_batch_raises_when_default_permissions_assignment_fails(
             created_by="creator@example.com",
             creator_id=99,
         )
+
+    service.batch_repository.db.rollback.assert_awaited_once()
+    service.batch_repository.db.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -119,12 +125,16 @@ async def test_create_batch_persists_and_assigns_default_permissions(
         batch=BatchCreate(name="New Batch", description="desc"),
         created_by="creator@example.com",
         state=BatchState.CREATED,
+        auto_commit=False,
     )
     membership_repo.set_user_batch_permissions.assert_awaited_once_with(
         5,
         77,
         DEFAULT_BATCH_PERMISSIONS,
+        auto_commit=False,
     )
+    service.batch_repository.db.commit.assert_awaited_once()
+    service.batch_repository.db.rollback.assert_not_awaited()
 
 
 @pytest.mark.asyncio

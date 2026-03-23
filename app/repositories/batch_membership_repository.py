@@ -77,7 +77,11 @@ class BatchMembershipRepository:
         return inserted_count
 
     async def set_user_batch_permissions(
-        self, user_id: int, batch_id: int, permissions: list[UserPermission]
+        self,
+        user_id: int,
+        batch_id: int,
+        permissions: list[UserPermission],
+        auto_commit: bool = True,
     ) -> bool:
         user = await self.db.get(User, user_id)
         batch = await self.db.get(Batch, batch_id)
@@ -110,7 +114,8 @@ class BatchMembershipRepository:
             for link in links:
                 self.db.add(link)
 
-        await self.db.commit()
+        if auto_commit:
+            await self.db.commit()
         return True
 
     async def bulk_update_membership(
