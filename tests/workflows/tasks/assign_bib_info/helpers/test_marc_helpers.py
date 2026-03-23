@@ -1,0 +1,469 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from app.schemas.MARC.fields import (
+    MARC008Field,
+    MARCControlField,
+    MARCDataField,
+    MARCFieldCandidate,
+    MARCFieldValue,
+    MARCSubfield,
+)
+from app.schemas.catalogues.authority import ResponsiblePerson, Role
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.context import WorkflowContext
+from app.schemas.workflow.physical_description import PhysicalDescription
+from app.schemas.workflow.provenance import Stage, Step, StepKind
+from app.workflows.tasks.assign_bib_info.helpers import MARC_helpers as mh
+
+
+def _person(name: str, lemmatized: str, roles: list[Role]) -> ResponsiblePerson:
+    return ResponsiblePerson(name=name, lemmatized_name=lemmatized, roles=roles)
+
+
+def _field(tag: str) -> MARCDataField:
+    return MARCDataField(
+        MARC_code=tag,
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[
+            MARCFieldCandidate(
+                provenance=[Step(kind=StepKind.ASSIGNMENT, description="x")],
+                is_extracted=False,
+                score=1.0,
+                MARC_representation=MARCFieldValue(
+                    subfields=[MARCSubfield(code="a", value="value")]
+                ),
+            )
+        ],
+    )
+
+
+def test_assign_f003_control_number_identifier() -> None:
+    field = mh.assign_f003_control_number_identifier("CZ-TEST")
+    assert field.MARC_code == "003"
+    assert field.value == "CZ-TEST"
+    assert field.stage == Stage.DRAFT
+
+
+def test_assign_f005_current_date_time_shape() -> None:
+    field = mh.assign_f005_current_date_time()
+    assert field.MARC_code == "005"
+    assert len(field.value) == 16
+    assert field.value[14] == "."
+
+
+def test_create_isbn_field() -> None:
+    field = mh.create_isbn_field(" 9788020012345 ")
+    assert field.MARC_code == "020"
+    assert field.candidates[0].MARC_representation.subfields[0].value == "9788020012345"
+
+
+def test_assign_f020_isbn_returns_none_without_isbn() -> None:
+    assert mh.assign_f020_isbn(connection=object(), isbn=None) is None
+
+
+def test_assign_f020_isbn_returns_none_for_invalid_isbn(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "validate_isbn", lambda conn, isbn: False)
+    assert mh.assign_f020_isbn(connection=object(), isbn="bad") is None
+
+
+def test_assign_f020_isbn_returns_field_for_valid_isbn(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "validate_isbn", lambda conn, isbn: True)
+    field = mh.assign_f020_isbn(connection=object(), isbn="9788020012345")
+    assert field is not None
+    assert field.MARC_code == "020"
+
+
+@pytest.mark.asyncio
+async def test_assign_f008_control_field_uses_udpipe_and_country_lookup(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: "Praha")
+    monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
+
+    extracted = BibliographyRecord(
+        language="CZE",
+        year_of_publishing=2024,
+        places_of_publishing=["V Praze"],
+        illustrators=["Someone"],
+    )
+    field = await mh.assign_f008_control_field(
+        extracted_bib_data=extracted,
+        city_marc_repository=object(),
+        udpipe_service_url="http://udpipe",
+        llm_client=object(),
+        llm_model="model",
+    )
+
+    assert field.language == "cze"
+    assert field.place_of_publication == "xr "
+    assert field.date1 == "2024"
+    assert field.illustrations == "a"
+
+
+def test_assign_f040_cataloging_source() -> None:
+    field = mh.assign_f040_cataloging_source(" BOA001 ")
+    assert field is not None
+    assert field.MARC_code == "040"
+    values = [sub.value for sub in field.candidates[0].MARC_representation.subfields]
+    assert values == ["BOA001", "cze", "rda"]
+
+
+def test_assign_f041_language_returns_none_without_translated_from() -> None:
+    assert mh.assign_f041_language("cze", None) is None
+
+
+def test_assign_f041_language_with_translation() -> None:
+    field = mh.assign_f041_language(" CZE ", " ENG ")
+    assert field is not None
+    assert field.MARC_code == "041"
+    subfields = field.candidates[0].MARC_representation.subfields
+    assert [(s.code, s.value) for s in subfields] == [("a", "cze"), ("h", "eng")]
+
+
+@pytest.mark.asyncio
+async def test_assign_f044_country_code_for_multiple_countries(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: place)
+
+    async def fake_assign_country_code(repo, city):
+        return {"Praha": "xr ", "Brno": "xr ", "Paris": "fr "}.get(city, "   ")
+
+    monkeypatch.setattr(mh, "assign_country_code", fake_assign_country_code)
+
+    field = await mh.assign_f044_country_code(
+        city_marc_repository=object(),
+        places_of_publishing=["Praha", "Paris", "Brno"],
+        udpipe_service_url="http://udpipe",
+        llm_client=object(),
+        llm_model="model",
+    )
+
+    assert field is not None
+    assert field.MARC_code == "044"
+    subfield_values = {s.value for s in field.candidates[0].MARC_representation.subfields}
+    assert subfield_values == {"xr ", "fr "}
+
+
+@pytest.mark.asyncio
+async def test_assign_f044_country_code_returns_none_for_single_country(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: place)
+    monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
+
+    field = await mh.assign_f044_country_code(
+        city_marc_repository=object(),
+        places_of_publishing=["Praha"],
+        udpipe_service_url="http://udpipe",
+        llm_client=object(),
+        llm_model="model",
+    )
+
+    assert field is None
+
+
+def test_f245_title_responsibility_statement_builds_contributors() -> None:
+    subfield = mh.f245_title_responsibility_statement(
+        [
+            _person("a", "Author One", [Role.AUTHOR]),
+            _person("b", "Editor One", [Role.EDITOR]),
+            _person("c", "Translator One", [Role.TRANSLATOR]),
+            _person("d", "Illustrator One", [Role.ILLUSTRATOR]),
+        ]
+    )
+    assert subfield is not None
+    assert subfield.code == "c"
+    assert "Author One" in subfield.value
+    assert "editor Editor One" in subfield.value
+    assert "překlad Translator One" in subfield.value
+    assert "ilustrace Illustrator One" in subfield.value
+
+
+def test_apply_f245_punctuation_rules() -> None:
+    subfields = [
+        MARCSubfield(code="a", value="The title"),
+        MARCSubfield(code="b", value="subtitle"),
+        MARCSubfield(code="c", value="author"),
+    ]
+
+    mh._apply_f245_punctuation(subfields)
+
+    assert [s.value for s in subfields] == ["The title :", "subtitle /", "author"]
+
+
+def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None:
+    field = mh.assign_f245_title(
+        extracted_bib_data=BibliographyRecord(title="The Title", subtitle="subtitle"),
+        normalized_title="The normalized title",
+        normalized_subtitle="Normalized subtitle",
+        normalized_original_title="Original title",
+        responsible_persons=[_person("A", "Author", [Role.AUTHOR])],
+        steps_title_normalization=[],
+    )
+
+    assert field is not None
+    assert field.MARC_code == "245"
+    marc_value = field.candidates[0].MARC_representation
+    assert marc_value.ind1 == "1"
+    assert marc_value.ind2 == "4"
+    assert marc_value.subfields[0].code == "a"
+    assert marc_value.subfields[1].code == "b"
+
+
+def test_count_non_filing_characters() -> None:
+    assert mh._count_non_filing_characters("The book") == "4"
+    assert mh._count_non_filing_characters("L'histoire") == "2"
+    assert mh._count_non_filing_characters("Kniha") == "0"
+
+
+def test_assign_f250_edition() -> None:
+    assert mh.assign_f250_edition(None) is None
+    field = mh.assign_f250_edition(" 2. vydání ")
+    assert field is not None
+    assert field.MARC_code == "250"
+    assert field.candidates[0].MARC_representation.subfields[0].value == "2. vydání"
+
+
+def test_f264_publisher_steps_include_normalization_step() -> None:
+    steps = mh.f264_publisher_steps(
+        places_of_publishing=["Praha"],
+        publishers=["Nakladatele"],
+        normalized_publishers=["Nakladatel"],
+        year_of_publishing=2020,
+    )
+    kinds = [s.kind for s in steps]
+    assert StepKind.EXTRACTION in kinds
+    assert StepKind.NORMALIZATION in kinds
+    assert StepKind.ASSIGNMENT in kinds
+
+
+def test_assign_f264_publisher_returns_none_when_all_inputs_missing() -> None:
+    assert (
+        mh.assign_f264_publisher(
+            places_of_publishing=None,
+            publishers=None,
+            year_of_publishing=None,
+            udpipe_service_url="http://udpipe",
+        )
+        is None
+    )
+
+
+def test_assign_f264_publisher_with_udpipe_normalization(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "normalize_name_udpipe", lambda name, service_url: "Nakladatel")
+
+    field = mh.assign_f264_publisher(
+        places_of_publishing=["Praha", "Brno"],
+        publishers=["Nakladatele"],
+        year_of_publishing=2020,
+        udpipe_service_url="http://udpipe",
+    )
+
+    assert field is not None
+    subfields = field.candidates[0].MARC_representation.subfields
+    assert [(s.code, s.value) for s in subfields] == [
+        ("a", "Praha ;"),
+        ("a", "Brno :"),
+        ("b", "Nakladatel,"),
+        ("c", "2020"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_assign_f300_physical_description_assigns_subfields_and_warnings() -> None:
+    book_service = AsyncMock()
+    physical = PhysicalDescription(
+        last_page_number=120,
+        pagination_type="arabic",
+        height=20.1,
+        width=14.0,
+    )
+
+    field = await mh.assign_f300_physical_description(
+        physical_description=physical,
+        illustrated=True,
+        book_service=book_service,
+        book_id=99,
+    )
+
+    assert field is not None
+    subfields = field.candidates[0].MARC_representation.subfields
+    assert [(s.code, s.value) for s in subfields] == [
+        ("a", "120 stran"),
+        ("c", "21 cm"),
+        ("b", "ilustrace"),
+    ]
+    book_service.add_book_warning.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_assign_f300_physical_description_adds_warnings_when_values_missing() -> None:
+    book_service = AsyncMock()
+    physical = PhysicalDescription(
+        last_page_number=None,
+        pagination_type=None,
+        height=None,
+        width=14.0,
+    )
+
+    field = await mh.assign_f300_physical_description(
+        physical_description=physical,
+        illustrated=False,
+        book_service=book_service,
+        book_id=99,
+    )
+
+    assert field is not None
+    assert field.candidates[0].MARC_representation.subfields == []
+    assert book_service.add_book_warning.await_count == 2
+
+
+def test_assign_f336_f337_f338_defaults() -> None:
+    assert mh.assign_f336_content_type().MARC_code == "336"
+    assert mh.assign_f337_media_type().MARC_code == "337"
+    assert mh.assign_f338_carrier_type().MARC_code == "338"
+
+
+def test_f490_series_steps_and_assign_f490_series(monkeypatch) -> None:
+    monkeypatch.setattr(mh, "normalize_series_name_llm", lambda s, c, m: "Edice X")
+
+    steps = mh.f490_series_steps("Edice X.", "Edice X", "12")
+    assert [s.kind for s in steps] == [
+        StepKind.EXTRACTION,
+        StepKind.NORMALIZATION,
+        StepKind.ASSIGNMENT,
+    ]
+
+    field = mh.assign_f490_series("Edice X.", "12", llm_client=object(), text_model="model")
+    assert field is not None
+    assert field.MARC_code == "490"
+    assert [(s.code, s.value) for s in field.candidates[0].MARC_representation.subfields] == [
+        ("a", "Edice X"),
+        ("v", "12"),
+    ]
+    assert mh.assign_f490_series(None, None, llm_client=object(), text_model="model") is None
+
+
+def test_is_role_present() -> None:
+    people = [_person("A", "A", [Role.AUTHOR])]
+    assert mh.is_role_present(people, Role.AUTHOR) is True
+    assert mh.is_role_present(people, Role.EDITOR) is False
+
+
+def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
+    monkeypatch.setattr(
+        mh,
+        "normalize_title_llm",
+        lambda title, subtitle, llm_client, model, language_hint: SimpleNamespace(
+            normalized_title="Normalized",
+            normalized_subtitle="Subtitle normalized",
+        ),
+    )
+    workflow_ctx = WorkflowContext(
+        book_id=10,
+        raw_extracted_bibliography=BibliographyRecord(
+            title="Original",
+            subtitle="Sub",
+            language="cs",
+        ),
+    )
+
+    steps = mh.normalize_title(workflow_ctx, llm_client=object(), text_model="text-model")
+
+    assert len(steps) == 2
+    assert workflow_ctx.normalized_title == "Normalized"
+    assert workflow_ctx.normalized_subtitle == "Subtitle normalized"
+
+
+@pytest.mark.asyncio
+async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
+    workflow_ctx = WorkflowContext(
+        book_id=77,
+        raw_extracted_bibliography=BibliographyRecord(
+            title="T",
+            language="cze",
+            places_of_publishing=["Praha", "Paris"],
+            series="Edice",
+        ),
+    )
+    book_service = AsyncMock()
+    llm_client = object()
+
+    process_people_mock = Mock()
+    normalize_title_mock = Mock(return_value=[Step(kind=StepKind.NORMALIZATION, description="n")])
+    assign_f008_mock = AsyncMock(
+        return_value=MARC008Field(
+            date_entered="260323",
+            date_type="s",
+            date1="2020",
+            language="cze",
+            cataloging_source="o",
+        )
+    )
+    assign_f044_mock = AsyncMock(return_value=_field("044"))
+
+    monkeypatch.setattr(mh, "process_people", process_people_mock)
+    monkeypatch.setattr(mh, "normalize_title", normalize_title_mock)
+    monkeypatch.setattr(
+        mh,
+        "assign_f003_control_number_identifier",
+        lambda code: MARCControlField(MARC_code="003", value=code, stage=Stage.DRAFT),
+    )
+    monkeypatch.setattr(
+        mh,
+        "assign_f005_current_date_time",
+        lambda: MARCControlField(MARC_code="005", value="20260323000000.0", stage=Stage.DRAFT),
+    )
+    monkeypatch.setattr(mh, "assign_f008_control_field", assign_f008_mock)
+    monkeypatch.setattr(mh, "assign_f020_isbn", lambda conn, isbn: _field("020"))
+    monkeypatch.setattr(mh, "assign_f040_cataloging_source", lambda sigla: _field("040"))
+    monkeypatch.setattr(mh, "assign_f041_language", lambda language, translated_from: _field("041"))
+    monkeypatch.setattr(mh, "assign_f044_country_code", assign_f044_mock)
+    monkeypatch.setattr(
+        mh,
+        "assign_f245_title",
+        lambda *args, **kwargs: _field("245"),
+    )
+    monkeypatch.setattr(mh, "assign_f250_edition", lambda edition: _field("250"))
+    monkeypatch.setattr(
+        mh,
+        "assign_f264_publisher",
+        lambda *args, **kwargs: _field("264"),
+    )
+    monkeypatch.setattr(mh, "assign_f336_content_type", lambda: _field("336"))
+    monkeypatch.setattr(mh, "assign_f337_media_type", lambda: _field("337"))
+    monkeypatch.setattr(mh, "assign_f338_carrier_type", lambda: _field("338"))
+    monkeypatch.setattr(mh, "assign_f490_series", lambda *args, **kwargs: _field("490"))
+
+    await mh.assign_fields(
+        workflow_ctx=workflow_ctx,
+        city_marc_repository=object(),
+        SKC_connection=object(),
+        library_config=SimpleNamespace(sigla="SIG", MARC_organization_code="ORG"),
+        text_model="text-model",
+        llm_client=llm_client,
+        book_service=book_service,
+        udpipe_service_url="http://udpipe",
+    )
+
+    process_people_mock.assert_called_once_with(workflow_ctx)
+    normalize_title_mock.assert_called_once_with(workflow_ctx, llm_client, "text-model")
+    assign_f008_mock.assert_awaited_once()
+    assign_f044_mock.assert_awaited_once()
+
+    assert {"003", "005", "008"}.issubset(workflow_ctx.control_fields.keys())
+    assert {
+        "020",
+        "040",
+        "041",
+        "044",
+        "245",
+        "250",
+        "264",
+        "336",
+        "337",
+        "338",
+        "490",
+    }.issubset(workflow_ctx.fields.keys())
+    book_service.add_book_warning.assert_awaited_once()
