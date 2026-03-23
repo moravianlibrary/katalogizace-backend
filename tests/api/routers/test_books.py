@@ -8,7 +8,7 @@ import pytest
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
-from app.exceptions import ImageIDNotFoundInBook
+from app.exceptions import ImageIDNotFoundInBook, ImageTooLargeError
 from app.schemas.user.user import UserInfo, UserRole
 from app.schemas.workflow.state import ProcessState, RecordState
 from app.services.batch_service import BatchService
@@ -302,3 +302,39 @@ def test_upload_book_images_rolls_back_and_cleans_up_if_upload_fails(
     assert failed_upload_call.args[0] == 502
     assert failed_upload_call.args[2] is image_service
     assert failed_upload_call.args[3] is db
+
+
+def test_upload_book_image_returns_413_on_oversized_payload(mocked_book_router):
+    client, book_service, _, _, _ = mocked_book_router
+    book_service.upload_book_image.side_effect = ImageTooLargeError(
+        filename="big.jpg",
+        size=11,
+        max_size=10,
+    )
+
+    response = client.post(
+        "/books/12/image",
+        files=[("image_file", ("big.jpg", b"content", "image/jpeg"))],
+    )
+
+    assert response.status_code == 413
+    assert "exceeds max allowed" in response.json()["detail"]
+
+
+def test_upload_book_images_rejects_more_than_ten_files(mocked_book_router):
+    client, book_service, _, _, _ = mocked_book_router
+
+    files = [
+        ("image_files", (f"img-{i}.jpg", b"content", "image/jpeg")) for i in range(11)
+    ]
+
+    response = client.post(
+        "/books/images",
+        params={"batch_id": 8},
+        files=files,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "A maximum of 10 images is allowed per request"
+    book_service.create_book.assert_not_awaited()
+    book_service.upload_book_image.assert_not_awaited()
