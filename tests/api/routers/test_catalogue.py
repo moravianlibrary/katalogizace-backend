@@ -4,9 +4,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.auth_operations import get_current_user
+from app.api.deps import (
+    get_AUT_zoom_connection,
+    get_LOC_zoom_connection,
+    get_NKC_zoom_connection,
+    get_SKC_zoom_connection,
+    get_SUDOC_zoom_connection,
+)
 from app.api.main import app
 from app.schemas.user.user import UserInfo, UserRole
-from app.services.catalogue_service import CatalogueService
+from app.services.catalogue_service import (
+    AuthorityProvider,
+    BibliographicProvider,
+    CatalogueService,
+)
 
 
 def make_record(record_id: str, source: str) -> dict:
@@ -32,7 +43,7 @@ def make_paginated_response(source: str) -> dict:
 
 
 @pytest.fixture
-def mocked_catalogue_router(monkeypatch):
+def mocked_catalogue_router():
     catalogue_service = MagicMock(spec=CatalogueService)
     fake_user = UserInfo(
         id=1,
@@ -50,24 +61,28 @@ def mocked_catalogue_router(monkeypatch):
     sudoc_connection = object()
     aut_connection = object()
 
-    monkeypatch.setattr(
-        "app.api.routers.catalogue.get_SKC_zoom_connection", lambda: skc_connection
-    )
-    monkeypatch.setattr(
-        "app.api.routers.catalogue.get_NKC_zoom_connection", lambda: nkc_connection
-    )
-    monkeypatch.setattr(
-        "app.api.routers.catalogue.get_LOC_zoom_connection", lambda: loc_connection
-    )
-    monkeypatch.setattr(
-        "app.api.routers.catalogue.get_SUDOC_zoom_connection", lambda: sudoc_connection
-    )
-    monkeypatch.setattr(
-        "app.api.routers.catalogue.get_AUT_zoom_connection", lambda: aut_connection
-    )
+    def override_skc_connection(provider: str):
+        return skc_connection if provider == "skc" else None
+
+    def override_nkc_connection(provider: str):
+        return nkc_connection if provider == "nkc" else None
+
+    def override_loc_connection(provider: str):
+        return loc_connection if provider == "loc" else None
+
+    def override_sudoc_connection(provider: str):
+        return sudoc_connection if provider == "sudoc" else None
+
+    def override_aut_connection(provider: str, backend: str = "z3950"):
+        return aut_connection if provider == "aut" and backend == "z3950" else None
 
     app.dependency_overrides[get_current_user] = override_current_user
     app.dependency_overrides[CatalogueService] = lambda: catalogue_service
+    app.dependency_overrides[get_SKC_zoom_connection] = override_skc_connection
+    app.dependency_overrides[get_NKC_zoom_connection] = override_nkc_connection
+    app.dependency_overrides[get_LOC_zoom_connection] = override_loc_connection
+    app.dependency_overrides[get_SUDOC_zoom_connection] = override_sudoc_connection
+    app.dependency_overrides[get_AUT_zoom_connection] = override_aut_connection
 
     with TestClient(app) as client:
         yield (
@@ -163,7 +178,7 @@ def test_search_bibliographic_records_uses_provider_connection(mocked_catalogue_
     assert response.status_code == 200
     assert response.json()["records"][0]["source"] == "SKC"
     catalogue_service.search_bibliographic_records.assert_called_once_with(
-        provider="skc",
+        provider=BibliographicProvider.SKC,
         title="Book",
         authors=["Author"],
         year=1901,
@@ -187,7 +202,7 @@ def test_get_provider_record_uses_nkc_connection(mocked_catalogue_router):
     assert response.status_code == 200
     assert response.json()["record"]["record_id"] == "42"
     catalogue_service.get_bibliographic_record.assert_called_once_with(
-        provider="nkc",
+        provider=BibliographicProvider.NKC,
         record_id="42",
         skc_connection=None,
         nkc_connection=connections["nkc"],
@@ -228,7 +243,7 @@ def test_get_provider_authority_uses_aut_connection(mocked_catalogue_router):
     assert response.status_code == 200
     assert response.json()["record"]["record_id"] == "aut-7"
     catalogue_service.get_authority_record.assert_called_once_with(
-        provider="aut",
+        provider=AuthorityProvider.AUT,
         record_id="aut-7",
         aut_connection=connections["aut"],
     )

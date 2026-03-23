@@ -18,6 +18,7 @@ from app.services.catalogue_service import (
     BibliographicProvider,
     CatalogueService,
 )
+from PyZ3950.zoom import Connection
 from app.schemas.catalogues.anakon import (
     AnakonOpendataBases,
     AutocompleteContext,
@@ -126,25 +127,16 @@ def search_provider_records(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
     provider: BibliographicProvider,
+    skc_connection: Annotated[Connection | None, Depends(get_SKC_zoom_connection)],
+    nkc_connection: Annotated[Connection | None, Depends(get_NKC_zoom_connection)],
+    loc_connection: Annotated[Connection | None, Depends(get_LOC_zoom_connection)],
+    sudoc_connection: Annotated[Connection | None, Depends(get_SUDOC_zoom_connection)],
     title: Annotated[str | None, Query(description="Book title")] = None,
     authors: Annotated[list[str] | None, Query(description="Author names")] = None,
     year: Annotated[int | None, Query(description="Publication year")] = None,
     page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
     limit: Annotated[int, Query(ge=1, le=100, description="Records per page")] = 10,
 ):
-    skc_connection = (
-        get_SKC_zoom_connection() if provider == BibliographicProvider.SKC else None
-    )
-    nkc_connection = (
-        get_NKC_zoom_connection() if provider == BibliographicProvider.NKC else None
-    )
-    loc_connection = (
-        get_LOC_zoom_connection() if provider == BibliographicProvider.LOC else None
-    )
-    sudoc_connection = (
-        get_SUDOC_zoom_connection() if provider == BibliographicProvider.SUDOC else None
-    )
-
     return catalogue_service.search_bibliographic_records(
         provider=provider,
         title=title,
@@ -171,14 +163,9 @@ def get_provider_record(
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
     provider: BibliographicProvider,
     record_id: str,
+    skc_connection: Annotated[Connection | None, Depends(get_SKC_zoom_connection)],
+    nkc_connection: Annotated[Connection | None, Depends(get_NKC_zoom_connection)],
 ):
-    skc_connection = (
-        get_SKC_zoom_connection() if provider == BibliographicProvider.SKC else None
-    )
-    nkc_connection = (
-        get_NKC_zoom_connection() if provider == BibliographicProvider.NKC else None
-    )
-
     return catalogue_service.get_bibliographic_record(
         provider=provider,
         record_id=record_id,
@@ -198,6 +185,7 @@ def search_provider_authorities(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
     provider: AuthorityProvider,
+    aut_connection: Annotated[Connection | None, Depends(get_AUT_zoom_connection)],
     person_name: Annotated[str, Query(description="Person name to search for")],
     backend: Annotated[
         Literal["z3950", "anakon"],
@@ -214,9 +202,6 @@ def search_provider_authorities(
     page: Annotated[int, Query(ge=1, description="Page number (1-indexed)")] = 1,
     limit: Annotated[int, Query(ge=1, le=100, description="Records per page")] = 10,
 ):
-    needs_aut_connection = backend == "z3950"
-    aut_connection = get_AUT_zoom_connection() if needs_aut_connection else None
-
     return catalogue_service.search_authority_records(
         provider=provider,
         person_name=person_name,
@@ -240,9 +225,10 @@ def get_provider_authority(
     catalogue_service: Annotated[CatalogueService, Depends(CatalogueService)],
     provider: AuthorityProvider,
     record_id: str,
+    aut_connection: Annotated[Connection | None, Depends(get_AUT_zoom_connection)],
 ):
     return catalogue_service.get_authority_record(
         provider=provider,
         record_id=record_id,
-        aut_connection=get_AUT_zoom_connection(),
+        aut_connection=aut_connection,
     )

@@ -240,8 +240,13 @@ class CatalogueService:
         self,
         provider: AuthorityProvider,
         record_id: str,
-        aut_connection: Connection,
+        aut_connection: Connection | None,
     ) -> dict:
+        if aut_connection is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Connection could not be made.",
+            )
         if provider != AuthorityProvider.AUT:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
