@@ -1,6 +1,11 @@
-from pydantic import BaseModel, field_validator
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import BaseModel, EmailStr, StringConstraints, field_validator
+
+
+PASSWORD_MIN_LENGTH = 4
+FULL_NAME_MIN_LENGTH = 2
 
 
 class UserRole(Enum):
@@ -16,9 +21,13 @@ class UserPermission(Enum):
 
 
 class UserCreate(BaseModel):
-    email: str
-    password: str
-    full_name: str
+    email: EmailStr
+    password: Annotated[
+        str, StringConstraints(min_length=PASSWORD_MIN_LENGTH, strip_whitespace=True)
+    ]
+    full_name: Annotated[
+        str, StringConstraints(min_length=FULL_NAME_MIN_LENGTH, strip_whitespace=True)
+    ]
 
 
 class UserData(BaseModel):
