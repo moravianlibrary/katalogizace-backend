@@ -48,21 +48,41 @@ logger = logging.getLogger(__name__)
 
 SearchResult: TypeAlias = tuple[list[ExistingMARCRecord], str, int]
 SearchFn: TypeAlias = Callable[..., SearchResult]
-RecordLookupFn: TypeAlias = Callable[[Connection, str], ExistingMARCRecord | None]
+RecordLookupFn: TypeAlias = Callable[
+    [Connection, str, str], ExistingMARCRecord | None
+]
 
 
 class BibliographicProvider(str, Enum):
-    SKC = "skc"
-    NKC = "nkc"
-    LOC = "loc"
-    DNB = "dnb"
-    SUDOC = "sudoc"
+    SKC = "SKC"
+    NKC = "NKC"
+    LOC = "LOC"
+    DNB = "DNB"
+    SUDOC = "SUDOC"
     MZK01 = "MZK01"
     MZK03 = "MZK03"
 
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            normalized_value = value.upper()
+            for member in cls:
+                if member.value == normalized_value:
+                    return member
+        return None
+
 
 class AuthorityProvider(str, Enum):
-    AUT = "aut"
+    AUT = "AUT"
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            normalized_value = value.upper()
+            for member in cls:
+                if member.value == normalized_value:
+                    return member
+        return None
 
 
 _BIBLIOGRAPHIC_SEARCH_HANDLERS: dict[
@@ -91,7 +111,7 @@ _BIBLIOGRAPHIC_RECORD_LOOKUP_HANDLERS: dict[
     BibliographicProvider.SKC: ("SKC", search_by_SYS, "SYS"),
     BibliographicProvider.NKC: ("NKC", search_by_record_id, "ID"),
     BibliographicProvider.MZK01: ("MZK01", search_by_record_id, "ID"),
-    BibliographicProvider.MZK03: ("MZK03", search_by_record_id, "ID"),
+    BibliographicProvider.MZK03: ("MZK03", search_by_SYS, "SYS"),
 }
 
 
@@ -166,7 +186,7 @@ class CatalogueService:
         if handler is not None:
             source, lookup_fn, record_id_label = handler
             record = lookup_fn(
-                self._require_connection(connection, source), record_id, provider.value
+                self._require_connection(connection, source), record_id, source
             )
             return {
                 "record": self._require_record(
@@ -182,7 +202,7 @@ class CatalogueService:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Provider '{provider.value}' does not support record lookup by ID. "
-                "Supported providers: skc, nkc"
+                "Supported providers: SKC, NKC, MZK01, MZK03"
             ),
         )
 
@@ -311,6 +331,7 @@ class CatalogueService:
             title=title,
             authors=authors,
             year=year,
+            source=source,
             page=page,
             limit=limit,
         )

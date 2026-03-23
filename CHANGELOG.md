@@ -4,6 +4,9 @@
 During deployment, a default admin user will be created based on environment variables (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME). New admin will be recreated if email variable changes.
 
 
+### Catalogue Search:
+The search now also includes the catalogues of the Moravian Library (Moravská zemská knihovna). Specifically, we use MZK01 and MZK03.
+
 
 ## 1.0.0 - 2026-20-03
 The initial release of the AI-assisted cataloguing application.
