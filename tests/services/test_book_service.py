@@ -489,7 +489,10 @@ async def test_get_book_image_uses_fiducial_prefix_for_fiducial_pages(
     image_service: AsyncMock,
     s3_client: MagicMock,
 ) -> None:
-    repo.get_book_by_id.return_value = make_book(book_id=71)
+    repo.get_book_by_id.return_value = make_book(
+        book_id=71,
+        images=[SimpleNamespace(id=9, page_type=PageType.FIDUCIAL.value)],
+    )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=9,
         page_type=PageType.FIDUCIAL.value,
@@ -506,11 +509,54 @@ async def test_get_book_image_uses_fiducial_prefix_for_fiducial_pages(
 async def test_get_book_image_raises_when_image_lookup_fails(
     service: BookService, repo: AsyncMock, image_service: AsyncMock
 ) -> None:
-    repo.get_book_by_id.return_value = make_book(book_id=72)
+    repo.get_book_by_id.return_value = make_book(
+        book_id=72,
+        images=[SimpleNamespace(id=99, page_type=None)],
+    )
     image_service.get_image_by_id.return_value = None
 
     with pytest.raises(ImageNotFoundError):
         await service.get_book_image(72, 99, thumbnail=False)
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_raises_when_image_not_in_requested_book(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=73,
+        images=[SimpleNamespace(id=8, page_type=None)],
+    )
+
+    with pytest.raises(ImageIDNotFoundInBook):
+        await service.get_book_image(73, 99, thumbnail=False)
+
+    image_service.get_image_by_id.assert_not_awaited()
+    s3_client.download_file.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_url_raises_when_image_not_in_requested_book(
+    repo: AsyncMock, warning_repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    presign_client = MagicMock()
+    service = BookService(
+        book_repository=repo,
+        warning_repository=warning_repo,
+        s3_storage_client=s3_client,
+        image_service=image_service,
+        presign_s3_storage_client=presign_client,
+    )
+    repo.get_book_by_id.return_value = make_book(
+        book_id=74,
+        images=[SimpleNamespace(id=5, page_type=None)],
+    )
+
+    with pytest.raises(ImageIDNotFoundInBook):
+        await service.get_book_image_url(74, 999, thumbnail=False)
+
+    image_service.get_image_by_id.assert_not_awaited()
+    presign_client.get_signed_url.assert_not_called()
 
 
 @pytest.mark.asyncio

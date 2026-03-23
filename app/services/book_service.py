@@ -490,6 +490,8 @@ class BookService:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+        if image_id not in [image_record.image_id for image_record in book.images]:
+            raise ImageIDNotFoundInBook(book_id, image_id)
 
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
@@ -523,6 +525,8 @@ class BookService:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+        if image_id not in [image_record.image_id for image_record in book.images]:
+            raise ImageIDNotFoundInBook(book_id, image_id)
 
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
