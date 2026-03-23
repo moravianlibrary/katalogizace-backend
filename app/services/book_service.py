@@ -449,14 +449,19 @@ class BookService:
             raise BookNotFoundError(book_id)
 
         await self.update_book_revision(book_id, revised_record)
+        revised_book = await self.get_book_by_id(book_id)
+
+        if not revised_book:
+            raise BookNotFoundError(book_id)
+
         return BookUploadResponse(
-            book_id=book.book_id,
-            process_state=book.process_state,
-            record_state=book.record_state,
-            hatchet_workflow_id=book.hatchet_workflow_id,
-            batch_id=book.batch_id,
-            images=book.images,
-            created_at=book.created_at,
+            book_id=revised_book.book_id,
+            process_state=revised_book.process_state,
+            record_state=revised_book.record_state,
+            hatchet_workflow_id=revised_book.hatchet_workflow_id,
+            batch_id=revised_book.batch_id,
+            images=revised_book.images,
+            created_at=revised_book.created_at,
         )
 
     async def update_book_metadata(

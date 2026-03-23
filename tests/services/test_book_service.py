@@ -1,7 +1,7 @@
 import io
 from datetime import datetime, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from botocore.exceptions import ClientError
@@ -416,6 +416,57 @@ async def test_delete_book_raises_when_repository_delete_fails(
         await service.delete_book(52)
 
     s3_client.delete_book_images.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_submit_book_revision_returns_response_from_refetched_book(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.side_effect = [
+        make_book(
+            book_id=91,
+            batch_id=2,
+            process_state=ProcessState.CREATED,
+            record_state=RecordState.NEW,
+            hatchet_workflow_id=None,
+        ),
+        make_book(
+            book_id=91,
+            batch_id=3,
+            process_state=ProcessState.READY,
+            record_state=RecordState.EDITED,
+            hatchet_workflow_id="wf-91",
+        ),
+    ]
+    repo.update_book_revision.return_value = True
+    revised_record = {"245": {"a": "Updated title"}}
+
+    response = await service.submit_book_revision(91, revised_record)
+
+    assert response.book_id == 91
+    assert response.batch_id == 3
+    assert response.process_state == ProcessState.READY
+    assert response.record_state == RecordState.EDITED
+    assert response.hatchet_workflow_id == "wf-91"
+    repo.update_book_revision.assert_awaited_once_with(91, revised_record)
+    repo.get_book_by_id.assert_has_awaits([call(91), call(91)])
+
+
+@pytest.mark.asyncio
+async def test_submit_book_revision_raises_when_refetched_book_missing(
+    service: BookService, repo: AsyncMock
+) -> None:
+    repo.get_book_by_id.side_effect = [
+        make_book(book_id=92),
+        None,
+    ]
+    repo.update_book_revision.return_value = True
+
+    with pytest.raises(BookNotFoundError):
+        await service.submit_book_revision(92, {"245": {"a": "Updated title"}})
+
+    repo.update_book_revision.assert_awaited_once_with(92, {"245": {"a": "Updated title"}})
+    repo.get_book_by_id.assert_has_awaits([call(92), call(92)])
 
 
 @pytest.mark.asyncio
