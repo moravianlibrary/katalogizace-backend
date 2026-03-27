@@ -111,10 +111,6 @@ def search_for_existing_records_LOC_paginated(
     query = zoom.Query("PQF", query_str)
     logger.info(f"PQF query ({source}): %s", query_str)
 
-    res = connection.search(query)
-
-    logger.info(f"Found {len(res)} entries in the {source} catalogue")
-
     results = []
 
     try:
