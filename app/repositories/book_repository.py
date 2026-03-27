@@ -37,6 +37,12 @@ class BookRepository:
         book = await self.db.get(Book, book_id)
         return book
 
+    async def get_batch_id_for_book(self, book_id: int) -> int | None:
+        result = await self.db.execute(
+            select(Book.batch_id).where(Book.id == book_id).limit(1)
+        )
+        return result.scalar_one_or_none()
+
     async def get_book_by_batch(self, batch_id: int) -> list[Book]:
         result = await self.db.execute(select(Book).where(Book.batch_id == batch_id))
         return result.scalars().all()
