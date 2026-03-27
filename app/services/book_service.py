@@ -1,4 +1,5 @@
 from typing import Annotated, Optional
+import asyncio
 from app.core.dependencies import get_s3_client, get_presign_s3_client
 from app.object_storage.PresignS3Client import PresignS3Client
 from app.object_storage.S3Client import S3Client
@@ -230,17 +231,9 @@ class BookService:
                     size=len(content),
                     max_size=common_settings.max_image_upload_bytes,
                 )
-            image_stream = io.BytesIO(content)
-            pil_image = Image.open(image_stream)
-            pil_image.load()
-            pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
-            is_fiducial = contains_fiducial_mark(pil_image)
-            image_stream = io.BytesIO()
-            if not is_fiducial:
-                cropped_image = crop_to_roi(pil_image)
-                cropped_image.save(image_stream, format="JPEG")
-            else:
-                pil_image.save(image_stream, format="JPEG")
+            image_stream, is_fiducial = await asyncio.to_thread(
+                self._prepare_image_for_upload, content
+            )
 
             new_image = await image_service.create_book_image(book.book_id, is_fiducial)
 
@@ -288,6 +281,21 @@ class BookService:
                     filename, str(e)
                 )
             raise e
+
+    def _prepare_image_for_upload(self, content: bytes) -> tuple[io.BytesIO, bool]:
+        image_stream = io.BytesIO(content)
+        pil_image = Image.open(image_stream)
+        pil_image.load()
+        pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
+        is_fiducial = contains_fiducial_mark(pil_image)
+
+        output_stream = io.BytesIO()
+        if not is_fiducial:
+            crop_to_roi(pil_image).save(output_stream, format="JPEG")
+        else:
+            pil_image.save(output_stream, format="JPEG")
+
+        return output_stream, is_fiducial
 
     async def delete_book_image(
         self, book_id: int, image_id: int, image_service: ImageService
