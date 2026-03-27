@@ -7,6 +7,16 @@ image:
 service:
   port: 8000
   targetPort: 8000
+serviceMonitor:
+  enabled: false
+  namespace: monitoring
+  targetNamespace: ""
+  labels:
+    release: monitoring
+  port: http
+  path: /metrics
+  interval: 30s
+  scrapeTimeout: 10s
 selectorLabels:
   app: backend
 ingress:

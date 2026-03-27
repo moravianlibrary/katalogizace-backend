@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from app.core.dependencies import get_db, get_s3_client
 from sqlalchemy import text
 from .routers.book import router as books_router
@@ -45,7 +46,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 app = FastAPI(title="Katalogizace API")
-
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 common_settings = get_common_settings()
 allowed_origins = common_settings.webapp_url_cors
 
