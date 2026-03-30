@@ -4,6 +4,7 @@ import logging
 import pymarc
 import unicodedata
 
+
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
@@ -350,5 +351,60 @@ def search_by_SYS(
 
 # configure_utf8_connection(conn)
 
-# records, _, _ = search_for_existing_records_paginated(conn, "Ostrava", source="MZK")
-# print(records)
+# # query_str = '@attr 1=4 @attr 4=2 @attr 5=1 "Ostrava"'
+# # query = zoom.Query("PQF", query_str)
+
+# # # # is it possible to get MARCXML format?
+# # res = conn.search(query)
+
+
+# # raw_data = res[0].data.encode("latin-1")
+# # record = pymarc.Record(data=raw_data, to_unicode=True, force_utf8=True)
+
+# # marcxml_bytes = pymarc.record_to_xml(record, namespace=True)
+# # marcxml_str = marcxml_bytes.decode("utf-8")
+# # print(marcxml_str)
+# # records, query, _ = search_for_existing_records_paginated(conn, "Ostrava", source="MZK")
+# # print(query)
+# # print(records)
+
+
+# def get_title_metadata_aleph(title_id: str):
+#     conn = zoom.Connection("aleph.mzk.cz", 9991)
+#     conn.databaseName = "MZK01-UTF"
+#     configure_utf8_connection(conn)
+
+#     query_str = f"@attr 1=12 {title_id}"  # 1=12 is for record ID (001)
+#     print(query_str)
+#     query = zoom.Query("PQF", query_str)
+#     try:
+#         search_result = conn.search(query)
+#         if len(search_result) != 1:
+#             return None
+
+#         buffer = BytesIO()
+#         writer = pymarc.XMLWriter(buffer)
+
+#         for result in search_result:
+#             raw = result.data.encode("latin-1")
+#             record = pymarc.Record(data=raw, to_unicode=True, force_utf8=True)
+#             writer.write(record)
+
+#         writer.close(close_fh=False)
+
+#         marcxml_str = buffer.getvalue().decode("utf-8")
+
+#     except Exception as e:
+#         logger.error(f"Error searching by record ID {title_id}: {e}")
+#         return None
+
+#     return marcxml_str
+
+
+# marcxml = get_title_metadata_aleph("000205277")
+
+# ns = {"marc": "http://www.loc.gov/MARC21/slim"}
+# root = ET.fromstring(marcxml)
+# print(root)
+# record = root.find("marc:record", ns)
+# print(record)
