@@ -6,7 +6,7 @@ import logging
 import io
 import asyncio
 from datetime import timedelta
-from typing import cast, Optional
+from typing import cast
 from hatchet_sdk import Context
 from PIL import Image
 
@@ -14,6 +14,19 @@ from app.object_storage.S3Client import S3Client
 from app.schemas.book import BookRecord
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
+from app.workflows.books.tasks.assign_bib_info.helpers.MARC_helpers import (
+    assign_f336_content_type,
+    assign_f337_media_type,
+    assign_f338_carrier_type,
+    assign_f500_note,
+    assign_f300_illustrated,
+    assign_f520_resume,
+    assign_f655_genre,
+)
+from app.workflows.books.tasks.postprocessing.render import (
+    render_MARC_json_candidates,
+    select_best_candidates,
+)
 from app.workflows.books.tasks.preprocess_images.image_utils import create_thumbnail
 from app.workflows.workflow_services import WorkflowServices, LLMAdapter
 from app.core.settings import get_common_settings
@@ -88,12 +101,14 @@ def build_minimal_marc_scaffold(title: str | None) -> dict[str, list[dict]]:
         ]
     }
 
+
 def load_pdf(article_id: int, s3_client: S3Client) -> pymupdf.Document | None:
     pdf_bytes = s3_client.download_file(f"{article_id}/article.pdf")
     if pdf_bytes is None:
         return None
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     return doc
+
 
 async def upload_images(
     article_id: int,
@@ -111,9 +126,7 @@ async def upload_images(
             pix = page.get_pixmap(matrix=matrix, alpha=False)
             image_bytes = pix.tobytes("jpeg")
             page_type = PageType.TITLE_PAGE if page_num == 0 else PageType.ARTICLE
-            image_id = await image_service.create_book_image(
-                article_id, page_type
-            )
+            image_id = await image_service.create_book_image(article_id, page_type)
 
             await asyncio.to_thread(
                 book_service.s3_storage_client.upload_image,
@@ -155,7 +168,10 @@ class MagazineInfo(BaseModel):
     subtitle: str | None = Field(description="the subtitle of the magazine, if present")
     year: int = Field(description="the year of the magazine issue")
     issue_date: str = Field(description="the date of the issue or the month/season")
-    language_code: str = Field(description="the standard code of the language of the magazine")
+    language_code: str = Field(
+        description="the standard code of the language of the magazine"
+    )
+
 
 def extract_magazine_info(magazine_page: pymupdf.Page, llm_api: LLMAdapter, model):
     messages: list[ChatCompletionMessageParam] = [
@@ -167,7 +183,7 @@ def extract_magazine_info(magazine_page: pymupdf.Page, llm_api: LLMAdapter, mode
             RAW TEXT:
             {magazine_page.get_text()}
             
-            """ 
+            """,
         },
     ]
     try:
@@ -179,36 +195,47 @@ def extract_magazine_info(magazine_page: pymupdf.Page, llm_api: LLMAdapter, mode
         )
         result_obj = cast(MagazineInfo, result_obj)
     except Exception as e:
-        print(e) 
+        print(e)
         raise e
 
     return result_obj
 
 
-
-
 class ArticleAuthor(BaseModel):
     name: str = Field(description="Author name as printed in the article")
-    role: str = Field(default="author", description="Role of the person in relation to the article")
+    role: str = Field(
+        default="author", description="Role of the person in relation to the article"
+    )
 
 
 class ArticleInfoExtraction(BaseModel):
     title: str = Field(description="Article title")
-    subtitle: Optional[str] = Field(default=None, description="Article subtitle if present")
+    subtitle: str | None = Field(
+        default=None, description="Article subtitle if present"
+    )
     authors: list[ArticleAuthor] = Field(default_factory=list)
-    keywords:list[str] = Field(default_factory=list, description="Topic keywords for later subject mapping")
-    genre: Optional[str] = Field(default="článek", description="Genre/form candidate")
-    abstract: str = Field(description="The summary of the article in a single sentence")
+    keywords: list[str] = Field(
+        default_factory=list, description="Topic keywords for later subject mapping"
+    )
+    genre: str | None = Field(default="článek", description="Genre/form candidate")
+    abstract: str = Field(
+        description="The summary of the article in one or two sentences"
+    )
+
 
 class ArticleInfo(ArticleInfoExtraction):
-    has_illustrations: Optional[bool] = Field(default=None, description="Whether the article contains photos or illustrations")
-    illustration_count: Optional[int] = Field(default=None, description="number of illustrations/photos")
+    has_illustrations: bool | None = Field(
+        default=None, description="Whether the article contains photos or illustrations"
+    )
+    illustration_count: int | None = Field(
+        default=None, description="number of illustrations/photos"
+    )
 
 
 def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
     text = ""
     for page_index in range(1, len(doc)):
-        text += ("\n" + str(doc.load_page(page_index).get_text()))
+        text += "\n" + str(doc.load_page(page_index).get_text())
 
     messages: list[ChatCompletionMessageParam] = [
         {
@@ -219,7 +246,7 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
             RAW TEXT:
             {text}
             
-            """ 
+            """,
         },
     ]
     try:
@@ -231,7 +258,7 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
         )
         result_obj = cast(ArticleInfoExtraction, result_obj)
     except Exception as e:
-        print(e) 
+        print(e)
         raise e
 
     return result_obj
@@ -263,13 +290,49 @@ async def search_ANL_catalogue(
     )
 
 
+def get_number_of_images(doc: pymupdf.Document):
+    non_title_doc = doc[1:]  # Exclude the first page (title page)
+    return len([page for page in non_title_doc for image in page.get_images()])
+
+
+def add_fields(
+    data_fields: dict[str, list[MARCDataField]],
+    magazine_info: MagazineInfo,
+    article_info: ArticleInfo,
+):
+    if article_info.has_illustrations and article_info.illustration_count is not None:
+
+        f300 = assign_f300_illustrated()
+        data_fields["300"] = [f300]
+
+        f336 = assign_f336_content_type()
+        data_fields["336"] = [f336]
+
+        f337 = assign_f337_media_type()
+        data_fields["337"] = [f337]
+
+        f338 = assign_f338_carrier_type()
+        data_fields["338"] = [f338]
+
+        f500_text = f"{article_info.illustration_count} {'fotografie' if article_info.illustration_count < 5 else 'fotografií'}"
+        f500 = assign_f500_note(f500_text)
+
+        data_fields["500"] = [f500]
+
+        f520 = assign_f520_resume(article_info.abstract, "2")
+        data_fields["520"] = [f520]
+
+        f655 = assign_f655_genre("články", "czenas", "fd133976")
+        data_fields["655"] = [f655]
+
+
 def register(workflow, services: WorkflowServices):
     @workflow.task(execution_timeout=timedelta(minutes=4))
     async def article_task(input: BookRecord, ctx: Context):
         logger.info("START TASK")
 
-        control_fields: dict[str, list[MARCControlField]] = Field(default_factory=dict)
-        fields: dict[str, list[MARCDataField]] = Field(default_factory=dict)
+        control_fields: dict[str, list[MARCControlField]] = dict()
+        data_fields: dict[str, list[MARCDataField]] = dict()
 
         doc = load_pdf(input.book_id, services.storage)
         if doc is None:
@@ -283,21 +346,24 @@ def register(workflow, services: WorkflowServices):
                 db_services.book_service,
                 db_services.image_service,
             )
-        
-        magazine_info = extract_magazine_info(doc.load_page(0), services.llm_api, services.text_model)
+
+        num_images = get_number_of_images(doc)
+        magazine_info = extract_magazine_info(
+            doc.load_page(0), services.llm_api, services.text_model
+        )
         article_info = extract_article_info(doc, services.llm_api, services.text_model)
+        article_info = ArticleInfo(
+            **article_info.model_dump(),
+            has_illustrations=num_images > 0,
+            illustration_count=num_images,
+        )
+        add_fields(data_fields, magazine_info, article_info)
         authors = [author.name for author in article_info.authors]
-        title_with_subtitle = article_info.title
-        if article_info.subtitle:
-            title_with_subtitle = f"{article_info.title} {article_info.subtitle}"
 
         existing_records: list[ExistingMARCRecord] = []
         try:
-
             existing_records = await search_ANL_catalogue(
-                services,
-                article_info.title,
-                authors
+                services, article_info.title, authors
             )
             logger.info("Found %s existing ANL records", len(existing_records))
         except Exception as e:
@@ -316,13 +382,16 @@ def register(workflow, services: WorkflowServices):
                 await db_services.book_service.update_existing_records(
                     input.book_id, existing_records
                 )
-            minimal_marc_record = build_minimal_marc_scaffold(article_info.title)
+            print(data_fields)
+            select_best_candidates(data_fields)
+            marc_record_json = render_MARC_json_candidates(control_fields, data_fields)
+
             await db_services.book_service.update_book_extracted_record(
-                input.book_id,
-                minimal_marc_record,
+                input.book_id, marc_record_json
             )
             await db_services.book_service.update_book_process_state(
                 input.book_id,
                 ProcessState.COMPLETED,
             )
+
     return article_task
