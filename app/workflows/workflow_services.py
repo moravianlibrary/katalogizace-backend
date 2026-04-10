@@ -95,13 +95,18 @@ class WorkflowServices:
         """Close shared resources"""
         self.connection_pool.close_all()
 
-    def get_aut_connection(self):
+    def get_AUT_connection(self):
         """Get AUT connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "AUT")
 
-    def get_skc_connection(self):
+    def get_SKC_connection(self):
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
+
+    def get_ANL_connection(self):
+        """Get ANL connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "ANL")
+
 
     def get_MZK01_connection(self):
         """Get MZK01 connection from pool"""
@@ -111,11 +116,11 @@ class WorkflowServices:
         """Get MZK03 connection from pool"""
         return self.connection_pool.get_connection("aleph.mzk.cz", 9991, "MZK03-UTF")
 
-    def get_loc_connection(self):
+    def get_LOC_connection(self):
         """Get LOC connection from pool"""
         return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")
 
-    def get_sudoc_connection(self):
+    def get_SUDOC_connection(self):
         """Get SUDOC connection from pool"""
         return self.connection_pool.get_connection(
             "carmin.sudoc.abes.fr", 210, "abes-z39-public"

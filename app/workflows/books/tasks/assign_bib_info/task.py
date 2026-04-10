@@ -84,7 +84,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                     extracted_bibliography_data,
                     udpipe_service_url=services.udpipe_service_url,
                 )
-                with services.get_skc_connection() as SKC_connection:
+                with services.get_SKC_connection() as SKC_connection:
                     await assign_fields(
                         workflow_ctx,
                         db_services.city_marc_repository,

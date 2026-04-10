@@ -341,25 +341,28 @@ def search_by_SYS(
 
 
 # from rich import print
-
-# conn = zoom.Connection("aleph.mzk.cz", 9991)
-# conn.databaseName = "MZK01-UTF"
-
-# from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+#
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "ANL"
+#
+# from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
 #     configure_utf8_connection,
 # )
-
+#
 # configure_utf8_connection(conn)
-
-# # query_str = '@attr 1=4 @attr 4=2 @attr 5=1 "Ostrava"'
-# # query = zoom.Query("PQF", query_str)
-
-# # # # is it possible to get MARCXML format?
-# # res = conn.search(query)
-
-
-# # raw_data = res[0].data.encode("latin-1")
-# # record = pymarc.Record(data=raw_data, to_unicode=True, force_utf8=True)
+#
+# query_str = '@attr 1=4 @attr 4=2 @attr 5=1 "Toz g"'
+#
+# query = zoom.Query("PQF", query_str)
+#
+# res = conn.search(query)
+#
+#
+# record = parse_raw_record(res[0].data, "latin-1")
+# print(record)
+#
+#
+# res = search_for_existing_records(conn, "Toz jsou hvezdy lide")
 
 # # marcxml_bytes = pymarc.record_to_xml(record, namespace=True)
 # # marcxml_str = marcxml_bytes.decode("utf-8")

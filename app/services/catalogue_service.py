@@ -31,7 +31,7 @@ from app.workflows.books.tasks.query_catalogues.query_NKC import (
 from app.workflows.books.tasks.query_catalogues.query_aleph_common import (
     search_by_record_id,
 )
-from app.workflows.books.tasks.query_catalogues.query_SKC_MZK import (
+from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     search_by_SYS,
     search_for_existing_records_paginated,
 )

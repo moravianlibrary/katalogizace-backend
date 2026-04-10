@@ -24,7 +24,7 @@ from app.workflows.books.tasks.assign_bib_info.helpers.people_fields import (
 )
 from PyZ3950 import zoom
 from app.schemas.workflow.physical_description import PhysicalDescription
-from app.workflows.books.tasks.query_catalogues.query_SKC_MZK import (
+from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     validate_isbn,
 )
 from .field_008 import assign_country_code

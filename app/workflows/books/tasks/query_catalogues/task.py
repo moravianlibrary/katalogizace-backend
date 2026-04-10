@@ -11,12 +11,12 @@ import asyncio
 from app.workflows.books.tasks.query_catalogues.query_SUDOC import (
     search_for_existing_records_SUDOC,
 )
-from .query_SKC_MZK import search_for_existing_records
-from .query_LOC import search_for_existing_records_LOC
-from .query_DNB import (
-    search_for_existing_records_all_DNB as search_for_existing_records_DNB,
-)
-from .create_candidates import process_people
+from app.workflows.books.tasks.query_catalogues.query_records_caslin import search_for_existing_records
+from app.workflows.books.tasks.query_catalogues.query_LOC import search_for_existing_records_LOC
+from app.workflows.books.tasks.query_catalogues.query_DNB import search_for_existing_records_DNB
+from app.workflows.books.tasks.query_catalogues.create_candidates import process_people
+
+
 
 LEV_MIN = 0.65
 BIRTH_BUFFER = 10
@@ -76,7 +76,7 @@ async def search_multiple_catalogues(
 
     async def search_skc_async():
         def search_skc():
-            with services.get_skc_connection() as conn:
+            with services.get_SKC_connection() as conn:
                 return search_for_existing_records(
                     conn, title, authors, year, isbn, source="SKC"
                 )
@@ -124,7 +124,7 @@ async def search_multiple_catalogues(
 
     async def search_loc_async():
         def search_loc():
-            with services.get_loc_connection() as conn:
+            with services.get_LOC_connection() as conn:
                 return search_for_existing_records_LOC(
                     conn, title, authors, year, source="Library of Congress"
                 )
@@ -147,7 +147,7 @@ async def search_multiple_catalogues(
 
     async def search_sudoc_async():
         def search_sudoc():
-            with services.get_sudoc_connection() as conn:
+            with services.get_SUDOC_connection() as conn:
                 return search_for_existing_records_SUDOC(
                     conn, title, authors, year, source="SUDOC"
                 )

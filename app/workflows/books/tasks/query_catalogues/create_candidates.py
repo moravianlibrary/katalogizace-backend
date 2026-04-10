@@ -52,7 +52,7 @@ def process_people(
     logger.info(f"Found {len(direct_creators)} direct creators (authors)")
 
     def process_with_aut_connection():
-        with services.get_aut_connection() as aut_conn:
+        with services.get_AUT_connection() as aut_conn:
             f700_fields: list[MARCDataField] = workflow_ctx.fields.get("700", [])
             if direct_creators:
                 first_author = direct_creators[0]
@@ -268,7 +268,7 @@ def search_aut_candidates(
     Returns AUT records and provenance step.
     """
     # Z39.50 search
-    with services.get_aut_connection() as aut_conn:
+    with services.get_AUT_connection() as aut_conn:
         aut_candidates_z3950, _ = search_for_person_AUT(
             aut_conn, person_name_raw, or_surname=False
         )
@@ -398,7 +398,7 @@ def add_person_candidates(
 
     # Step 2: Fetch AUT from VIAF
     viaf_aut_candidates, step_viaf_aut = fetch_aut_from_viaf_records(
-        services.get_aut_connection, viaf_records
+        services.get_AUT_connection, viaf_records
     )
 
     # Step 3: Direct AUT search
