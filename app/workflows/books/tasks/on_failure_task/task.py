@@ -1,7 +1,6 @@
 from hatchet_sdk import Context
 from hatchet_sdk.exceptions import TaskRunError
 from app.schemas.workflow.state import ProcessState
-from app.workflows.books.book_workflow import digitization_workflow
 
 from app.workflows.workflow_services import WorkflowServices
 import logging
@@ -27,7 +26,6 @@ def _extract_failure_details(task_run_errors) -> tuple[str, str]:
     return "unknown", "Workflow failed"
 
 
-@digitization_workflow.on_failure_task()
 async def handle_workflow_failure(input, ctx: Context) -> dict:
     """
     This task runs when any task in the workflow fails (e.g. due to timeouts).

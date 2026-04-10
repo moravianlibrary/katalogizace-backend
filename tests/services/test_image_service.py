@@ -176,9 +176,9 @@ async def test_create_book_image_maps_repository_response(
         page_type=PageType.FIDUCIAL,
     )
 
-    created = await service.create_book_image(9, is_fiducial=True)
+    created = await service.create_book_image(9, PageType.FIDUCIAL)
 
-    repo.create_book_image.assert_awaited_once_with(9, True)
+    repo.create_book_image.assert_awaited_once_with(9, PageType.FIDUCIAL)
     assert created.image_id == 51
     assert created.page_type == PageType.FIDUCIAL
 

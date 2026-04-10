@@ -60,7 +60,6 @@ class WorkflowServices:
                 api_key=workflow_settings.api_key,
             )
         )
-
         self.connection_pool = Z3950ConnectionPool()
 
     @asynccontextmanager

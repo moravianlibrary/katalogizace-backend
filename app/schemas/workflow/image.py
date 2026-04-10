@@ -75,6 +75,7 @@ class PageType(str, Enum):
     IMPRESSUM = "Impressum"
     END_PAGE = "EndPage"
     FIDUCIAL = "Fiducial"
+    ARTICLE = "Article"
     UNKNOWN = "Unknown"
 
 

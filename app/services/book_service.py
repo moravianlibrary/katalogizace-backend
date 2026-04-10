@@ -7,7 +7,6 @@ from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.provenance import Step
 from PIL import Image, ImageOps
 from PIL import UnidentifiedImageError
@@ -234,8 +233,9 @@ class BookService:
             image_stream, is_fiducial = await asyncio.to_thread(
                 self._prepare_image_for_upload, content
             )
-
-            new_image = await image_service.create_book_image(book.book_id, is_fiducial)
+            
+            page_type = PageType.FIDUCIAL if is_fiducial else PageType.UNKNOWN
+            new_image = await image_service.create_book_image(book.book_id, page_type)
 
             logger.info(
                 f"Uploading image {filename} to object storage as {new_image.image_id}"
@@ -327,10 +327,10 @@ class BookService:
         ):
             raise BookNoImagesError(book.book_id, book.images_bucket)
 
-        from app.workflows.books.book_workflow import digitization_workflow
+        from app.workflows.books.book_workflow import book_workflow
 
         try:
-            workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+            workflow_ref = book_workflow.run_no_wait(book)  # type: ignore
             book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
         except Exception as e:
@@ -361,11 +361,11 @@ class BookService:
         if not book:
             raise BookNotFoundError(book_id)
 
-        from app.workflows.books.book_workflow import digitization_workflow
+        from app.workflows.books.book_workflow import book_workflow
 
         try:
-            digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
-            book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
+            book_workflow_ref = book_workflow.run_no_wait(book)  # type: ignore
+            book.hatchet_workflow_id = str(book_workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
             book.error_message = None
         except Exception as e:
@@ -469,17 +469,17 @@ class BookService:
         )
 
     async def update_book_metadata(
-        self, book_id: int, extracted_book_bibliography: BibliographyRecord
+        self, book_id: int, title: str | None, authors: list[str] | None, year_of_publishing: int | None
     ) -> Optional[BookRecord]:
-        title = extracted_book_bibliography.title
+        title = title
         author = (
-            ", ".join(extracted_book_bibliography.authors)
-            if extracted_book_bibliography.authors
+            ", ".join(authors)
+            if authors
             else None
         )
-        year_of_publishing = (
-            int(extracted_book_bibliography.year_of_publishing)
-            if extracted_book_bibliography.year_of_publishing
+        publishing_year = (
+            int(year_of_publishing)
+            if year_of_publishing
             else None
         )
 
@@ -487,7 +487,7 @@ class BookService:
             book_id,
             title,
             author,
-            year_of_publishing,
+            publishing_year,
         )
         if not updated_book:
             return None

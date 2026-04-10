@@ -72,8 +72,8 @@ class ImageService:
             for img in db_images
         ]
 
-    async def create_book_image(self, book_id: int, is_fiducial: bool) -> BookImage:
-        db_image = await self.image_repository.create_book_image(book_id, is_fiducial)
+    async def create_book_image(self, book_id: int, page_type: PageType | None) -> BookImage:
+        db_image = await self.image_repository.create_book_image(book_id, page_type)
         return BookImage(image_id=db_image.id, page_type=db_image.page_type)
 
     async def create_book_images(self, book_id: int, count: int) -> list[BookImage]:

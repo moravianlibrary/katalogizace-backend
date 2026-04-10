@@ -20,6 +20,7 @@ from app.api.auth_operations import get_current_user
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.workflows.articles.article_workflow import article_workflow
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/articles", tags=["articles"])
@@ -74,6 +75,8 @@ async def upload_article_pdf(
             len(pdf_content),
         )
         await db.commit()
+
+        article_workflow.run_no_wait(article)
         return {"book_id": article_id, "pdf_key": uploaded_pdf_key}
     except Exception:
         await db.rollback()

@@ -21,7 +21,6 @@ from app.exceptions import (
     ImageTooLargeError,
     UnsupportedImageMediaTypeError,
 )
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.image import PageType
 from app.schemas.workflow.provenance import Step, StepKind
 from app.schemas.workflow.state import ProcessState, RecordState
@@ -304,8 +303,8 @@ async def test_start_book_workflow_schedules_book_and_persists_workflow_id(
         patch.dict(
             "sys.modules",
             {
-                "app.workflows.workflow": SimpleNamespace(
-                    digitization_workflow=SimpleNamespace(
+                "app.workflows.books.book_workflow": SimpleNamespace(
+                    book_workflow=SimpleNamespace(
                         run_no_wait=MagicMock(
                             return_value=SimpleNamespace(workflow_run_id="wf-321")
                         )
@@ -517,11 +516,10 @@ async def test_update_book_metadata_flattens_bibliography_fields(
 
     updated = await service.update_book_metadata(
         61,
-        BibliographyRecord(
-            title="The Title",
-            authors=["Alice", "Bob"],
-            year_of_publishing=1899,
-        ),
+        title="The Title",
+        authors=["Alice", "Bob"],
+        year_of_publishing=1899
+        
     )
 
     assert updated is not None

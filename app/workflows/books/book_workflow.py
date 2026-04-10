@@ -1,10 +1,10 @@
 from hatchet_sdk import Hatchet, ClientConfig
-from ..workflow_services import WorkflowServices
+from app.workflows.workflow_services import WorkflowServices
 import logging
-from .books.tasks.preprocess_images.task import register as register_preprocess
-from .books.tasks.assign_bib_info.task import register as register_bib_assign
-from .books.tasks.query_catalogues.task import register as register_query_catalogues
-from .books.tasks.postprocessing.task import register as register_postprocessing
+from app.workflows.books.tasks.preprocess_images.task import register as register_preprocess
+from app.workflows.books.tasks.assign_bib_info.task import register as register_bib_assign
+from app.workflows.books.tasks.query_catalogues.task import register as register_query_catalogues
+from app.workflows.books.tasks.postprocessing.task import register as register_postprocessing
 from app.core.settings import get_worker_settings
 
 hatchet = Hatchet(config=ClientConfig(logger=logging.getLogger()))
@@ -14,23 +14,24 @@ hatchet.config.host_port = worker_settings.hatchet_client_host
 
 services = WorkflowServices()
 
-digitization_workflow = hatchet.workflow(name="DigitizationWorkflowDAG")
+book_workflow = hatchet.workflow(name="book_workflow")
 
 
-preprocess_task = register_preprocess(digitization_workflow, services)
+preprocess_task = register_preprocess(book_workflow, services)
 
 assign_bib_info_task = register_bib_assign(
-    digitization_workflow, services, parents=[preprocess_task]
+    book_workflow, services, parents=[preprocess_task]
 )
 query_catalogues_task = register_query_catalogues(
-    digitization_workflow, services, parents=[assign_bib_info_task]
+    book_workflow, services, parents=[assign_bib_info_task]
 )
 
 postprocessing_task = register_postprocessing(
-    digitization_workflow,
+    book_workflow,
     services,
     parents=[query_catalogues_task],
 )
 
-# register @digitization_workflow.on_failure_task.
-from .books.tasks.on_failure_task import task as _on_failure_task  # noqa: F401,E402
+from app.workflows.books.tasks.on_failure_task.task import handle_workflow_failure
+
+book_workflow.on_failure_task()(handle_workflow_failure)

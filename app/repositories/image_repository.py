@@ -66,10 +66,10 @@ class ImageRepository:
 
         return await self.get_images_by_book_id(book_id, False)
 
-    async def create_book_image(self, book_id: int, is_fiducial: bool) -> Image:
+    async def create_book_image(self, book_id: int, page_type: PageType | None) -> Image:
         image = Image(book_id=book_id)
 
-        image.page_type = PageType.FIDUCIAL if is_fiducial else None
+        image.page_type = page_type 
 
         self.db.add(image)
         await self.db.flush()

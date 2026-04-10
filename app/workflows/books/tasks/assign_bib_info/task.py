@@ -77,7 +77,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
             async with services.db_session_scope() as db_services:
                 await db_services.book_service.update_book_metadata(
-                    input.book_id, extracted_bibliography_data
+                    input.book_id, extracted_bibliography_data.title, extracted_bibliography_data.authors, extracted_bibliography_data.year_of_publishing
                 )
                 workflow_ctx.responsible_persons = await asyncio.to_thread(
                     assign_name_roles,
