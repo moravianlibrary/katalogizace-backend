@@ -62,8 +62,33 @@ class S3Client:
         except ClientError as e:
             logger.error(f"Error uploading {image_id} for book {book_id}: {e}")
             raise e
+    
+    def upload_pdf(
+        self,
+        book_id: int,
+        data: io.BytesIO,
+        length: int,
+        pdf_name: str = "article",
+    ):
+        try:
+            self._ensure_bucket_exists(self.bucket_name)
+            data.seek(0)
 
+            object_name = f"{book_id}/{pdf_name}.pdf"
 
+            _ = self.client.upload_fileobj(
+                data,
+                self.bucket_name,
+                object_name,
+                ExtraArgs={"ContentType": "application/pdf"},
+            )
+
+            logger.info(f"Successfully uploaded {object_name} to {self.bucket_name}")
+            return object_name
+
+        except ClientError as e:
+            logger.error(f"Error uploading PDF for book {book_id}: {e}")
+            raise e
 
     def upload_text_file(
         self,
