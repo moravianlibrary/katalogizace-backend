@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
-from typing import List, Dict, Optional
+from typing import List
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.MARC.fields import MARCDataField, MARC008Field, MARCControlField
 from app.schemas.catalogues.authority import ResponsiblePerson
@@ -11,21 +11,21 @@ class WorkflowContext(BaseModel):
     book_id: int
     images: List[BookImage] = Field(default_factory=list)
 
-    normalized_title: Optional[str] = None
-    normalized_subtitle: Optional[str] = None
-    normalized_original_title: Optional[str] = None
+    normalized_title: str | None = None
+    normalized_subtitle: str | None = None
+    normalized_original_title: str | None = None
 
-    physical_description: Optional[PhysicalDescription] = None
-    responsible_persons: List[ResponsiblePerson] = Field(default_factory=list)
+    physical_description: PhysicalDescription | None = None
+    responsible_persons: list[ResponsiblePerson] = Field(default_factory=list)
     raw_extracted_bibliography: BibliographyRecord
 
-    control_fields: Dict[str, list[MARCControlField]] = Field(default_factory=dict)
-    fields: Dict[str, list[MARCDataField]] = Field(default_factory=dict)
-    field_008: Optional[MARC008Field] = None
+    control_fields: dict[str, list[MARCControlField]] = Field(default_factory=dict)
+    data_fields: dict[str, list[MARCDataField]] = Field(default_factory=dict)
+    field_008: MARC008Field | None = None
 
     @model_validator(mode="after")
     def check_non_repeatable_fields(self) -> "WorkflowContext":
-        for tag, field_list in self.fields.items():
+        for tag, field_list in self.data_fields.items():
             for field in field_list:
                 if (
                     isinstance(field, MARCDataField)

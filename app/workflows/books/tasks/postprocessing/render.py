@@ -1,20 +1,19 @@
 from typing import Dict, List
 import logging
 from app.schemas.workflow.provenance import Step
-from app.schemas.MARC.fields import MARCDataField
+from app.schemas.MARC.fields import MARCDataField, MARCControlField
 from app.schemas.workflow.context import WorkflowContext
 
 logger = logging.getLogger(__name__)
 
-
-def select_best_candidates(workflow_ctx: WorkflowContext):
+def select_best_candidates(data_fields: Dict[str, list[MARCDataField]] ):
     logger.info("Starting candidate selection for MARC fields")
 
     total_fields = 0
     fields_with_candidates = 0
     fields_selected = 0
 
-    for MARC_code, MARC_code_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_code_fields in data_fields.items():
         logger.debug(
             f"Processing {len(MARC_code_fields)} field(s) for MARC code {MARC_code}"
         )
@@ -56,12 +55,12 @@ def select_best_candidates(workflow_ctx: WorkflowContext):
 
 
 def render_MARC_json_candidates(
-    workflow_ctx: "WorkflowContext",
+    control_fields: Dict[str, list[MARCControlField]], data_fields: Dict[str, list[MARCDataField]] 
 ) -> Dict[str, List[Dict]]:
     fields = dict()
 
     # 1. render control fields
-    for MARC_code, MARC_control_fields in workflow_ctx.control_fields.items():
+    for MARC_code, MARC_control_fields in control_fields.items():
         code_fields = []
         for field in MARC_control_fields:
             code_fields.append(
@@ -74,7 +73,7 @@ def render_MARC_json_candidates(
         fields[MARC_code] = code_fields
 
     # 2. render normal fields with candidates
-    for MARC_code, MARC_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_fields in data_fields.items():
         code_fields = []
         for field in MARC_fields:
             candidate_reprs = []
@@ -142,7 +141,7 @@ def render_MARC_json(workflow_ctx: "WorkflowContext") -> Dict[str, List[Dict]]:
     fields_rendered = 0
     fields_skipped = 0
 
-    for MARC_code, MARC_fields in workflow_ctx.fields.items():
+    for MARC_code, MARC_fields in workflow_ctx.data_fields.items():
         rendered_fields = []
 
         for field in MARC_fields:

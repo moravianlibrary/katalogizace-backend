@@ -1,3 +1,4 @@
+from app.schemas.MARC.fields import MARCControlField, MARCDataField
 from app.schemas.workflow.image import PageType
 from pydantic import BaseModel, Field
 import pymupdf
@@ -236,11 +237,11 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
     return result_obj
 
 
-async def search_anl_catalogue(
+async def search_ANL_catalogue(
     services: WorkflowServices,
-    title: Optional[str],
+    title: str | None,
     authors: list[str],
-    year: Optional[int],
+    year: int | None = None,
 ) -> list[ExistingMARCRecord]:
     def search_anl():
         with services.get_ANL_connection() as conn:
@@ -266,6 +267,10 @@ def register(workflow, services: WorkflowServices):
     @workflow.task(execution_timeout=timedelta(minutes=4))
     async def article_task(input: BookRecord, ctx: Context):
         logger.info("START TASK")
+
+        control_fields: dict[str, list[MARCControlField]] = Field(default_factory=dict)
+        fields: dict[str, list[MARCDataField]] = Field(default_factory=dict)
+
         doc = load_pdf(input.book_id, services.storage)
         if doc is None:
             logger.error("COULD NOT LOAD PDF")
@@ -288,29 +293,12 @@ def register(workflow, services: WorkflowServices):
 
         existing_records: list[ExistingMARCRecord] = []
         try:
-            logger.info(
-                "Searching ANL catalogue: title='%s', authors=%s, year=%s",
-                title_with_subtitle,
-                authors,
-                magazine_info.year,
-            )
-            existing_records = await search_anl_catalogue(
+
+            existing_records = await search_ANL_catalogue(
                 services,
-                title_with_subtitle,
-                authors,
-                magazine_info.year,
+                article_info.title,
+                authors
             )
-            if not existing_records and article_info.subtitle:
-                logger.info(
-                    "No ANL records found with subtitle, retrying with title only: '%s'",
-                    article_info.title,
-                )
-                existing_records = await search_anl_catalogue(
-                    services,
-                    article_info.title,
-                    authors,
-                    magazine_info.year,
-                )
             logger.info("Found %s existing ANL records", len(existing_records))
         except Exception as e:
             logger.error(

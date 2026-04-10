@@ -53,7 +53,7 @@ def _workflow_context() -> WorkflowContext:
             language="cze",
         ),
         field_008=MARC008Field(value_008="1234567890123456789012345678901234567890"),
-        fields={
+        data_fields={
             "100": [
                 MARCDataField(
                     id="field-100-main-author",
@@ -114,21 +114,21 @@ def _workflow_context() -> WorkflowContext:
 def test_select_best_candidates_snapshot(snapshot):
     workflow_ctx = _workflow_context()
 
-    select_best_candidates(workflow_ctx)
+    select_best_candidates(workflow_ctx.data_fields)
 
-    assert render_MARC_json_candidates(workflow_ctx) == snapshot
+    assert render_MARC_json_candidates(workflow_ctx.control_fields, workflow_ctx.data_fields) == snapshot
 
 
 def test_render_marc_json_snapshot(snapshot):
     workflow_ctx = _workflow_context()
-    select_best_candidates(workflow_ctx)
+    select_best_candidates(workflow_ctx.data_fields)
 
     assert render_MARC_json(workflow_ctx) == snapshot
 
 
 def test_render_marc_text_snapshot(snapshot):
     workflow_ctx = _workflow_context()
-    select_best_candidates(workflow_ctx)
+    select_best_candidates(workflow_ctx.data_fields)
     marc_json = render_MARC_json(workflow_ctx)
 
     assert render_MARC_text(marc_json) == snapshot
@@ -136,8 +136,8 @@ def test_render_marc_text_snapshot(snapshot):
 
 def test_render_marc_json_skips_missing_selected_candidate_snapshot(snapshot):
     workflow_ctx = _workflow_context()
-    select_best_candidates(workflow_ctx)
+    select_best_candidates(workflow_ctx.data_fields)
 
-    workflow_ctx.fields["245"][0].selected_candidate_id = "cand-245-missing"
+    workflow_ctx.data_fields["245"][0].selected_candidate_id = "cand-245-missing"
 
     assert render_MARC_json(workflow_ctx) == snapshot

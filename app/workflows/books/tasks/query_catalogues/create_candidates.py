@@ -53,17 +53,18 @@ def process_people(
 
     def process_with_aut_connection():
         with services.get_AUT_connection() as aut_conn:
-            f700_fields: list[MARCDataField] = workflow_ctx.fields.get("700", [])
+            f700_fields: list[MARCDataField] = workflow_ctx.data_fields.get("700", [])
             if direct_creators:
                 first_author = direct_creators[0]
                 logger.info(f"Processing main author (100 field): {first_author.name}")
 
-                f100_field: MARCDataField = workflow_ctx.fields.get("100", [])[0]
-                if not f100_field:
+                f100_fields = workflow_ctx.data_fields.get("100")
+                if not f100_fields or f100_fields is None:
                     logger.warning(
                         f"No 100 field found for first author {first_author.name}"
                     )
                     return
+                f100_field = f100_fields[0]
                 extracted_candidate_steps = []
                 extracted_candidate = list(
                     filter(

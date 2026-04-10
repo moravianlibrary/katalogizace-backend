@@ -165,8 +165,8 @@ async def test_update_image_page_type_batch_updates_only_target_book(
 async def test_create_book_image_sets_expected_page_type(image_repository: ImageRepository):
     book = create_book(label="create-one")
 
-    fiducial = await image_repository.create_book_image(book.id, is_fiducial=True)
-    normal = await image_repository.create_book_image(book.id, is_fiducial=False)
+    fiducial = await image_repository.create_book_image(book.id, PageType.FIDUCIAL)
+    normal = await image_repository.create_book_image(book.id, None)
 
     assert fiducial.id is not None
     assert fiducial.page_type == PageType.FIDUCIAL

@@ -166,7 +166,7 @@ def add_person_field(
         candidates=[candidate],
     )
 
-    workflow_ctx.fields.setdefault(MARC_code, []).append(field)
+    workflow_ctx.data_fields.setdefault(MARC_code, []).append(field)
 
 
 def process_people(workflow_ctx: WorkflowContext) -> None:

@@ -498,5 +498,5 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         "337",
         "338",
         "490",
-    }.issubset(workflow_ctx.fields.keys())
+    }.issubset(workflow_ctx.data_fields.keys())
     book_service.add_book_warning.assert_awaited_once()

@@ -1214,18 +1214,18 @@ async def assign_fields(
 
     f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
     if f020 is not None:
-        workflow_ctx.fields.setdefault("020", []).append(f020)
+        workflow_ctx.data_fields.setdefault("020", []).append(f020)
 
     f040 = assign_f040_cataloging_source(library_config.sigla)
     if f040 is not None:
-        workflow_ctx.fields.setdefault("040", []).append(f040)
+        workflow_ctx.data_fields.setdefault("040", []).append(f040)
 
     f041 = assign_f041_language(
         extracted_bibliography_data.language,
         extracted_bibliography_data.translated_from,
     )
     if f041 is not None:
-        workflow_ctx.fields.setdefault("041", []).append(f041)
+        workflow_ctx.data_fields.setdefault("041", []).append(f041)
 
     if len(extracted_bibliography_data.places_of_publishing or []) > 1:
         f044 = await assign_f044_country_code(
@@ -1237,7 +1237,7 @@ async def assign_fields(
         )
 
         if f044 is not None:
-            workflow_ctx.fields.setdefault("044", []).append(f044)
+            workflow_ctx.data_fields.setdefault("044", []).append(f044)
 
     f245 = assign_f245_title(
         extracted_bibliography_data,
@@ -1248,11 +1248,11 @@ async def assign_fields(
         steps_title_normalization,
     )
     if f245 is not None:
-        workflow_ctx.fields.setdefault("245", []).append(f245)
+        workflow_ctx.data_fields.setdefault("245", []).append(f245)
 
     f250 = assign_f250_edition(extracted_bibliography_data.edition)
     if f250 is not None:
-        workflow_ctx.fields.setdefault("250", []).append(f250)
+        workflow_ctx.data_fields.setdefault("250", []).append(f250)
 
     f264 = assign_f264_publisher(
         extracted_bibliography_data.places_of_publishing,
@@ -1263,7 +1263,7 @@ async def assign_fields(
         text_model,
     )
     if f264 is not None:
-        workflow_ctx.fields.setdefault("264", []).append(f264)
+        workflow_ctx.data_fields.setdefault("264", []).append(f264)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
     if workflow_ctx.physical_description is not None:
@@ -1274,7 +1274,7 @@ async def assign_fields(
             workflow_ctx.book_id,
         )
         if f300 is not None:
-            workflow_ctx.fields.setdefault("300", []).append(f300)
+            workflow_ctx.data_fields.setdefault("300", []).append(f300)
     else:
         await book_service.add_book_warning(
             workflow_ctx.book_id,
@@ -1282,13 +1282,13 @@ async def assign_fields(
         )
 
     f336 = assign_f336_content_type()
-    workflow_ctx.fields.setdefault("336", []).append(f336)
+    workflow_ctx.data_fields.setdefault("336", []).append(f336)
 
     f337 = assign_f337_media_type()
-    workflow_ctx.fields.setdefault("337", []).append(f337)
+    workflow_ctx.data_fields.setdefault("337", []).append(f337)
 
     f338 = assign_f338_carrier_type()
-    workflow_ctx.fields.setdefault("338", []).append(f338)
+    workflow_ctx.data_fields.setdefault("338", []).append(f338)
 
     f490 = assign_f490_series(
         extracted_bibliography_data.series,
@@ -1297,9 +1297,9 @@ async def assign_fields(
         text_model,
     )
     if f490 is not None:
-        workflow_ctx.fields.setdefault("490", []).append(f490)
+        workflow_ctx.data_fields.setdefault("490", []).append(f490)
 
-    assigned_fields = [k for k, v in workflow_ctx.fields.items() if v]
+    assigned_fields = [k for k, v in workflow_ctx.data_fields.items() if v]
     logger.info(
         f"MARC field assignment complete. Assigned fields: {', '.join(assigned_fields)}"
     )

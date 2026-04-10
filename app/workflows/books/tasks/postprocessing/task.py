@@ -32,9 +32,9 @@ def register(workflow, services: WorkflowServices, parents=None):
             logger.error(f"Failed to validate workflow context: {e}", exc_info=True)
             raise
 
-        select_best_candidates(workflow_ctx)
+        select_best_candidates(workflow_ctx.data_fields)
 
-        MARC_candidate_json = render_MARC_json_candidates(workflow_ctx)
+        MARC_candidate_json = render_MARC_json_candidates(workflow_ctx.control_fields, workflow_ctx.data_fields)
 
         async with services.db_session_scope() as db_services:
             # Save MARC record to database and mark as completed
@@ -57,7 +57,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                 provenance_dict = get_candidates_provenance_dict(
                     [
                         field
-                        for fields in workflow_ctx.fields.values()
+                        for fields in workflow_ctx.data_fields.values()
                         for field in fields
                     ]
                 )

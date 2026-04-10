@@ -35,7 +35,7 @@ def deterministic_candidate_uuids(monkeypatch):
 def _dump_fields(workflow_ctx: WorkflowContext) -> dict[str, list[dict]]:
     return {
         marc_code: [field.model_dump(mode="json") for field in fields]
-        for marc_code, fields in workflow_ctx.fields.items()
+        for marc_code, fields in workflow_ctx.data_fields.items()
     }
 
 
