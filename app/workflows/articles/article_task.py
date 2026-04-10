@@ -1,4 +1,10 @@
-from app.schemas.MARC.fields import MARCControlField, MARCDataField
+from app.schemas.MARC.fields import (
+    MARCControlField,
+    MARCDataField,
+    MARCSubfield,
+    MARCFieldValue,
+    MARCFieldCandidate,
+)
 from app.schemas.workflow.image import PageType
 from pydantic import BaseModel, Field
 import pymupdf
@@ -38,6 +44,8 @@ from openai.types.chat import (
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     search_for_existing_records,
 )
+from app.workflows.books.tasks.query_catalogues.query_AUT import search_for_person_AUT
+from app.schemas.workflow.provenance import Step, StepKind, Stage
 
 logger = logging.getLogger(__name__)
 common_settings = get_common_settings()
@@ -290,6 +298,170 @@ async def search_ANL_catalogue(
     )
 
 
+async def search_author_AUT_candidate_ids(
+    services: WorkflowServices, author_name: str
+) -> list[str]:
+    def search_aut():
+        with services.get_AUT_connection() as conn:
+            records, _ = search_for_person_AUT(conn, author_name, or_surname=False)
+            return records
+
+    records = await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_aut,
+            max_retries=3,
+            operation_name=f"AUT author search for '{author_name}'",
+        ),
+        timeout=20,
+    )
+
+    if not records:
+        return []
+
+    seen: set[str] = set()
+    candidate_ids: list[str] = []
+    for record in records:
+        if record.record_id and record.record_id not in seen:
+            seen.add(record.record_id)
+            candidate_ids.append(record.record_id)
+    return candidate_ids
+
+
+async def search_authors_AUT_ids(
+    services: WorkflowServices, authors: list[str]
+) -> list[list[str]]:
+    if not authors:
+        return []
+
+    results = await asyncio.gather(
+        *(
+            search_author_AUT_candidate_ids(services, author_name)
+            for author_name in authors
+        ),
+        return_exceptions=True,
+    )
+
+    authority_ids: list[list[str]] = []
+    for author_name, result in zip(authors, results):
+        if isinstance(result, Exception):
+            logger.error(
+                "AUT search failed for author '%s': %s",
+                author_name,
+                result,
+                exc_info=result,
+            )
+            authority_ids.append([])
+            continue
+        authority_ids.append(result)
+
+    return authority_ids
+
+
+def add_author_fields(
+    data_fields: dict[str, list[MARCDataField]],
+    authors: list[str],
+    author_aut_ids: list[list[str]],
+):
+    print(f"Adding author fields for authors: {authors} with AUT IDs: {author_aut_ids}")
+    if not authors:
+        return
+
+    def create_author_field(
+        marc_code: str,
+        field_id: str,
+        author_name: str,
+        authority_ids: list[str],
+        repeatable: bool,
+    ) -> MARCDataField:
+        candidates: list[MARCFieldCandidate] = []
+
+        baseline_candidate = MARCFieldCandidate(
+            is_extracted=True,
+            score=0.75,
+            provenance=[
+                Step(
+                    kind=StepKind.EXTRACTION,
+                    description=f"Autor {author_name} extrahován z textu článku.",
+                ),
+                Step(
+                    kind=StepKind.AUTHORITY_SEARCH,
+                    description="Baseline kandidát bez AUT autority.",
+                ),
+            ],
+            MARC_representation=MARCFieldValue(
+                ind1=None,
+                ind2=None,
+                subfields=[
+                    MARCSubfield(code="a", value=author_name),
+                    MARCSubfield(code="4", value="aut"),
+                ],
+            ),
+        )
+        candidates.append(baseline_candidate)
+
+        for idx, authority_id in enumerate(authority_ids):
+            score = max(0.5, 1.0 - idx * 0.01)
+            (
+                candidates.append(
+                    MARCFieldCandidate(
+                        is_extracted=True,
+                        score=score,
+                        provenance=[
+                            Step(
+                                kind=StepKind.EXTRACTION,
+                                description=f"Autor {author_name} extrahován z textu článku.",
+                            ),
+                            Step(
+                                kind=StepKind.AUTHORITY_MATCH,
+                                description=f"Přiřazen AUT autoritní záznam {authority_id}.",
+                            ),
+                        ],
+                        MARC_representation=MARCFieldValue(
+                            ind1=None,
+                            ind2=None,
+                            subfields=[
+                                MARCSubfield(code="a", value=author_name),
+                                MARCSubfield(code="7", value=authority_id),
+                                MARCSubfield(code="4", value="aut"),
+                            ],
+                        ),
+                    )
+                ),
+            )
+
+        return MARCDataField(
+            id=field_id,
+            MARC_code=marc_code,
+            repeatable=repeatable,
+            stage=Stage.DRAFT,
+            candidates=candidates,
+        )
+
+    data_fields["100"] = [
+        create_author_field(
+            marc_code="100",
+            field_id="100_1",
+            author_name=authors[0],
+            authority_ids=author_aut_ids[0] if author_aut_ids else [],
+            repeatable=False,
+        )
+    ]
+
+    if len(authors) > 1:
+        data_fields["700"] = []
+        for idx, author_name in enumerate(authors[1:], start=1):
+            authority_ids = author_aut_ids[idx] if idx < len(author_aut_ids) else []
+            data_fields["700"].append(
+                create_author_field(
+                    marc_code="700",
+                    field_id=f"700_{idx}",
+                    author_name=author_name,
+                    authority_ids=authority_ids,
+                    repeatable=True,
+                )
+            )
+
+
 def get_number_of_images(doc: pymupdf.Document):
     non_title_doc = doc[1:]  # Exclude the first page (title page)
     return len([page for page in non_title_doc for image in page.get_images()])
@@ -301,7 +473,6 @@ def add_fields(
     article_info: ArticleInfo,
 ):
     if article_info.has_illustrations and article_info.illustration_count is not None:
-
         f300 = assign_f300_illustrated()
         data_fields["300"] = [f300]
 
@@ -359,6 +530,8 @@ def register(workflow, services: WorkflowServices):
         )
         add_fields(data_fields, magazine_info, article_info)
         authors = [author.name for author in article_info.authors]
+        author_aut_ids = await search_authors_AUT_ids(services, authors)
+        add_author_fields(data_fields, authors, author_aut_ids)
 
         existing_records: list[ExistingMARCRecord] = []
         try:
