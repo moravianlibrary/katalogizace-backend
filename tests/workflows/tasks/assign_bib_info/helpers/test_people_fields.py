@@ -5,7 +5,9 @@ import pytest
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
-from app.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
+from app.workflows.books.tasks.assign_bib_info.helpers.people_fields import (
+    process_people,
+)
 
 
 def _make_context(people: list[ResponsiblePerson]) -> WorkflowContext:

@@ -1,6 +1,6 @@
 from unittest.mock import Mock
 
-from app.workflows.tasks.assign_bib_info.helpers import image_helpers
+from app.workflows.books.tasks.assign_bib_info.helpers import image_helpers
 
 
 def test_get_images_for_extraction_encodes_only_non_none_images(monkeypatch) -> None:

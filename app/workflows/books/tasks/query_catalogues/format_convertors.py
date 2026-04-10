@@ -5,7 +5,7 @@ from app.schemas.catalogues.quality import (
 )
 from typing import List
 import logging
-from app.workflows.tasks.query_catalogues.validators import (
+from app.workflows.books.tasks.query_catalogues.validators import (
     rda_monograph_quality_dict,
 )
 import pymarc

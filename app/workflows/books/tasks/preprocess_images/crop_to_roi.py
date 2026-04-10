@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 from cv2.typing import MatLike
 from typing import TypeAlias
-from app.workflows.tasks.preprocess_images.image_utils import (
+from app.workflows.books.tasks.preprocess_images.image_utils import (
     find_contours,
     order_points,
     pil_image_to_opencv,

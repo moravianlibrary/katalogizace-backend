@@ -1,4 +1,4 @@
-from app.workflows.tasks.query_catalogues import query_DNB
+from app.workflows.books.tasks.query_catalogues import query_DNB
 
 
 class _FakeResponse:

@@ -35,10 +35,13 @@ from app.exceptions import (
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
-    BookDeletionError, ImageIDNotFoundInBook,
+    BookDeletionError,
+    ImageIDNotFoundInBook,
 )
-from app.workflows.tasks.preprocess_images.classify_pages import contains_fiducial_mark
-from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
+from app.workflows.books.tasks.preprocess_images.classify_pages import (
+    contains_fiducial_mark,
+)
+from app.workflows.books.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
@@ -249,9 +252,7 @@ class BookService:
             except ClientError as e:
                 await db.rollback()
                 logger.error(f"Failed to upload image {filename}: {str(e)}")
-                raise ImageUploadError(
-                    filename, str(e)
-                )
+                raise ImageUploadError(filename, str(e))
 
             if auto_commit:
                 await image_service.commit_images()
@@ -274,9 +275,7 @@ class BookService:
             if not isinstance(e, (ImageUploadError, BookNotFoundError)):
                 await db.rollback()
                 logger.error(f"Failed to upload image {filename}: {str(e)}")
-                raise ImageUploadError(
-                    filename, str(e)
-                )
+                raise ImageUploadError(filename, str(e))
             raise e
 
     def _prepare_image_for_upload(self, content: bytes) -> tuple[io.BytesIO, bool]:
@@ -328,7 +327,7 @@ class BookService:
         ):
             raise BookNoImagesError(book.book_id, book.images_bucket)
 
-        from app.workflows.workflow import digitization_workflow
+        from app.workflows.books.book_workflow import digitization_workflow
 
         try:
             workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
@@ -362,7 +361,7 @@ class BookService:
         if not book:
             raise BookNotFoundError(book_id)
 
-        from app.workflows.workflow import digitization_workflow
+        from app.workflows.books.book_workflow import digitization_workflow
 
         try:
             digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
@@ -520,7 +519,9 @@ class BookService:
             logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageDownloadError(book_id, key, str(e))
         except Exception as e:
-            logger.error(f"Unexpected failure while streaming image for book {book_id}: {str(e)}")
+            logger.error(
+                f"Unexpected failure while streaming image for book {book_id}: {str(e)}"
+            )
             raise ImageDownloadError(book_id, key, str(e))
 
         if image_bytes is None:
@@ -532,7 +533,6 @@ class BookService:
             io.BytesIO(image_bytes),
             media_type="image/jpeg",
         )
-
 
     async def get_book_image_url(
         self, book_id: int, image_id: int, thumbnail: bool
@@ -555,13 +555,12 @@ class BookService:
         key = f"{book_id}/{prefix}/{image_id}.jpg"
 
         if self.presign_s3_storage_client is None:
-            raise ImageDownloadError(book_id, key, "Presign S3 client is not configured")
+            raise ImageDownloadError(
+                book_id, key, "Presign S3 client is not configured"
+            )
 
         url = self.presign_s3_storage_client.get_signed_url(key)
         return url
-
-
-
 
     async def get_book_warnings(self, book_id: int) -> list[str]:
         book = await self.get_book_by_id(book_id)

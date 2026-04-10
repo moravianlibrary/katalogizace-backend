@@ -6,11 +6,11 @@ from app.schemas.catalogues.z3950 import AUTAttribute
 import Levenshtein
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.workflows.helpers.name_converter import NameConverter
-from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
 )
 
-from app.workflows.tasks.query_catalogues.format_convertors import (
+from app.workflows.books.tasks.query_catalogues.format_convertors import (
     parse_raw_record,
 )
 

@@ -1,7 +1,7 @@
 from hatchet_sdk import Context
 from hatchet_sdk.exceptions import TaskRunError
 from app.schemas.workflow.state import ProcessState
-from app.workflows.workflow import digitization_workflow
+from app.workflows.books.book_workflow import digitization_workflow
 
 from app.workflows.workflow_services import WorkflowServices
 import logging

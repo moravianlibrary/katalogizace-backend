@@ -16,7 +16,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Stage, Step, StepKind
-from app.workflows.tasks.assign_bib_info.helpers import MARC_helpers as mh
+from app.workflows.books.tasks.assign_bib_info.helpers import MARC_helpers as mh
 
 
 def _person(name: str, lemmatized: str, roles: list[Role]) -> ResponsiblePerson:
@@ -81,7 +81,9 @@ def test_assign_f020_isbn_returns_field_for_valid_isbn(monkeypatch) -> None:
 async def test_assign_f008_control_field_uses_udpipe_and_country_lookup(
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: "Praha")
+    monkeypatch.setattr(
+        mh, "normalize_publishing_place_udpipe", lambda place, service_url: "Praha"
+    )
     monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
 
     extracted = BibliographyRecord(
@@ -126,7 +128,9 @@ def test_assign_f041_language_with_translation() -> None:
 
 @pytest.mark.asyncio
 async def test_assign_f044_country_code_for_multiple_countries(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: place)
+    monkeypatch.setattr(
+        mh, "normalize_publishing_place_udpipe", lambda place, service_url: place
+    )
 
     async def fake_assign_country_code(repo, city):
         return {"Praha": "xr ", "Brno": "xr ", "Paris": "fr "}.get(city, "   ")
@@ -143,13 +147,19 @@ async def test_assign_f044_country_code_for_multiple_countries(monkeypatch) -> N
 
     assert field is not None
     assert field.MARC_code == "044"
-    subfield_values = {s.value for s in field.candidates[0].MARC_representation.subfields}
+    subfield_values = {
+        s.value for s in field.candidates[0].MARC_representation.subfields
+    }
     assert subfield_values == {"xr ", "fr "}
 
 
 @pytest.mark.asyncio
-async def test_assign_f044_country_code_returns_none_for_single_country(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "normalize_publishing_place_udpipe", lambda place, service_url: place)
+async def test_assign_f044_country_code_returns_none_for_single_country(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        mh, "normalize_publishing_place_udpipe", lambda place, service_url: place
+    )
     monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
 
     field = await mh.assign_f044_country_code(
@@ -251,7 +261,9 @@ def test_assign_f264_publisher_returns_none_when_all_inputs_missing() -> None:
 
 
 def test_assign_f264_publisher_with_udpipe_normalization(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "normalize_name_udpipe", lambda name, service_url: "Nakladatel")
+    monkeypatch.setattr(
+        mh, "normalize_name_udpipe", lambda name, service_url: "Nakladatel"
+    )
 
     field = mh.assign_f264_publisher(
         places_of_publishing=["Praha", "Brno"],
@@ -271,7 +283,9 @@ def test_assign_f264_publisher_with_udpipe_normalization(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_assign_f300_physical_description_assigns_subfields_and_warnings() -> None:
+async def test_assign_f300_physical_description_assigns_subfields_and_warnings() -> (
+    None
+):
     book_service = AsyncMock()
     physical = PhysicalDescription(
         last_page_number=120,
@@ -298,7 +312,9 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
 
 
 @pytest.mark.asyncio
-async def test_assign_f300_physical_description_adds_warnings_when_values_missing() -> None:
+async def test_assign_f300_physical_description_adds_warnings_when_values_missing() -> (
+    None
+):
     book_service = AsyncMock()
     physical = PhysicalDescription(
         last_page_number=None,
@@ -335,14 +351,21 @@ def test_f490_series_steps_and_assign_f490_series(monkeypatch) -> None:
         StepKind.ASSIGNMENT,
     ]
 
-    field = mh.assign_f490_series("Edice X.", "12", llm_client=object(), text_model="model")
+    field = mh.assign_f490_series(
+        "Edice X.", "12", llm_client=object(), text_model="model"
+    )
     assert field is not None
     assert field.MARC_code == "490"
-    assert [(s.code, s.value) for s in field.candidates[0].MARC_representation.subfields] == [
+    assert [
+        (s.code, s.value) for s in field.candidates[0].MARC_representation.subfields
+    ] == [
         ("a", "Edice X"),
         ("v", "12"),
     ]
-    assert mh.assign_f490_series(None, None, llm_client=object(), text_model="model") is None
+    assert (
+        mh.assign_f490_series(None, None, llm_client=object(), text_model="model")
+        is None
+    )
 
 
 def test_is_role_present() -> None:
@@ -369,7 +392,9 @@ def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
         ),
     )
 
-    steps = mh.normalize_title(workflow_ctx, llm_client=object(), text_model="text-model")
+    steps = mh.normalize_title(
+        workflow_ctx, llm_client=object(), text_model="text-model"
+    )
 
     assert len(steps) == 2
     assert workflow_ctx.normalized_title == "Normalized"
@@ -391,7 +416,9 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
     llm_client = object()
 
     process_people_mock = Mock()
-    normalize_title_mock = Mock(return_value=[Step(kind=StepKind.NORMALIZATION, description="n")])
+    normalize_title_mock = Mock(
+        return_value=[Step(kind=StepKind.NORMALIZATION, description="n")]
+    )
     assign_f008_mock = AsyncMock(
         return_value=MARC008Field(
             date_entered="260323",
@@ -413,12 +440,18 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
     monkeypatch.setattr(
         mh,
         "assign_f005_current_date_time",
-        lambda: MARCControlField(MARC_code="005", value="20260323000000.0", stage=Stage.DRAFT),
+        lambda: MARCControlField(
+            MARC_code="005", value="20260323000000.0", stage=Stage.DRAFT
+        ),
     )
     monkeypatch.setattr(mh, "assign_f008_control_field", assign_f008_mock)
     monkeypatch.setattr(mh, "assign_f020_isbn", lambda conn, isbn: _field("020"))
-    monkeypatch.setattr(mh, "assign_f040_cataloging_source", lambda sigla: _field("040"))
-    monkeypatch.setattr(mh, "assign_f041_language", lambda language, translated_from: _field("041"))
+    monkeypatch.setattr(
+        mh, "assign_f040_cataloging_source", lambda sigla: _field("040")
+    )
+    monkeypatch.setattr(
+        mh, "assign_f041_language", lambda language, translated_from: _field("041")
+    )
     monkeypatch.setattr(mh, "assign_f044_country_code", assign_f044_mock)
     monkeypatch.setattr(
         mh,

@@ -1,10 +1,10 @@
 from hatchet_sdk import Hatchet, ClientConfig
-from .workflow_services import WorkflowServices
+from ..workflow_services import WorkflowServices
 import logging
-from .tasks.preprocess_images.task import register as register_preprocess
-from .tasks.assign_bib_info.task import register as register_bib_assign
-from .tasks.query_catalogues.task import register as register_query_catalogues
-from .tasks.postprocessing.task import register as register_postprocessing
+from .books.tasks.preprocess_images.task import register as register_preprocess
+from .books.tasks.assign_bib_info.task import register as register_bib_assign
+from .books.tasks.query_catalogues.task import register as register_query_catalogues
+from .books.tasks.postprocessing.task import register as register_postprocessing
 from app.core.settings import get_worker_settings
 
 hatchet = Hatchet(config=ClientConfig(logger=logging.getLogger()))
@@ -33,4 +33,4 @@ postprocessing_task = register_postprocessing(
 )
 
 # register @digitization_workflow.on_failure_task.
-from .tasks.on_failure_task import task as _on_failure_task  # noqa: F401,E402
+from .books.tasks.on_failure_task import task as _on_failure_task  # noqa: F401,E402

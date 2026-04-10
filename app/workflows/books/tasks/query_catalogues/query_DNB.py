@@ -4,7 +4,7 @@ import unicodedata
 from app.schemas.MARC.records import ExistingMARCRecord
 import requests
 from lxml import etree as LET
-from app.workflows.tasks.query_catalogues.format_convertors import (
+from app.workflows.books.tasks.query_catalogues.format_convertors import (
     convert_MARCxml_to_existing_record_model,
 )
 
@@ -25,9 +25,7 @@ FieldValue = Union[str, Dict[str, Any]]
 RecordDict = Dict[str, Any]
 
 
-def _parse_remote_xml(
-    xml_content: bytes, source: str
-) -> Optional[LET._Element]:
+def _parse_remote_xml(xml_content: bytes, source: str) -> Optional[LET._Element]:
     try:
         parser = LET.XMLParser(
             resolve_entities=False,

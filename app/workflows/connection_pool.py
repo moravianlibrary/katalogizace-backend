@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from typing import Dict, Iterator
 from PyZ3950 import zoom
 from threading import Lock
-from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
     configure_utf8_connection,
 )
 

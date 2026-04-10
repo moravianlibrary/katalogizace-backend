@@ -5,7 +5,7 @@ import logging
 from app.schemas.MARC.records import ExistingMARCRecord
 
 
-from app.workflows.tasks.query_catalogues.format_convertors import (
+from app.workflows.books.tasks.query_catalogues.format_convertors import (
     parse_raw_record,
 )
 

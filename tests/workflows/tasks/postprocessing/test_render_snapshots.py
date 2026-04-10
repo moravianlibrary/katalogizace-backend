@@ -8,7 +8,7 @@ from app.schemas.MARC.fields import (
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.provenance import Stage, Step, StepKind
-from app.workflows.tasks.postprocessing.render import (
+from app.workflows.books.tasks.postprocessing.render import (
     render_MARC_json,
     render_MARC_json_candidates,
     render_MARC_text,

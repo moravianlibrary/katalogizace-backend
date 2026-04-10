@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.title_normalization import TitleNormalizationLLM
-from app.workflows.tasks.assign_bib_info.helpers import llm_helpers
+from app.workflows.books.tasks.assign_bib_info.helpers import llm_helpers
 
 
 def test_normalize_publisher_name_llm_returns_stripped_value() -> None:
@@ -12,7 +12,9 @@ def test_normalize_publisher_name_llm_returns_stripped_value() -> None:
         normalized_publisher="  Nakladatel  "
     )
 
-    result = llm_helpers.normalize_publisher_name_llm("nakladatele", llm_client, "model")
+    result = llm_helpers.normalize_publisher_name_llm(
+        "nakladatele", llm_client, "model"
+    )
 
     assert result == "Nakladatel"
 

@@ -19,7 +19,9 @@ from app.schemas.MARC.records import (
     ExistingMARCRecordDataField,
 )
 from app.workflows.helpers.name_converter import NameConverter
-from app.workflows.tasks.query_catalogues.query_AUT import AUTHORITY_ID_PREFIX_TO_SKIP
+from app.workflows.books.tasks.query_catalogues.query_AUT import (
+    AUTHORITY_ID_PREFIX_TO_SKIP,
+)
 import logging
 from app.core.settings import get_workflow_settings
 

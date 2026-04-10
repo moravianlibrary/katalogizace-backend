@@ -8,7 +8,7 @@ from app.schemas.MARC.records import ExistingMARCRecord
 import logging
 
 import asyncio
-from app.workflows.tasks.query_catalogues.query_SUDOC import (
+from app.workflows.books.tasks.query_catalogues.query_SUDOC import (
     search_for_existing_records_SUDOC,
 )
 from .query_SKC_MZK import search_for_existing_records

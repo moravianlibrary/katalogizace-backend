@@ -1,5 +1,5 @@
 from hatchet_sdk import Hatchet
-from app.workflows.workflow import digitization_workflow
+from app.workflows.books.book_workflow import digitization_workflow
 from app.logs import setup_logging
 from app.core.settings import get_worker_settings
 

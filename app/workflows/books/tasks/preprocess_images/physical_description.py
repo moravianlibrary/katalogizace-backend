@@ -9,7 +9,7 @@ from app.schemas.workflow.physical_description import (
 )
 from typing import cast
 
-from app.workflows.tasks.preprocess_images.measure_book_size import measure_size
+from app.workflows.books.tasks.preprocess_images.measure_book_size import measure_size
 
 prompt_extent = """
 You are a bibliographic expert helping to digitize books. You will receive an image of the last numbered page of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 

@@ -2,7 +2,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.workflows.tasks.assign_bib_info.helpers.field_008 import assign_country_code
+from app.workflows.books.tasks.assign_bib_info.helpers.field_008 import (
+    assign_country_code,
+)
 
 
 @pytest.mark.asyncio

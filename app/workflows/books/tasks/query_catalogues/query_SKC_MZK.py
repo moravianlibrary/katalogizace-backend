@@ -6,17 +6,17 @@ import unicodedata
 
 
 from app.schemas.MARC.records import ExistingMARCRecord
-from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
     _pqf_term,
     build_pqf_author_query,
     build_pqf_title_query,
 )
 
-from app.workflows.tasks.query_catalogues.validators import (
+from app.workflows.books.tasks.query_catalogues.validators import (
     rda_monograph_quality_dict,
 )
 
-from app.workflows.tasks.query_catalogues.format_convertors import (
+from app.workflows.books.tasks.query_catalogues.format_convertors import (
     convert_MARC_dict_to_existing_record_model,
     parse_raw_record,
 )

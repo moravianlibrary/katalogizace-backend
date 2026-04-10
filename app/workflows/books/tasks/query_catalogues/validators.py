@@ -8,7 +8,7 @@ from app.schemas.catalogues.quality import (
 )
 
 
-from app.workflows.tasks.query_catalogues.z39_50_helpers import (
+from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
     _first_field,
     _format_field,
     _has_subfield,
@@ -162,7 +162,7 @@ def validate_cataloging_source(record: RecordDict) -> list[QualityCheck]:
             evidence=[_format_field(f) for f in f040] if f040 else None,
         ),
         QualityCheck(
-            name="040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u retrokonverze zaznamu z listku
+            name="040 $c Agentura převádějící záznam do strojem čitelné podoby (NO)",  # u bookskonverze zaznamu z listku
             rule=RuleMandatoriness.REQUIRED_IF_APPLICABLE,
             ok=f040_has_c,
             evidence=[_format_field(f) for f in f040] if f040 else None,

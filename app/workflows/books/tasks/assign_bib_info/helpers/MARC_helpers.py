@@ -19,16 +19,18 @@ from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.workflow.provenance import Step, StepKind, Stage
 from app.workflows.helpers.udpipe import normalize_publishing_place_udpipe
 from .llm_helpers import normalize_publishing_place_llm
-from app.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
+from app.workflows.books.tasks.assign_bib_info.helpers.people_fields import (
+    process_people,
+)
 from PyZ3950 import zoom
 from app.schemas.workflow.physical_description import PhysicalDescription
-from app.workflows.tasks.query_catalogues.query_SKC_MZK import (
+from app.workflows.books.tasks.query_catalogues.query_SKC_MZK import (
     validate_isbn,
 )
 from .field_008 import assign_country_code
 
 from app.schemas.protocols import LLMClient
-from app.workflows.tasks.assign_bib_info.helpers.llm_helpers import (
+from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
     normalize_series_name_llm,
     normalize_title_llm,
