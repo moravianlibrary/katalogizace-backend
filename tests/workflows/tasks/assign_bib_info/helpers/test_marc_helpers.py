@@ -204,7 +204,8 @@ def test_apply_f245_punctuation_rules() -> None:
 
 def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None:
     field = mh.assign_f245_title(
-        extracted_bib_data=BibliographyRecord(title="The Title", subtitle="subtitle"),
+        title="The Title",
+        subtitle="subtitle",
         normalized_title="The normalized title",
         normalized_subtitle="Normalized subtitle",
         normalized_original_title="Original title",

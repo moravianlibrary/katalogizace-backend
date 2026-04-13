@@ -11,6 +11,7 @@ import pymupdf
 import logging
 import io
 import asyncio
+from rich import print
 from datetime import timedelta
 from typing import cast
 from hatchet_sdk import Context
@@ -37,14 +38,14 @@ from app.workflows.books.tasks.preprocess_images.image_utils import create_thumb
 from app.workflows.workflow_services import WorkflowServices, LLMAdapter
 from app.core.settings import get_common_settings
 from app.schemas.workflow.state import ProcessState
-from app.schemas.MARC.records import ExistingMARCRecord
+from app.schemas.MARC.records import ExistingMARCRecord, ExistingMARCRecordDataField
 from openai.types.chat import (
     ChatCompletionMessageParam,
 )
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     search_for_existing_records,
 )
-from app.workflows.books.tasks.query_catalogues.query_AUT import search_for_person_AUT
+from app.workflows.books.tasks.query_catalogues.query_AUT import search_for_geographical_term_AUT, search_for_person_AUT
 from app.schemas.workflow.provenance import Step, StepKind, Stage
 
 logger = logging.getLogger(__name__)
@@ -86,28 +87,6 @@ async def upload_thumbnail(
         thumb_len,
     )
 
-
-def build_minimal_marc_scaffold(title: str | None) -> dict[str, list[dict]]:
-    mocked_title = title.strip() if title and title.strip() else "Mock article title"
-    return {
-        "245": [
-            {
-                "id": "245_1",
-                "candidates": [
-                    {
-                        "id": "245_1_c1",
-                        "score": 1.0,
-                        "MARC_representation": {
-                            "ind1": "0",
-                            "ind2": "0",
-                            "subfields": [{"code": "a", "value": mocked_title}],
-                        },
-                    }
-                ],
-                "selected_candidate_id": "245_1_c1",
-            }
-        ]
-    }
 
 
 def load_pdf(article_id: int, s3_client: S3Client) -> pymupdf.Document | None:
@@ -229,6 +208,7 @@ class ArticleInfoExtraction(BaseModel):
     abstract: str = Field(
         description="The summary of the article in one or two sentences"
     )
+    geography_cities: list[str] = Field(description="A list of names of cities mentioned in the article. Only the places that are important for the article should be here. Max 5 entries")
 
 
 class ArticleInfo(ArticleInfoExtraction):
@@ -271,6 +251,41 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
 
     return result_obj
 
+def disambiguate_geography(llm_api: LLMAdapter, model: str, f151_fields: list[ExistingMARCRecordDataField], extracted_geography_term: str):
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "user",
+            "content": f"""
+                Your goal is to select the most suitable MARC geographical authority record based on the extracted geographical term (most commonly city). You will be given the MARC field 151 of all records that were found using that term. \n
+                Often, the search result is too general and yields many records that are connected to the term but are irrelevant (e.g. given the name of the city, the search yields squares, streets or landmarks in that city. Or if the city is a bigger one, the search yields also the names of small towns that are in the same county.) \n
+                \n
+
+                Context: the geographical term was extracted from the article that will be automatically digitized. The goal is to assign the MARC field 651 - Subject Added Entry-Geographic Name (Repeatable) based on those extracted cities.
+                Return the json with the most relevant field 151.
+
+            Extracted geographical term:
+            {extracted_geography_term}
+
+            Result set:
+                {f151_fields}
+            
+            """,
+        },
+    ]
+    try:
+        result_obj = llm_api.chat_completion_structured_output(
+            model=model,
+            messages=messages,
+            response_format=ExistingMARCRecordDataField,
+            temperature=0.1,
+        )
+        result_obj = cast(ExistingMARCRecordDataField, result_obj)
+    except Exception as e:
+        print(e)
+        raise e
+
+    return result_obj
+        
 
 async def search_ANL_catalogue(
     services: WorkflowServices,
@@ -297,8 +312,25 @@ async def search_ANL_catalogue(
         timeout=30,
     )
 
+async def search_geographical_term_AUT(
+    services: WorkflowServices, geographical_term: str
+) -> list[ExistingMARCRecord]:
+    def search_AUT():
+        with services.get_AUT_connection() as conn:
+            return search_for_geographical_term_AUT(
+                conn,
+                geographical_term
+            )
 
-async def search_author_AUT_candidate_ids(
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_AUT,
+            max_retries=3,
+            operation_name=f"AUT search for geographical term: '{geographical_term}'"
+        )
+    )
+
+async def search_author_AUT_candidate(
     services: WorkflowServices, author_name: str
 ) -> list[str]:
     def search_aut():
@@ -335,7 +367,7 @@ async def search_authors_AUT_ids(
 
     results = await asyncio.gather(
         *(
-            search_author_AUT_candidate_ids(services, author_name)
+            search_author_AUT_candidate(services, author_name)
             for author_name in authors
         ),
         return_exceptions=True,
@@ -467,34 +499,161 @@ def get_number_of_images(doc: pymupdf.Document):
     return len([page for page in non_title_doc for image in page.get_images()])
 
 
+def count_non_filing_characters(title: str) -> str:
+    title = title.strip()
+    if not title:
+        return "0"
+
+    common_articles = [
+        "the ",
+        "a ",
+        "an ",
+        "der ",
+        "die ",
+        "das ",
+        "le ",
+        "la ",
+        "les ",
+        "un ",
+        "une ",
+    ]
+    title_lower = title.lower()
+    for article in common_articles:
+        if title_lower.startswith(article):
+            return str(len(article))
+
+    if len(title) >= 2 and title_lower[1] == "'":
+        return "2"
+
+    return "0"
+
+
+def create_f245_title(
+    title: str,
+    subtitle: str | None,
+    authors: list[str],
+) -> MARCDataField:
+    cleaned_title = title.strip()
+    cleaned_subtitle = subtitle.strip() if subtitle else None
+    cleaned_authors = [author.strip() for author in authors if author and author.strip()]
+
+    subfields: list[MARCSubfield] = [MARCSubfield(code="a", value=cleaned_title)]
+
+    if cleaned_subtitle:
+        subfields[0].value = f"{cleaned_title} :"
+        subfields.append(MARCSubfield(code="b", value=cleaned_subtitle))
+
+    if cleaned_authors:
+        if cleaned_subtitle:
+            subfields[-1].value = f"{subfields[-1].value} /"
+        else:
+            subfields[0].value = f"{subfields[0].value} /"
+        subfields.append(MARCSubfield(code="c", value=", ".join(cleaned_authors)))
+
+    candidate = MARCFieldCandidate(
+        is_extracted=True,
+        score=0.75,
+        provenance=[
+            Step(
+                kind=StepKind.EXTRACTION,
+                description=f"Název článku '{cleaned_title}' extrahován z textu článku.",
+            ),
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description=f"Přiřazení MARC pole 245 pro název článku '{cleaned_title}'.",
+            ),
+        ],
+        MARC_representation=MARCFieldValue(
+            ind1="1" if cleaned_authors else "0",
+            ind2=count_non_filing_characters(cleaned_title),
+            subfields=subfields,
+        ),
+    )
+
+    return MARCDataField(
+        id="245_1",
+        MARC_code="245",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+def create_f651_geography(
+    geography_f151_field: ExistingMARCRecordDataField, extracted_geographical_term: str
+) -> MARCDataField | None:
+    if len(geography_f151_field.subfields) != 2:
+        return None
+
+
+    candidate = MARCFieldCandidate(
+        is_extracted=False,
+        score=0.75,
+        provenance=[
+            Step(
+                kind=StepKind.EXTRACTION,
+                description=f"Geografický údaj {extracted_geographical_term} extrahován z textu článku"
+            ),
+            Step(
+                kind=StepKind.AUTHORITY_SEARCH,
+                description=f"Vyhledávání '{extracted_geographical_term}' v databázi geografických autorit."
+            )
+        ],
+        MARC_representation=MARCFieldValue(
+            ind1="1",
+            ind2="7",
+            subfields=geography_f151_field.subfields
+        )
+    )
+    return MARCDataField(
+        id=f"{geography_f151_field.subfields[1].value}",
+        MARC_code="245",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
 def add_fields(
     data_fields: dict[str, list[MARCDataField]],
     magazine_info: MagazineInfo,
     article_info: ArticleInfo,
+    authors: list[str],
+    geography_f151_fields: list[tuple[ExistingMARCRecordDataField, str]]
 ):
+    f245 = create_f245_title(article_info.title, article_info.subtitle, authors)
+    data_fields["245"] = [f245]
+
+    f336 = assign_f336_content_type()
+    data_fields["336"] = [f336]
+
+    f337 = assign_f337_media_type()
+    data_fields["337"] = [f337]
+
+    f338 = assign_f338_carrier_type()
+    data_fields["338"] = [f338]
+
+
+    f520 = assign_f520_resume(article_info.abstract, "2")
+    data_fields["520"] = [f520]
+
+    data_fields["651"] = []
+    for geography_f151, raw_term in geography_f151_fields:
+        f651 = create_f651_geography(geography_f151, raw_term)
+        if f651:
+            data_fields["651"].append(f651)
+
+    f655 = assign_f655_genre("články", "czenas", "fd133976")
+    data_fields["655"] = [f655]
+
+
     if article_info.has_illustrations and article_info.illustration_count is not None:
         f300 = assign_f300_illustrated()
         data_fields["300"] = [f300]
 
-        f336 = assign_f336_content_type()
-        data_fields["336"] = [f336]
-
-        f337 = assign_f337_media_type()
-        data_fields["337"] = [f337]
-
-        f338 = assign_f338_carrier_type()
-        data_fields["338"] = [f338]
 
         f500_text = f"{article_info.illustration_count} {'fotografie' if article_info.illustration_count < 5 else 'fotografií'}"
         f500 = assign_f500_note(f500_text)
 
         data_fields["500"] = [f500]
-
-        f520 = assign_f520_resume(article_info.abstract, "2")
-        data_fields["520"] = [f520]
-
-        f655 = assign_f655_genre("články", "czenas", "fd133976")
-        data_fields["655"] = [f655]
 
 
 def register(workflow, services: WorkflowServices):
@@ -528,10 +687,26 @@ def register(workflow, services: WorkflowServices):
             has_illustrations=num_images > 0,
             illustration_count=num_images,
         )
-        add_fields(data_fields, magazine_info, article_info)
+        geography_f151_fields = []
+        for geographical_term in article_info.geography_cities:
+            geographical_records, query = await search_geographical_term_AUT(services, geographical_term)
+
+            f151_values = []
+            for record in geographical_records:
+                filtered = list(filter(lambda field: field.tag == "151", record.data_fields))
+                if filtered and len(filtered) == 1:
+                    f151_values.append(filtered[0])
+
+
+            best_f151 = disambiguate_geography(services.llm_api, services.text_model, f151_values, geographical_term)
+            geography_f151_fields.append((best_f151, geographical_term))
+
+
         authors = [author.name for author in article_info.authors]
+        add_fields(data_fields, magazine_info, article_info, authors, geography_f151_fields)
         author_aut_ids = await search_authors_AUT_ids(services, authors)
         add_author_fields(data_fields, authors, author_aut_ids)
+
 
         existing_records: list[ExistingMARCRecord] = []
         try:
@@ -555,7 +730,6 @@ def register(workflow, services: WorkflowServices):
                 await db_services.book_service.update_existing_records(
                     input.book_id, existing_records
                 )
-            print(data_fields)
             select_best_candidates(data_fields)
             marc_record_json = render_MARC_json_candidates(control_fields, data_fields)
 

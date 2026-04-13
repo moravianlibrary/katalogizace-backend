@@ -548,7 +548,8 @@ def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
 
 
 def assign_f245_title(
-    extracted_bib_data: BibliographyRecord,
+    title: str | None,
+    subtitle: str | None,
     normalized_title: Optional[str],
     normalized_subtitle: Optional[str],
     normalized_original_title: Optional[str],
@@ -568,7 +569,7 @@ def assign_f245_title(
     Returns:
         Optional[MARCDataField]: The assigned MARC 245 field or None if no title was extracted
     """
-    if extracted_bib_data.title is None:
+    if title is None:
         logging.warning("NO TITLE WAS EXTRACTED")
         return None
 
@@ -576,14 +577,14 @@ def assign_f245_title(
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
-        description=f"Název '{extracted_bib_data.title}' extrahován z fotografií pomocí vLLM.",
+        description=f"Název '{title}' extrahován z fotografií pomocí vLLM.",
     )
     steps.append(step_extraction)
-    title = extracted_bib_data.title.strip()
+    title = title.strip()
     if normalized_title:
         title = normalized_title
 
-    subtitle = extracted_bib_data.subtitle
+    subtitle = subtitle
     if subtitle and normalized_subtitle:
         subtitle = normalized_subtitle
 
@@ -1383,7 +1384,8 @@ async def assign_fields(
             workflow_ctx.data_fields.setdefault("044", []).append(f044)
 
     f245 = assign_f245_title(
-        extracted_bibliography_data,
+        extracted_bibliography_data.title,
+        extracted_bibliography_data.subtitle,
         workflow_ctx.normalized_title,
         workflow_ctx.normalized_subtitle,
         workflow_ctx.normalized_original_title,

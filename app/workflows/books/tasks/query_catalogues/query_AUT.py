@@ -170,7 +170,7 @@ def search_aut_generic(
     page: int = 1,
     limit: int = 100,
     source: str = "AUT",
-) -> Tuple[List[ExistingMARCRecord], str, int]:
+) -> tuple[list[ExistingMARCRecord], str, int]:
     """
     Generic search in the AUT catalogue using Z39.50 attributes.
 
@@ -266,7 +266,7 @@ def search_for_person_AUT(
     person_name: str,
     or_surname: bool = False,
     or_inverted: bool = True,
-) -> Tuple[list[ExistingMARCRecord], str]:
+) -> tuple[list[ExistingMARCRecord], str]:
     page_num = 1
     person_name = (
         person_name.strip().replace(",", "").replace(".", "")
@@ -304,7 +304,7 @@ def search_for_person_AUT_paginated(
     exclude_prefixes_serverside: bool = False,
     id_prefixes_to_exclude: List[str] = AUTHORITY_ID_PREFIX_TO_SKIP,
     source: str = "AUT",
-) -> Tuple[List[ExistingMARCRecord], str, int]:
+) -> tuple[list[ExistingMARCRecord], str, int]:
     results = []
     query_str = None
 
@@ -368,6 +368,81 @@ def search_for_person_AUT_paginated(
         return [], query_str, 0
 
 
+def search_for_geographical_term_AUT(
+    connection: zoom.Connection,
+    geographical_term: str,
+) -> tuple[list[ExistingMARCRecord], str]:
+    page_num = 1
+    _, query_str, total_results = search_for_geographical_term_AUT_paginated(
+        connection, geographical_term, page=page_num, limit=0
+    )
+
+    fetched_records = []
+
+    if total_results == 0:
+        return fetched_records, query_str
+
+    remaining_results, _, _ = search_for_geographical_term_AUT_paginated(
+        connection,
+        geographical_term,
+        page=page_num,
+        limit=total_results,
+    )
+
+    fetched_records.extend(remaining_results)
+
+    return fetched_records, query_str
+
+
+def search_for_geographical_term_AUT_paginated(
+    connection: zoom.Connection,
+    geographical_term: str,
+    source: str = "AUT",
+    page: int = 1,
+    limit: int = 100,
+) -> tuple[list[ExistingMARCRecord], str, int]:
+    results = []
+    query_str = _pqf_term(58, geographical_term, structure=1, truncation=1)
+
+    query = zoom.Query("PQF", query_str)
+
+    logger.info(query_str)
+    try:
+        res = connection.search(query)
+        total_results = len(res)
+        logger.info(f"Found: {total_results} entries in the AUT catalogue")
+
+        start_idx = (page - 1) * limit
+        end_idx = start_idx + limit
+        if start_idx >= total_results and total_results > 0:
+            logger.warning(
+                f"Page {page} is out of bounds (total: {total_results}, limit: {limit})"
+            )
+            return [], query_str, total_results
+
+        if total_results > 0:
+            for i in range(start_idx, min(end_idx, total_results)):
+                record = res[i]
+                raw_data = record.data
+                record_model = parse_raw_record(
+                    raw_data,
+                    "latin-1",
+                    do_quality_assessment=False,
+                    id_prefixes_to_ignore=None,
+                    source=source,
+                )
+                if record_model:
+                    results.append(record_model)
+
+        logger.info(
+            f"Returning page {page} with {len(results)} records (total: {total_results})"
+        )
+        return results, query_str, total_results
+    except Exception as e:
+        logger.error(f"Error searching AUT for person: {e}")
+        return [], query_str, 0
+
+
 # if __name__ == "__main__":
 #     from app.workflows.tasks.query_catalogues.z39_50_helpers import (
 #         configure_utf8_connection,
@@ -399,4 +474,39 @@ def search_for_person_AUT_paginated(
 #             source="AUT",
 #         )
 #         if record:
+
 #             print(record.record_id)
+
+# from rich import print
+
+# conn = zoom.Connection("aleph.nkp.cz", 9991)
+# conn.databaseName = "AUT-UTF"
+
+# # person_name = "Pozlovice"
+# # query_str = _pqf_term(58, person_name, structure=1, truncation=1)
+
+# # query = zoom.Query("PQF", query_str)
+
+# # res = conn.search(query)
+
+
+# # record = parse_raw_record(res[0].data, "latin-1")
+# # print(record)
+
+# records, query = search_for_geographical_term_AUT(conn, "Liberec")
+# print(records)
+# print(len(records))
+
+# f151_filters = [
+#     filter(lambda field: field.tag == "151", record.data_fields) for record in records
+# ]
+
+# f151 = [list(f151_filter) for f151_filter in f151_filters]
+
+# f151_values = []
+# for record in records:
+#     filtered = list(filter(lambda field: field.tag == "151", record.data_fields))
+#     if filtered and len(filtered) == 1:
+#         f151_values.append(filtered[0])
+
+# print(f151_values)
