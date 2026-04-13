@@ -2,6 +2,7 @@ from typing import Any
 
 import requests
 from requests import HTTPError
+from requests.auth import HTTPBasicAuth
 
 from app.schemas.catalogues.anakon import (
     AutocompleteContext,
@@ -29,11 +30,24 @@ logger = logging.getLogger(__name__)
 workflow_settings = get_workflow_settings()
 
 SOURCE = "Anakon"
-URL = "https://anakon.test.api.trinera.cloud/api/v3/search"
 
 
-def get_auth_header() -> dict[str, str]:
-    return {"Authorization": f"Basic {workflow_settings.anakon_access_key}"}
+def get_auth() -> HTTPBasicAuth:
+    username = workflow_settings.anakon_elastic_username
+    password = workflow_settings.anakon_elastic_password
+    if not username or not password:
+        raise ValueError(
+            "Missing Anakon credentials. Set ANAKON_ELASTIC_USERNAME and "
+            "ANAKON_ELASTIC_PASSWORD."
+        )
+    return HTTPBasicAuth(username, password)
+
+
+def get_anakon_elastic_url() -> str:
+    url = workflow_settings.anakon_elastic_url
+    if not url:
+        raise ValueError("Missing Anakon URL. Set ANAKON_ELASTIC_URL.")
+    return url
 
 
 class AnakonRequestError(Exception):
@@ -456,8 +470,8 @@ def build_dictionary_autocomplete_payload(
 
 def fetch_post_response(payload) -> dict[str, Any]:
     response = requests.post(
-        URL,
-        headers=get_auth_header(),
+        get_anakon_elastic_url(),
+        auth=get_auth(),
         json=payload,
         timeout=30,
     )

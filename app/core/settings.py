@@ -74,8 +74,14 @@ class WorkflowSettings(BaseSettings):
         default="http://localhost:1234/v1", validation_alias="API_BASE_URL"
     )
     api_key: str = Field(default="lm-studio", validation_alias="API_KEY")
-    anakon_access_key: str | None = Field(
-        default=None, validation_alias="ANAKON_ACCESS_KEY"
+    anakon_elastic_username: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_USERNAME"
+    )
+    anakon_elastic_password: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_PASSWORD"
+    )
+    anakon_elastic_url: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_URL"
     )
 
 

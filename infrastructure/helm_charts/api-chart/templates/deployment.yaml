@@ -43,11 +43,21 @@ spec:
           value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: WEBAPP_URL_CORS
           value: "*"
-        - name: ANAKON_ACCESS_KEY
+        - name: ANAKON_ELASTIC_USERNAME
           valueFrom:
             secretKeyRef:
               name: {{ .Values.anakon.secretName }}
-              key: ANAKON_ACCESS_KEY
+              key: ANAKON_ELASTIC_USERNAME
+        - name: ANAKON_ELASTIC_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ELASTIC_PASSWORD
+        - name: ANAKON_ELASTIC_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ELASTIC_URL
         - name: S3_ENDPOINT_INTERNAL
           value: {{ .Values.s3.internal_endpoint }}
         - name: S3_ENDPOINT_PUBLIC
