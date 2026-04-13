@@ -11,6 +11,7 @@ import pymupdf
 import logging
 import io
 import asyncio
+import re
 from rich import print
 from datetime import timedelta
 from typing import cast
@@ -45,7 +46,10 @@ from openai.types.chat import (
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     search_for_existing_records,
 )
-from app.workflows.books.tasks.query_catalogues.query_AUT import search_for_geographical_term_AUT, search_for_person_AUT
+from app.workflows.books.tasks.query_catalogues.query_AUT import (
+    search_for_geographical_term_AUT,
+    search_for_person_AUT,
+)
 from app.schemas.workflow.provenance import Step, StepKind, Stage
 
 logger = logging.getLogger(__name__)
@@ -86,7 +90,6 @@ async def upload_thumbnail(
         thumb_io,
         thumb_len,
     )
-
 
 
 def load_pdf(article_id: int, s3_client: S3Client) -> pymupdf.Document | None:
@@ -152,9 +155,22 @@ async def upload_images(
 
 class MagazineInfo(BaseModel):
     title: str = Field(description="the main title of the magazine")
-    subtitle: str | None = Field(description="the subtitle of the magazine, if present")
+    subtitle: str | None = Field(
+        default=None, description="the subtitle of the magazine, if present"
+    )
     year: int = Field(description="the year of the magazine issue")
-    issue_date: str = Field(description="the date of the issue or the month/season")
+    issue_date: str | None = Field(
+        default=None,
+        description="the date of the issue, month/season or another textual issue designation",
+    )
+    volume: str | None = Field(
+        default=None,
+        description="issue volume / annual run (ročník), if explicitly present",
+    )
+    issue_number: str | None = Field(
+        default=None,
+        description="issue number (číslo), can be numeric or textual if printed that way",
+    )
     language_code: str = Field(
         description="the standard code of the language of the magazine"
     )
@@ -166,6 +182,14 @@ def extract_magazine_info(magazine_page: pymupdf.Page, llm_api: LLMAdapter, mode
             "role": "user",
             "content": f"""
                 Parse the text from the title page / cover of a magazine and return a json list with an object with the information about the magazine. \n
+                Focus on extracting metadata needed for MARC 773:
+                - title + subtitle
+                - year
+                - volume (ročník), only if explicitly stated
+                - issue_number (číslo), numeric or textual as printed
+                - issue_date (month/season or other textual issue designation)
+                - language_code (3-letter MARC language code, e.g. cze)
+                If a value is not present, return null for optional fields.
 
             RAW TEXT:
             {magazine_page.get_text()}
@@ -208,7 +232,25 @@ class ArticleInfoExtraction(BaseModel):
     abstract: str = Field(
         description="The summary of the article in one or two sentences"
     )
-    geography_cities: list[str] = Field(description="A list of names of cities mentioned in the article. Only the places that are important for the article should be here. Max 5 entries")
+    geography_cities: list[str] = Field(
+        description="A list of names of cities mentioned in the article. Only the places that are important for the article should be here. Max 5 entries"
+    )
+    chronology_terms_648: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Chronological terms for MARC 648$a in Czech notation. "
+            "Examples: '2007, srpen', '2007, srpen-prosinec', "
+            "'2005, čtvrtletí 1.', '20. století, polovina 1.', "
+            "'2023, 07.10.', '2023, . říjen 7.'."
+        ),
+    )
+    chronology_045_code: str | None = Field(
+        default=None,
+        description=(
+            "MARC 045$a four-character chronology code according to NK mapping "
+            "(for example x6x6 for 1968, x-y- for 20.-21. století, d9g- for 1. stol. př. Kr.-3. stol. n. l.)."
+        ),
+    )
 
 
 class ArticleInfo(ArticleInfoExtraction):
@@ -230,6 +272,13 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
             "role": "user",
             "content": f"""
                 Parse the text from the magazine article and return a json list with an object with the information about the article. \n
+                Also extract chronology for MARC 045 and 648:
+                - chronology_terms_648: include only explicit time periods/events relevant to the article content.
+                - Prefer Czech forms usable in MARC 648$a (e.g. '2007, srpen', '2007, srpen-prosinec', '2005, čtvrtletí 1.', '20. století, polovina 1.').
+                - If the article contains exact day-level date(s), include them too (e.g. '2023, 07.10.' or '2023, . říjen 7.').
+                - chronology_045_code: provide a 4-character MARC 045$a code for the broad real time span covered by the article content.
+                - Examples for chronology_045_code: 'x6x6' (1968), 'x-y-' (20.-21. století), 'd9g-' (1. stol. př. Kr.-3. stol. n. l.).
+                - If no chronology can be reliably inferred from text, return chronology_terms_648 as empty list and chronology_045_code as null.
 
             RAW TEXT:
             {text}
@@ -251,7 +300,13 @@ def extract_article_info(doc: pymupdf.Document, llm_api: LLMAdapter, model):
 
     return result_obj
 
-def disambiguate_geography(llm_api: LLMAdapter, model: str, f151_fields: list[ExistingMARCRecordDataField], extracted_geography_term: str):
+
+def disambiguate_geography(
+    llm_api: LLMAdapter,
+    model: str,
+    f151_fields: list[ExistingMARCRecordDataField],
+    extracted_geography_term: str,
+):
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "user",
@@ -285,7 +340,7 @@ def disambiguate_geography(llm_api: LLMAdapter, model: str, f151_fields: list[Ex
         raise e
 
     return result_obj
-        
+
 
 async def search_ANL_catalogue(
     services: WorkflowServices,
@@ -312,23 +367,22 @@ async def search_ANL_catalogue(
         timeout=30,
     )
 
+
 async def search_geographical_term_AUT(
     services: WorkflowServices, geographical_term: str
 ) -> list[ExistingMARCRecord]:
     def search_AUT():
         with services.get_AUT_connection() as conn:
-            return search_for_geographical_term_AUT(
-                conn,
-                geographical_term
-            )
+            return search_for_geographical_term_AUT(conn, geographical_term)
 
     return await search_with_timeout(
         lambda: services.with_z3950_retry(
             search_AUT,
             max_retries=3,
-            operation_name=f"AUT search for geographical term: '{geographical_term}'"
+            operation_name=f"AUT search for geographical term: '{geographical_term}'",
         )
     )
+
 
 async def search_author_AUT_candidate(
     services: WorkflowServices, author_name: str
@@ -535,7 +589,9 @@ def create_f245_title(
 ) -> MARCDataField:
     cleaned_title = title.strip()
     cleaned_subtitle = subtitle.strip() if subtitle else None
-    cleaned_authors = [author.strip() for author in authors if author and author.strip()]
+    cleaned_authors = [
+        author.strip() for author in authors if author and author.strip()
+    ]
 
     subfields: list[MARCSubfield] = [MARCSubfield(code="a", value=cleaned_title)]
 
@@ -578,12 +634,12 @@ def create_f245_title(
         candidates=[candidate],
     )
 
+
 def create_f651_geography(
     geography_f151_field: ExistingMARCRecordDataField, extracted_geographical_term: str
 ) -> MARCDataField | None:
     if len(geography_f151_field.subfields) != 2:
         return None
-
 
     candidate = MARCFieldCandidate(
         is_extracted=False,
@@ -591,18 +647,16 @@ def create_f651_geography(
         provenance=[
             Step(
                 kind=StepKind.EXTRACTION,
-                description=f"Geografický údaj {extracted_geographical_term} extrahován z textu článku"
+                description=f"Geografický údaj {extracted_geographical_term} extrahován z textu článku",
             ),
             Step(
                 kind=StepKind.AUTHORITY_SEARCH,
-                description=f"Vyhledávání '{extracted_geographical_term}' v databázi geografických autorit."
-            )
+                description=f"Vyhledávání '{extracted_geographical_term}' v databázi geografických autorit.",
+            ),
         ],
         MARC_representation=MARCFieldValue(
-            ind1="1",
-            ind2="7",
-            subfields=geography_f151_field.subfields
-        )
+            ind1="1", ind2="7", subfields=geography_f151_field.subfields
+        ),
     )
     return MARCDataField(
         id=f"{geography_f151_field.subfields[1].value}",
@@ -612,12 +666,353 @@ def create_f651_geography(
         candidates=[candidate],
     )
 
+
+def _clean_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    return cleaned
+
+
+def _dedupe_ordered(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        normalized = value.strip()
+        if not normalized:
+            continue
+        key = normalized.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(normalized)
+    return result
+
+
+def _is_bc_term(term: str) -> bool:
+    lowered = term.lower()
+    return (
+        "př. kr" in lowered
+        or "př.kr" in lowered
+        or "př n. l." in lowered
+        or "př. n. l." in lowered
+        or "před naším letopočtem" in lowered
+    )
+
+
+def _normalize_045_code(value: str | None) -> str | None:
+    cleaned = _clean_optional_text(value)
+    if cleaned is None:
+        return None
+    normalized = re.sub(r"\s+", "", cleaned.lower())
+    if re.fullmatch(r"[a-z][0-9-][a-z][0-9-]", normalized):
+        return normalized
+    return None
+
+
+def _ad_century_letter(century: int) -> str | None:
+    if not 1 <= century <= 21:
+        return None
+    return chr(ord("e") + (century - 1))
+
+
+def _ad_year_to_pair(year: int) -> str | None:
+    if year < 1:
+        return None
+    century = ((year - 1) // 100) + 1
+    letter = _ad_century_letter(century)
+    if letter is None:
+        return None
+    decade = (year % 100) // 10
+    return f"{letter}{decade}"
+
+
+def _ad_century_to_pair(century: int) -> str | None:
+    letter = _ad_century_letter(century)
+    if letter is None:
+        return None
+    return f"{letter}-"
+
+
+def _bc_century_to_pair(century: int) -> str | None:
+    if century <= 0:
+        return None
+
+    highest_year = century * 100 - 1
+    if highest_year >= 3000:
+        return "a0"
+
+    if 2000 <= highest_year <= 2999:
+        digit = (2999 - highest_year) // 100
+        return f"b{digit}"
+
+    if 1000 <= highest_year <= 1999:
+        digit = (1999 - highest_year) // 100
+        return f"c{digit}"
+
+    if 1 <= highest_year <= 999:
+        digit = (999 - highest_year) // 100
+        return f"d{digit}"
+
+    return None
+
+
+def _parse_century_term_to_span(term: str) -> tuple[str, str, int, int] | None:
+    normalized = term.lower()
+    is_bc = _is_bc_term(normalized)
+
+    range_match = re.search(
+        r"(\d{1,2})\.\s*(?:-|–|—|/|až)\s*(\d{1,2})\.\s*stolet",
+        normalized,
+    )
+    if range_match:
+        left = int(range_match.group(1))
+        right = int(range_match.group(2))
+        start_century = max(left, right) if is_bc else min(left, right)
+        end_century = min(left, right) if is_bc else max(left, right)
+
+        if is_bc:
+            start_pair = _bc_century_to_pair(start_century)
+            end_pair = _bc_century_to_pair(end_century)
+            if start_pair is None or end_pair is None:
+                return None
+            lower_bound = -(start_century * 100)
+            upper_bound = -(end_century * 100 - 99)
+            return start_pair, end_pair, lower_bound, upper_bound
+
+        start_pair = _ad_century_to_pair(start_century)
+        end_pair = _ad_century_to_pair(end_century)
+        if start_pair is None or end_pair is None:
+            return None
+        lower_bound = (start_century - 1) * 100
+        upper_bound = end_century * 100 - 1
+        return start_pair, end_pair, lower_bound, upper_bound
+
+    single_match = re.search(r"(\d{1,2})\.\s*stolet", normalized)
+    if not single_match:
+        return None
+
+    century = int(single_match.group(1))
+    if is_bc:
+        pair = _bc_century_to_pair(century)
+        if pair is None:
+            return None
+        lower_bound = -(century * 100)
+        upper_bound = -(century * 100 - 99)
+        return pair, pair, lower_bound, upper_bound
+
+    pair = _ad_century_to_pair(century)
+    if pair is None:
+        return None
+    lower_bound = (century - 1) * 100
+    upper_bound = century * 100 - 1
+    return pair, pair, lower_bound, upper_bound
+
+
+def _parse_year_term_to_span(term: str) -> tuple[str, str, int, int] | None:
+    years = [int(match) for match in re.findall(r"\b([12]\d{3})\b", term)]
+    if not years:
+        return None
+
+    first = min(years)
+    last = max(years)
+    start_pair = _ad_year_to_pair(first)
+    end_pair = _ad_year_to_pair(last)
+    if start_pair is None or end_pair is None:
+        return None
+    return start_pair, end_pair, first, last
+
+
+def _infer_045_code(chronology_terms: list[str]) -> str | None:
+    if not chronology_terms:
+        return None
+
+    spans: list[tuple[str, str, int, int]] = []
+    for term in chronology_terms:
+        parsed = _parse_century_term_to_span(term) or _parse_year_term_to_span(term)
+        if parsed:
+            spans.append(parsed)
+
+    if not spans:
+        return None
+
+    start_pair, _, _, _ = min(spans, key=lambda item: item[2])
+    _, end_pair, _, _ = max(spans, key=lambda item: item[3])
+    return f"{start_pair}{end_pair}"
+
+
+def create_f045_chronology(article_info: ArticleInfo) -> MARCDataField | None:
+    chronology_terms = _dedupe_ordered(article_info.chronology_terms_648)
+    extracted_code = _normalize_045_code(article_info.chronology_045_code)
+    code = extracted_code or _infer_045_code(chronology_terms)
+    if code is None:
+        return None
+
+    candidate = MARCFieldCandidate(
+        is_extracted=True,
+        score=0.75,
+        provenance=[
+            Step(
+                kind=StepKind.EXTRACTION,
+                description="Chronologické údaje extrahovány z textu článku.",
+            ),
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description=f"Přiřazení MARC pole 045 se subpolem $a={code}.",
+            ),
+        ],
+        MARC_representation=MARCFieldValue(
+            ind1=" ",
+            ind2=" ",
+            subfields=[MARCSubfield(code="a", value=code)],
+        ),
+    )
+
+    return MARCDataField(
+        id="045_1",
+        MARC_code="045",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+
+def create_f648_chronology(article_info: ArticleInfo) -> list[MARCDataField]:
+    chronology_terms = _dedupe_ordered(article_info.chronology_terms_648)
+    result: list[MARCDataField] = []
+
+    for idx, chronology_term in enumerate(chronology_terms, start=1):
+        candidate = MARCFieldCandidate(
+            is_extracted=True,
+            score=0.75,
+            provenance=[
+                Step(
+                    kind=StepKind.EXTRACTION,
+                    description=(
+                        f"Chronologický údaj '{chronology_term}' extrahován z textu článku."
+                    ),
+                ),
+                Step(
+                    kind=StepKind.ASSIGNMENT,
+                    description="Přiřazení MARC pole 648 se zdrojem v lokálním tezauru.",
+                ),
+            ],
+            MARC_representation=MARCFieldValue(
+                ind1=" ",
+                ind2="4",
+                subfields=[MARCSubfield(code="a", value=chronology_term)],
+            ),
+        )
+
+        result.append(
+            MARCDataField(
+                id=f"648_{idx}",
+                MARC_code="648",
+                repeatable=True,
+                stage=Stage.DRAFT,
+                candidates=[candidate],
+            )
+        )
+
+    return result
+
+
+def _compose_host_title(magazine_info: MagazineInfo) -> str:
+    title = magazine_info.title.strip()
+    subtitle = _clean_optional_text(magazine_info.subtitle)
+    if subtitle:
+        return f"{title} : {subtitle}"
+    return title
+
+
+def _compose_773_g(magazine_info: MagazineInfo) -> str:
+    volume = _clean_optional_text(magazine_info.volume)
+    issue_number = _clean_optional_text(magazine_info.issue_number)
+    issue_date = _clean_optional_text(magazine_info.issue_date)
+
+    parts: list[str] = []
+    if volume:
+        parts.append(f"Ročník {volume}")
+
+    if issue_number and issue_date:
+        lowered_issue_number = issue_number.lower()
+        lowered_issue_date = issue_date.lower()
+        if lowered_issue_date in lowered_issue_number:
+            parts.append(f"číslo {issue_number}")
+        else:
+            parts.append(f"číslo {issue_number} ({issue_date})")
+    elif issue_number:
+        parts.append(f"číslo {issue_number}")
+    elif issue_date:
+        parts.append(f"číslo {issue_date}")
+
+    if parts:
+        return f"{', '.join(parts)} ({magazine_info.year})"
+    return str(magazine_info.year)
+
+
+def _compose_773_q(magazine_info: MagazineInfo) -> str:
+    volume = _clean_optional_text(magazine_info.volume) or str(magazine_info.year)
+    issue_part = (
+        _clean_optional_text(magazine_info.issue_number)
+        or _clean_optional_text(magazine_info.issue_date)
+        or "neuvedeno"
+    )
+    return f"{volume}:{issue_part}"
+
+
+def create_f773_host_item(magazine_info: MagazineInfo) -> MARCDataField:
+    host_title = _compose_host_title(magazine_info)
+    g_value = _compose_773_g(magazine_info)
+    q_value = _compose_773_q(magazine_info)
+    year_value = str(magazine_info.year)
+
+    candidate = MARCFieldCandidate(
+        is_extracted=True,
+        score=0.8,
+        provenance=[
+            Step(
+                kind=StepKind.EXTRACTION,
+                description=(
+                    "Údaje o hostitelském periodiku extrahovány z titulní strany."
+                ),
+            ),
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description=(
+                    "Přiřazení MARC pole 773 ($t, $g, $q, $9) pro hostitelský zdroj."
+                ),
+            ),
+        ],
+        MARC_representation=MARCFieldValue(
+            ind1="0",
+            ind2=" ",
+            subfields=[
+                MARCSubfield(code="t", value=host_title),
+                MARCSubfield(code="g", value=g_value),
+                MARCSubfield(code="q", value=q_value),
+                MARCSubfield(code="9", value=year_value),
+            ],
+        ),
+    )
+
+    return MARCDataField(
+        id="773_1",
+        MARC_code="773",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+
+
 def add_fields(
     data_fields: dict[str, list[MARCDataField]],
     magazine_info: MagazineInfo,
     article_info: ArticleInfo,
     authors: list[str],
-    geography_f151_fields: list[tuple[ExistingMARCRecordDataField, str]]
+    geography_f151_fields: list[tuple[ExistingMARCRecordDataField, str]],
 ):
     f245 = create_f245_title(article_info.title, article_info.subtitle, authors)
     data_fields["245"] = [f245]
@@ -631,7 +1026,6 @@ def add_fields(
     f338 = assign_f338_carrier_type()
     data_fields["338"] = [f338]
 
-
     f520 = assign_f520_resume(article_info.abstract, "2")
     data_fields["520"] = [f520]
 
@@ -641,14 +1035,23 @@ def add_fields(
         if f651:
             data_fields["651"].append(f651)
 
+    f045 = create_f045_chronology(article_info)
+    if f045:
+        data_fields["045"] = [f045]
+
+    f648_fields = create_f648_chronology(article_info)
+    if f648_fields:
+        data_fields["648"] = f648_fields
+
     f655 = assign_f655_genre("články", "czenas", "fd133976")
     data_fields["655"] = [f655]
 
+    f773 = create_f773_host_item(magazine_info)
+    data_fields["773"] = [f773]
 
     if article_info.has_illustrations and article_info.illustration_count is not None:
         f300 = assign_f300_illustrated()
         data_fields["300"] = [f300]
-
 
         f500_text = f"{article_info.illustration_count} {'fotografie' if article_info.illustration_count < 5 else 'fotografií'}"
         f500 = assign_f500_note(f500_text)
@@ -689,24 +1092,29 @@ def register(workflow, services: WorkflowServices):
         )
         geography_f151_fields = []
         for geographical_term in article_info.geography_cities:
-            geographical_records, query = await search_geographical_term_AUT(services, geographical_term)
+            geographical_records, query = await search_geographical_term_AUT(
+                services, geographical_term
+            )
 
             f151_values = []
             for record in geographical_records:
-                filtered = list(filter(lambda field: field.tag == "151", record.data_fields))
+                filtered = list(
+                    filter(lambda field: field.tag == "151", record.data_fields)
+                )
                 if filtered and len(filtered) == 1:
                     f151_values.append(filtered[0])
 
-
-            best_f151 = disambiguate_geography(services.llm_api, services.text_model, f151_values, geographical_term)
+            best_f151 = disambiguate_geography(
+                services.llm_api, services.text_model, f151_values, geographical_term
+            )
             geography_f151_fields.append((best_f151, geographical_term))
 
-
         authors = [author.name for author in article_info.authors]
-        add_fields(data_fields, magazine_info, article_info, authors, geography_f151_fields)
+        add_fields(
+            data_fields, magazine_info, article_info, authors, geography_f151_fields
+        )
         author_aut_ids = await search_authors_AUT_ids(services, authors)
         add_author_fields(data_fields, authors, author_aut_ids)
-
 
         existing_records: list[ExistingMARCRecord] = []
         try:
