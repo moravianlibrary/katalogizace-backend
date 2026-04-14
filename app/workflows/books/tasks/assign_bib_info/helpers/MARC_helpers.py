@@ -934,6 +934,9 @@ async def assign_f300_physical_description(
 
     subfields = []
     steps = []
+    subfield_a = None
+    subfield_b = None
+    subfield_c = None
     if physical_description.pagination_type and physical_description.last_page_number:
         step_extraction = Step(
             kind=StepKind.EXTRACTION,
@@ -948,12 +951,36 @@ async def assign_f300_physical_description(
         subfield_a = MARCSubfield(
             code="a", value=f"{physical_description.last_page_number} stran"
         )
-        subfields.append(subfield_a)
     else:
         await book_service.add_book_warning(
             book_id,
             "Fyzický popis (pole 300): počet stran (podpole $a) a nebylo možné určit.",
         )
+
+
+    b_value = ""
+    if illustrated:
+        steps.append(
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description="Kniha má ilustrátora, přiřazení $b ilustrace.",
+            )
+        )
+        b_value="ilustrace"
+
+    has_map = PageType.MAP in page_types
+    if has_map:
+        steps.append(
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description="Kniha obsahuje mapový doprovodný materiál, přiřazení podpole $b."
+            )
+        )
+        b_value += "mapy" if not b_value else ", mapy"
+
+    if b_value:
+        subfield_b = MARCSubfield(code="b", value=b_value)
+
 
     if physical_description.height is None:
         await book_service.add_book_warning(
@@ -964,32 +991,24 @@ async def assign_f300_physical_description(
         height = math.ceil(height) if height >= 10.0 else math.floor(height * 10.0)
         unit = "cm" if height >= 10 else "mm"
         subfield_c = MARCSubfield(code="c", value=f"{height} {unit}")
-        subfields.append(subfield_c)
         step_height_extraction = Step(
             kind=StepKind.EXTRACTION,
             description=f"Fyzický popis: výška '{physical_description.height}', změřena z fotografií.",
         )
         steps.append(step_height_extraction)
-    if illustrated:
-        steps.append(
-            Step(
-                kind=StepKind.ASSIGNMENT,
-                description="Kniha má ilustrátora, přiřazení $b ilustrace.",
-            )
-        )
-        subfield_b = MARCSubfield(code="b", value="ilustrace")
-        subfields.append(subfield_b)
 
-    has_map = PageType.MAP in page_types
-    if has_map:
-        steps.append(
-            Step(
-                kind=StepKind.ASSIGNMENT,
-                description="Kniha obsahuje mapový doprovodný materiál, přiřazení podpole $e."
-            )
-        )
-        subfield_e = MARCSubfield(code="e", value="mapy")
-        subfields.append(subfield_e)
+    if subfield_a is not None and subfield_b is not None:
+        subfield_a.value += " :"
+
+    if subfield_b is not None and subfield_c is not None:
+        subfield_b.value += " ;"
+
+    if subfield_a is not None and subfield_b is None and subfield_c is not None:
+        subfield_a.value += " ;"
+
+    for subfield in [subfield_a, subfield_b, subfield_c]:
+        if subfield is not None:
+            subfields.append(subfield)
 
     candidate = MARCFieldCandidate(
         provenance=steps,
@@ -1235,15 +1254,16 @@ def assign_f520_resume(a_value: str, ind_1: str) -> MARCDataField:
     return field
 
 def get_546_language_note_from_printing_style(printing_style: PrintingStyle) -> str | None:
+    # v retru katalogizatori pouzivaji typicky 'tisteno svabachem' i tehdy, pokud se jedna napriklad o frakturu
+    # proto ted vsechno mapujeme na svabach
     note_by_printing_style: dict[PrintingStyle, str] = {
         PrintingStyle.SCHWABACHER: "Tištěno švabachem",
-        PrintingStyle.FRAKTUR: "Tištěno frakturou",
-        PrintingStyle.ROTUNDA: "Tištěno rotundou",
-        PrintingStyle.ANTIQUA: "Tištěno antikvou",
-        PrintingStyle.GOTICOANTIQUA: "Tištěno gotikoantikvou",
-        PrintingStyle.TEXTUR: "Tištěno texturou",
-        PrintingStyle.KURRENT: "Tištěno kurentem",
-        PrintingStyle.GOTHIC: "Tištěno gotikou",
+        PrintingStyle.FRAKTUR: "Tištěno švabachem",
+        PrintingStyle.ROTUNDA: "Tištěno švabachem",
+        PrintingStyle.GOTICOANTIQUA: "Tištěno švabachem",
+        PrintingStyle.TEXTUR: "Tištěno švabachem",
+        PrintingStyle.KURRENT: "Tištěno švabachem",
+        PrintingStyle.GOTHIC: "Tištěno švabachem",
     }
     return note_by_printing_style.get(printing_style)
 
