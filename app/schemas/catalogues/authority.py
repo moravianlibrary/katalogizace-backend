@@ -65,7 +65,6 @@ class Role(str, Enum):
     TRANSLATOR = "trl"
     EDITOR = "edt"
     ILLUSTRATOR = "ill"
-    ANTECEDENT = "ant"
 
 
 class ResponsiblePerson(BaseModel):

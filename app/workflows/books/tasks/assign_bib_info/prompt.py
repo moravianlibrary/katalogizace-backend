@@ -19,12 +19,11 @@ def get_extraction_prompt() -> str:
     11. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
     12. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
     13. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    14. **bibliographic antecedents**: Any bibliographic antecedents mentioned, e.g. authors of previous editions or related works.
-    15. **language**: The language of the book.
-    16. **translated_from**: The original language of the book. Only applicable if the book is translated.
-    17. **isbn**: ISBN identifier if present.
-    18. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
-    19. **script system**: The writing system (alphabet) used in the work. 
+    14. **language**: The language of the book.
+    15. **translated_from**: The original language of the book. Only applicable if the book is translated.
+    16. **isbn**: ISBN identifier if present.
+    17. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
+    18. **script system**: The writing system (alphabet) used in the work. 
 
     A single person can have multiple roles.
 
@@ -56,7 +55,6 @@ def get_extraction_prompt() -> str:
         "illustrators": ["Magdaléna Nováková"],
         "editors": null,
         "compilers": ["Lubomír Novák"],
-        "bibliographic_antecedents": ["Anna Nováková", "Luděk Novotný"],
         "language": "cze",
         "translated_from": "eng",
         "isbn": null,

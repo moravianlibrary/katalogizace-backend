@@ -40,7 +40,6 @@ def assign_name_roles(
         "translators": Role.TRANSLATOR,
         "editors": Role.EDITOR,
         "illustrators": Role.ILLUSTRATOR,
-        "bibliographic_antecedents": Role.ANTECEDENT,
     }
 
     by_name: dict[str, set[Role]] = {}

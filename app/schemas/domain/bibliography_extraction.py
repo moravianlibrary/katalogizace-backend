@@ -41,7 +41,6 @@ class BibliographyRecord(BaseModel):
     illustrators: Optional[list[str]] = None
     editors: Optional[list[str]] = None
     compilers: Optional[list[str]] = None
-    bibliographic_antecedents: Optional[list[str]] = None
 
     number_of_pages: Optional[int] = None
     language: Optional[str] = None
