@@ -180,7 +180,8 @@ def test_f245_title_responsibility_statement_builds_contributors() -> None:
             _person("b", "Editor One", [Role.EDITOR]),
             _person("c", "Translator One", [Role.TRANSLATOR]),
             _person("d", "Illustrator One", [Role.ILLUSTRATOR]),
-        ]
+        ],
+        authors_responsibility_statement=None,
     )
     assert subfield is not None
     assert subfield.code == "c"
@@ -206,6 +207,7 @@ def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None
     field = mh.assign_f245_title(
         title="The Title",
         subtitle="subtitle",
+        authors_responsibility_statement=None,
         normalized_title="The normalized title",
         normalized_subtitle="Normalized subtitle",
         normalized_original_title="Original title",
@@ -297,6 +299,7 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
 
     field = await mh.assign_f300_physical_description(
         physical_description=physical,
+        page_types=[],
         illustrated=True,
         book_service=book_service,
         book_id=99,
@@ -305,9 +308,9 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
     assert field is not None
     subfields = field.candidates[0].MARC_representation.subfields
     assert [(s.code, s.value) for s in subfields] == [
-        ("a", "120 stran"),
+        ("a", "120 stran :"),
+        ("b", "ilustrace ;"),
         ("c", "21 cm"),
-        ("b", "ilustrace"),
     ]
     book_service.add_book_warning.assert_not_awaited()
 
@@ -326,6 +329,7 @@ async def test_assign_f300_physical_description_adds_warnings_when_values_missin
 
     field = await mh.assign_f300_physical_description(
         physical_description=physical,
+        page_types=[],
         illustrated=False,
         book_service=book_service,
         book_id=99,
@@ -360,7 +364,7 @@ def test_f490_series_steps_and_assign_f490_series(monkeypatch) -> None:
     assert [
         (s.code, s.value) for s in field.candidates[0].MARC_representation.subfields
     ] == [
-        ("a", "Edice X"),
+        ("a", "Edice X ;"),
         ("v", "12"),
     ]
     assert (

@@ -7,7 +7,6 @@ class PrintingStyle(Enum):
     SCHWABACHER = "schwabacher"
     TEXTUR = "textur"
     ROTUNDA = "rotunda"
-    ANTIQUA = "antiqua"
     GOTICOANTIQUA = "goticoantiqua"
     GOTHIC = "gothic"
     KURRENT = "kurrent"
@@ -29,6 +28,7 @@ class BibliographyRecord(BaseModel):
     original_title: Optional[str] = None
     original_subtitle: Optional[str] = None
     authors: Optional[list[str]] = None
+    responsibility_statement: Optional[str] = None
 
     places_of_publishing: Optional[list[str]] = None
     year_of_publishing: Optional[int] = None

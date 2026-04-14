@@ -422,6 +422,7 @@ async def assign_f044_country_code(
 
 def f245_title_responsibility_statement(
     responsible_persons: list[ResponsiblePerson],
+    authors_responsibility_statement: str | None
 ) -> Optional[MARCSubfield]:
     """
     Constructs the subfield $c (responsibility statement) for the MARC 245 field based on the list of responsible persons and their roles.
@@ -433,14 +434,17 @@ def f245_title_responsibility_statement(
     """
     responsibility_parts = []
 
-    authors_names = [
-        person.lemmatized_name
-        for person in responsible_persons
-        if Role.AUTHOR in person.roles
-    ]
-    authors_str = ", ".join(authors_names)
-    if authors_str:
-        responsibility_parts.append(authors_str)
+    if authors_responsibility_statement is not None:
+        responsibility_parts.append(authors_responsibility_statement)
+    else:
+        authors_names = [
+            person.lemmatized_name
+            for person in responsible_persons
+            if Role.AUTHOR in person.roles
+        ]
+        authors_str = ", ".join(authors_names)
+        if authors_str:
+            responsibility_parts.append(authors_str)
 
     other_contributors = []
     editors_names = [
@@ -551,9 +555,10 @@ def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
 def assign_f245_title(
     title: str | None,
     subtitle: str | None,
-    normalized_title: Optional[str],
-    normalized_subtitle: Optional[str],
-    normalized_original_title: Optional[str],
+    authors_responsibility_statement: str | None,
+    normalized_title: str | None,
+    normalized_subtitle: str | None,
+    normalized_original_title: str | None,
     responsible_persons: list[ResponsiblePerson],
     steps_title_normalization: list[Step],
 ) -> Optional[MARCDataField]:
@@ -619,7 +624,8 @@ def assign_f245_title(
     steps.append(step_assignment)
 
     responsibility_statement_subfield = f245_title_responsibility_statement(
-        responsible_persons
+        responsible_persons,
+        authors_responsibility_statement
     )
     if responsibility_statement_subfield:
         subfields.append(responsibility_statement_subfield)
@@ -1201,6 +1207,7 @@ def assign_f490_series(
 
     subfields = [MARCSubfield(code="a", value=series.strip())]
     if volume:
+        subfields[0].value += " ;"
         subfields.append(MARCSubfield(code="v", value=volume.strip()))
 
     candidate = MARCFieldCandidate(
@@ -1467,6 +1474,7 @@ async def assign_fields(
     f245 = assign_f245_title(
         extracted_bibliography_data.title,
         extracted_bibliography_data.subtitle,
+        extracted_bibliography_data.responsibility_statement,
         workflow_ctx.normalized_title,
         workflow_ctx.normalized_subtitle,
         workflow_ctx.normalized_original_title,
