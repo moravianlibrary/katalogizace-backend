@@ -82,6 +82,8 @@ def register(workflow, services: WorkflowServices, parents=None):
                 workflow_ctx.responsible_persons = await asyncio.to_thread(
                     assign_name_roles,
                     extracted_bibliography_data,
+                    services.llm_api,
+                    services.text_model,
                     udpipe_service_url=services.udpipe_service_url,
                 )
                 with services.get_SKC_connection() as SKC_connection:

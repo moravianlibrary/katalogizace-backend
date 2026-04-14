@@ -8,7 +8,7 @@ def get_extraction_prompt() -> str:
     2. **subtitle**: Any secondary title
     3. **original title**: The original title of the book if it is a translation
     4. **original subtitle**: The original subtitle of the book if it is a translation
-    3. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Remove prefixes like "by" or "written by" or "von"
+    3. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Keep prefixes like "by" or "written by" or "von"
     4. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze").
     5. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
     6. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.

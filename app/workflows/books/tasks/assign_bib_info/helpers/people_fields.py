@@ -1,3 +1,4 @@
+from app.workflows.workflow_services import LLMAdapter
 import logging
 from typing import Callable, Optional
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
@@ -10,7 +11,7 @@ from app.schemas.MARC.fields import (
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.workflow.provenance import Step, StepKind, Stage
-from app.workflows.helpers.udpipe import extract_names_from_string
+from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import lemmatize_name_llm
 from app.workflows.helpers import NameConverter
 from app.utils import _default_normalizer
 
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 def assign_name_roles(
     extracted_bibliography_data: BibliographyRecord,
+    llm_client: LLMAdapter,
+    llm_model: str,
     normalizer: Callable[[str], str] = _default_normalizer,
     udpipe_service_url: str = "http://localhost:8001",
 ) -> list[ResponsiblePerson]:
@@ -64,7 +67,8 @@ def assign_name_roles(
         raw_name = NameConverter._strip_honorifics(name)
         lemmatized_names = [raw_name]
         try:
-            lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
+            # lemmatized_names = extract_names_from_string(raw_name, udpipe_service_url)
+            lemmatized_names = lemmatize_name_llm(raw_name, llm_client, llm_model).lemmatized_names
         except Exception as e:
             logger.error(f"Error lemmatizing name '{name}': {e}")
             lemmatized_names = [raw_name]

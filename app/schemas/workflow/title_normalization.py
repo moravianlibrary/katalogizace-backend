@@ -16,3 +16,6 @@ class PlaceNormalizationLLM(BaseModel):
 
 class SeriesNormalizationLLM(BaseModel):
     normalized_series: str
+
+class NamesNormalizationLLM(BaseModel):
+    lemmatized_names: list[str]

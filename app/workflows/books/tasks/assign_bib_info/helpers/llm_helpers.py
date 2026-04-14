@@ -1,5 +1,6 @@
 import logging
 from typing import cast
+from app.workflows.workflow_services import LLMAdapter
 from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionContentPartParam,
@@ -10,7 +11,7 @@ from app.schemas.workflow.title_normalization import (
     TitleNormalizationLLM,
     PublisherNormalizationLLM,
     PlaceNormalizationLLM,
-    SeriesNormalizationLLM,
+    SeriesNormalizationLLM, NamesNormalizationLLM,
 )
 from app.utils import try_and_parse_response
 
@@ -39,9 +40,15 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
         {
             "role": "user",
             "content": (
-                f"Převeď název nakladatele '{name}' do 1. pádu (nominativu). "
-                "Pokud je již v 1. pádu, vrať jej beze změny. "
-                "Pokud se jedná o jméno osoby, také jej převeď do 1. pádu."
+                f"""Převeď název nakladatele '{name}' do 1. pádu (nominativu). 
+                Pokud je již v 1. pádu, vrať jej beze změny. 
+                Pokud název obsahuje zkratky obchodní společnosti, které nejsou důležité pro identifikaci nakladatelství, tak je odstraň
+                Pokud se jedná o jméno osoby, také jej převeď do 1. pádu.
+
+                Příklady:
+                vydáno universitní kanceláří -> universitní kancelář
+                verlag von Gustav Frisher -> Gustav Frisher
+                """
             ),
         },
     ]
@@ -58,7 +65,50 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -
         logger.error(f"LLM normalization failed for {name}: {e}")
         return name
 
+def lemmatize_name_llm(name_str: str, llm_client: LLMAdapter, model: str) -> NamesNormalizationLLM:
+    messages: list[ChatCompletionMessageParam] = [
+        {
+            "role": "system",
+            "content": (
+                "Jsi pomocník pro lemmatizaci jmen. "
+                "Vrať pouze strukturovaný výstup."
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"""
+            Převeď následující string jmen obsahující osoby zodpovědné za vznik knihy do seznamu jmen v lemmatizované formě (základní tvar).
+            Odstraň spojky a předložky, které nejsou nutnou součástí jména.
 
+
+            Příklady:
+
+            'ilustroval Josef Lada a Karel Čapek' -> ['Josef Lada', 'Karel Čapek']
+            'von Karl Brückner' -> ['Karl Brückner']
+            'written by Alfred Hamming' -> ['Alfred Hamming']
+            'napsáno Karolínou Světlou' -> ['Karolína Světlá']
+            'Jan Roháč z Dubé' -> ['Jan Roháč z Dubé']
+            'Josef Maršálek' -> ['Josef Maršálek']
+
+            
+            VSTUP:
+            {name_str}
+            """
+        },
+    ]
+    try:
+        result_obj = llm_client.chat_completion_structured_output(
+            model=model,
+            messages=messages,
+            response_format=NamesNormalizationLLM,
+            temperature=0.1,
+        )
+        result_obj = cast(NamesNormalizationLLM, result_obj)
+        return result_obj
+    except Exception as e:
+        logger.error(f"LLM normalization failed for {name_str}: {e}")
+        return NamesNormalizationLLM(lemmatized_names=[name_str])
+#
 def normalize_publishing_place_llm(
     place: str, llm_client: LLMClient, model: str
 ) -> str:
