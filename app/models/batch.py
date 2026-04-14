@@ -13,6 +13,12 @@ if TYPE_CHECKING:
     from .user import BatchUserPermission
 
 
+def _batch_books_order_by():
+    from .book import Book
+
+    return (Book.created_at.desc(), Book.id.desc())
+
+
 class BatchState(str, Enum):
     CREATED = "created"
     IN_PROGRESS = "in_progress"
@@ -34,7 +40,10 @@ class Batch(Base):
         server_default=BatchState.CREATED.value,
     )
     books: Mapped[list["Book"]] = relationship(
-        back_populates="batch", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="batch",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by=_batch_books_order_by,
     )
     created_by: Mapped[str] = mapped_column(
         String(255), ForeignKey("users.email", ondelete="SET NULL")

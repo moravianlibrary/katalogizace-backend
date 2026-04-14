@@ -128,7 +128,7 @@ def lemmatize_text(input_text: str, service_url) -> str:
     return lemmatized_text.strip()
 
 
-def extract_names_from_string(input_text: str, service_url) -> list[str]:
+def extract_names_from_string(input_text: str, service_url: str) -> list[str]:
     """
     Extracts names from input text
     e.g. "ilustroval Josef Lada a Karel Čapek" -> ["Josef Lada", "Karel Čapek"]

@@ -76,7 +76,7 @@ class BatchService:
 
     async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
-        if not batch:
+        if batch is None:
             raise BatchNotFoundError(batch_id)
         batch_info = BatchInfoWithBooks.model_validate(batch, from_attributes=True)
         batch_info.num_books = len(batch_info.book_ids)

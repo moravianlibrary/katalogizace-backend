@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timezone
 from app.models.batch import Batch, BatchState
 from app.models.book import Book
 from app.schemas.batch import BatchCreate, BatchUpdate
@@ -61,6 +62,36 @@ async def test_get_batch_by_id(batch_repository: BatchRepository):
     assert retrieved_batch is not None
     assert retrieved_batch.id == created_batch.id
     assert retrieved_batch.name == created_batch.name
+
+
+@pytest.mark.asyncio
+async def test_get_batch_by_id_returns_book_ids_sorted_by_created_at_desc(
+    batch_repository: BatchRepository,
+):
+    created_batch = await create_batch(
+        batch_repository,
+        BatchCreate(name="new batch", description="tralala"),
+        created_by="user",
+    )
+    assert created_batch is not None
+
+    older_book = Book(
+        batch_id=created_batch.id,
+        created_by="user",
+        created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+    )
+    newer_book = Book(
+        batch_id=created_batch.id,
+        created_by="user",
+        created_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+    )
+    batch_repository.db.add(older_book)
+    batch_repository.db.add(newer_book)
+    await batch_repository.db.commit()
+
+    retrieved_batch = await batch_repository.get_batch_by_id(created_batch.id)
+    assert retrieved_batch is not None
+    assert retrieved_batch.book_ids == [newer_book.id, older_book.id]
 
 
 @pytest.mark.asyncio
