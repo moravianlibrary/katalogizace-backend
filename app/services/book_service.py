@@ -559,7 +559,7 @@ class BookService:
                 book_id, key, "Presign S3 client is not configured"
             )
 
-        url = self.presign_s3_storage_client.get_signed_url(key)
+        url = self.presign_s3_storage_client.get_signed_url(key, 30)
         return url
 
     async def get_book_warnings(self, book_id: int) -> list[str]:
