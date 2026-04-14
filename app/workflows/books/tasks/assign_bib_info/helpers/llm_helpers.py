@@ -193,6 +193,7 @@ def normalize_title_llm(
             "content": (
                 "Rules:\n"
                 "- Preserve word order, punctuation, and diacritics.\n"
+                "- If the title contains a mathematical formula (or equation), remove whitespace around all operators, e.g. 'x + y = z' -> 'x+y=z"
                 "- The first letter of the subtitle should be uppercase only if the title ends with a full stop or the subtitle begins with a proper noun (name)"
                 "- Do NOT remove or add words.\n"
                 "- Do NOT perform transliteration or translation."
