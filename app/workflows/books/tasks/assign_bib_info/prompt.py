@@ -10,7 +10,7 @@ def get_extraction_prompt() -> str:
     4. **original subtitle**: The original subtitle of the book if it is a translation
     5. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Remove prefixes like "by" or "written by" or "von" (unless they are essential part of the name).
     6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, prepositions (keep e.g "written by", "von", or "by") etc. exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not add other contributors such as illustrators or translators as they will be added separately.
-    7. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze").
+    7. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York". 
     8. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
     9. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
     10. **series**: The book series.
