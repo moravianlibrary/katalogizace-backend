@@ -17,7 +17,7 @@ from app.schemas.api.responses import (
     BookImageUploadResponse,
     CandidateProvenanceResponse,
     BookResultResponse,
-    BookStatusResponse,
+    BookStatusResponse, BookImageUrlResponse,
 )
 from app.exceptions import (
     BookCreationError,
@@ -535,8 +535,8 @@ class BookService:
         )
 
     async def get_book_image_url(
-        self, book_id: int, image_id: int, thumbnail: bool
-    ) -> str:
+        self, book_id: int, image_id: int, thumbnail: bool, expiration_seconds: int = 30
+    ) -> BookImageUrlResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -559,8 +559,8 @@ class BookService:
                 book_id, key, "Presign S3 client is not configured"
             )
 
-        url = self.presign_s3_storage_client.get_signed_url(key, 30)
-        return url
+        url = self.presign_s3_storage_client.get_signed_url(key, expiration_seconds)
+        return BookImageUrlResponse(url=url, expiration_seconds=expiration_seconds)
 
     async def get_book_warnings(self, book_id: int) -> list[str]:
         book = await self.get_book_by_id(book_id)

@@ -114,6 +114,10 @@ class GetRecordByIdResponse(BaseModel):
     record: ExistingMARCRecord
 
 
+class BookImageUrlResponse(BaseModel):
+    url: str
+    expiration_seconds: int
+
 ######### BATCH RESPONSES #########
 
 

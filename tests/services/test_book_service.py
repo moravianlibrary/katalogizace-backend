@@ -668,6 +668,54 @@ async def test_get_book_image_url_raises_when_image_not_in_requested_book(
 
 
 @pytest.mark.asyncio
+async def test_get_book_image_url_returns_url_and_expiration_seconds(
+    repo: AsyncMock, warning_repo: AsyncMock, image_service: AsyncMock, s3_client: MagicMock
+) -> None:
+    presign_client = MagicMock()
+    presign_client.get_signed_url.return_value = "https://signed.example/img.jpg"
+    service = BookService(
+        book_repository=repo,
+        warning_repository=warning_repo,
+        s3_storage_client=s3_client,
+        image_service=image_service,
+        presign_s3_storage_client=presign_client,
+    )
+    repo.get_book_by_id.return_value = make_book(
+        book_id=75,
+        images=[SimpleNamespace(id=5, page_type=None)],
+    )
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=5,
+        page_type=None,
+    )
+
+    response = await service.get_book_image_url(
+        75, 5, thumbnail=True, expiration_seconds=45
+    )
+
+    assert response.url == "https://signed.example/img.jpg"
+    assert response.expiration_seconds == 45
+    presign_client.get_signed_url.assert_called_once_with("75/thumbnails/5.jpg", 45)
+
+
+@pytest.mark.asyncio
+async def test_get_book_image_url_raises_when_presign_client_missing(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock
+) -> None:
+    repo.get_book_by_id.return_value = make_book(
+        book_id=76,
+        images=[SimpleNamespace(id=5, page_type=None)],
+    )
+    image_service.get_image_by_id.return_value = SimpleNamespace(
+        image_id=5,
+        page_type=None,
+    )
+
+    with pytest.raises(ImageDownloadError, match="Presign S3 client is not configured"):
+        await service.get_book_image_url(76, 5, thumbnail=False)
+
+
+@pytest.mark.asyncio
 async def test_add_and_remove_book_warning_delegate_to_warning_repository(
     service: BookService, repo: AsyncMock, warning_repo: AsyncMock
 ) -> None:

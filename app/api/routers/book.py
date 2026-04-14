@@ -28,7 +28,7 @@ from app.schemas.api.responses import (
     BookStatusResponse,
     BookUploadResponse,
     CandidateProvenanceResponse,
-    BookResultResponse,
+    BookResultResponse, BookImageUrlResponse,
 )
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
@@ -487,7 +487,7 @@ async def get_book_image_url(
     book_id: Annotated[int, Path(description="The ID of the book")],
     image_id: Annotated[int, Path(description="The ID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
-) -> str:
+) -> BookImageUrlResponse:
     """
     Stream a specific image directly through the API.
 
