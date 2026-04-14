@@ -11,6 +11,8 @@ from app.schemas.workflow.image import (
 from .image_utils import pil_image_to_opencv, detect_apriltag
 import cv2
 
+# TODO: add Index classification - nejdriv si ale musim rozmyslet, jak udelat, aby mohla mit stranka vice kategorii, protoze index je obcas zaroven posledni cislovana stranka.
+# - Index - page list of words or phrases ('headings') and associated pointers ('locators') to where useful material relating to that heading can be found
 prompt_classification = """
 You are a bibliographic expert helping to digitize books. You will receive a few images from a single book. The images generally correspond to: Front Cover, Title Page, Impressum, Table of Contents, and the Last Numbered Page—but they may be in mixed order or some may be missing.
 
@@ -21,16 +23,17 @@ possible page types:
 - TitlePage - the page containing the main title of the book
 - Impressum - mandatory statement of the ownership and authorship of a document.
 - TableofContents - the page listing the chapters or sections of the book
+- Map - page contains a map as an attachment of the book.
 - EndPage - the last numbered page of the book
 
 
-Step 1: Analyze each image and determine its type (e.g., "BookCover", "TitlePage", "Impressum", "TableofContents", "EndPage").
+Step 1: Analyze each image and determine its type (e.g., "BookCover", "TitlePage", "Impressum", "Map", "TableofContents", "EndPage").
 Step 2: Respond with a JSON object containing the classification of each image in the order they were provided.
 
 respond in JSON format containing "image_classification" field (list of identified image types in order of input).:
     example:
     {{
-        "image_classification": ["FrontPage", "Impressum", "TableofContents", "Cover", "EndPage"]
+        "image_classification": ["FrontPage", "Impressum", "TableofContents", "Cover", "Index", "EndPage"]
     }}
 
 

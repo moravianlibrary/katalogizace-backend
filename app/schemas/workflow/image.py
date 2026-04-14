@@ -53,6 +53,8 @@ LLMAssignedCategories = Literal[
     "BackCover",
     "Impressum",
     "EndPage",
+    # "Index",
+    "Map",
     "Unknown",
 ]
 PageTypeCategories = Literal[
@@ -62,6 +64,9 @@ PageTypeCategories = Literal[
     "BackCover",
     "Impressum",
     "EndPage",
+    # "Index",
+    "Map",
+    "Article",
     "Fiducial",
     "Unknown",
 ]
@@ -75,6 +80,8 @@ class PageType(str, Enum):
     IMPRESSUM = "Impressum"
     END_PAGE = "EndPage"
     FIDUCIAL = "Fiducial"
+    # INDEX = "Index"
+    MAP = "Map"
     ARTICLE = "Article"
     UNKNOWN = "Unknown"
 

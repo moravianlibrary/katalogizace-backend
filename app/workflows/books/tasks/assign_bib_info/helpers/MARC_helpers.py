@@ -1,3 +1,4 @@
+from app.schemas.workflow.image import PageType
 import math
 from app.core.settings import LibrarySettings
 from app.services.book_service import BookService
@@ -912,6 +913,7 @@ def assign_f300_illustrated() -> MARCDataField:
 
 async def assign_f300_physical_description(
     physical_description: PhysicalDescription,
+    page_types: list[PageType],
     illustrated: bool,
     book_service: BookService,
     book_id: int,
@@ -921,6 +923,7 @@ async def assign_f300_physical_description(
 
     Args:
         physical_description: The extracted physical description data for the book
+        page_types: The list of page types. Can be used to assign $e - doprovodny material
         illustrated: Boolean indicating if the book has illustrations
         book_service: The service for managing book data and warnings
         book_id: The ID of the book for which the field is being assigned
@@ -976,6 +979,17 @@ async def assign_f300_physical_description(
         )
         subfield_b = MARCSubfield(code="b", value="ilustrace")
         subfields.append(subfield_b)
+
+    has_map = PageType.MAP in page_types
+    if has_map:
+        steps.append(
+            Step(
+                kind=StepKind.ASSIGNMENT,
+                description="Kniha obsahuje mapový doprovodný materiál, přiřazení podpole $e."
+            )
+        )
+        subfield_e = MARCSubfield(code="e", value="mapy")
+        subfields.append(subfield_e)
 
     candidate = MARCFieldCandidate(
         provenance=steps,
@@ -1228,6 +1242,7 @@ def get_546_language_note_from_printing_style(printing_style: PrintingStyle) -> 
         PrintingStyle.ANTIQUA: "Tištěno antikvou",
         PrintingStyle.GOTICOANTIQUA: "Tištěno gotikoantikvou",
         PrintingStyle.TEXTUR: "Tištěno texturou",
+        PrintingStyle.KURRENT: "Tištěno kurentem",
         PrintingStyle.GOTHIC: "Tištěno gotikou",
     }
     return note_by_printing_style.get(printing_style)
@@ -1457,9 +1472,11 @@ async def assign_fields(
         workflow_ctx.data_fields.setdefault("264", []).append(f264)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
+    page_types = [image.page_type for image in workflow_ctx.images if image.page_type is not None]
     if workflow_ctx.physical_description is not None:
         f300 = await assign_f300_physical_description(
             workflow_ctx.physical_description,
+            page_types,
             illustrated,
             book_service,
             workflow_ctx.book_id,
