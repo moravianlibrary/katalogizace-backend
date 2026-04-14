@@ -10,6 +10,7 @@ class PrintingStyle(Enum):
     ANTIQUA = "antiqua"
     GOTICOANTIQUA = "goticoantiqua"
     GOTHIC = "gothic"
+    KURRENT = "kurrent"
 
 
 class ScriptSystem(Enum):
