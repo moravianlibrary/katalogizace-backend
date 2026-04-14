@@ -4,7 +4,7 @@ from app.services.book_service import BookService
 import logging
 from typing import Optional
 from app.repositories.city_marc_repository import CityMARCRepository
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import BibliographyRecord, PrintingStyle
 from app.schemas.MARC.fields import (
     MARCDataField,
     MARCControlField,
@@ -1220,6 +1220,52 @@ def assign_f520_resume(a_value: str, ind_1: str) -> MARCDataField:
     )
     return field
 
+def get_546_language_note_from_printing_style(printing_style: PrintingStyle) -> str | None:
+    note_by_printing_style: dict[PrintingStyle, str] = {
+        PrintingStyle.SCHWABACHER: "Tištěno švabachem",
+        PrintingStyle.FRAKTUR: "Tištěno frakturou",
+        PrintingStyle.ROTUNDA: "Tištěno rotundou",
+        PrintingStyle.ANTIQUA: "Tištěno antikvou",
+        PrintingStyle.GOTICOANTIQUA: "Tištěno gotikoantikvou",
+        PrintingStyle.TEXTUR: "Tištěno texturou",
+        PrintingStyle.GOTHIC: "Tištěno gotikou",
+    }
+    return note_by_printing_style.get(printing_style)
+
+
+def assign_546_language_note_retro(printing_type: PrintingStyle | None) -> MARCDataField | None:
+    if printing_type is None:
+        return None
+    language_note = get_546_language_note_from_printing_style(printing_type)
+    if language_note is None: 
+        return None
+    step_extraction = Step(
+        kind=StepKind.EXTRACTION,
+        description=f"Typ písma '{printing_type}' extrahován z fotografií"
+    )
+    step_assignment = Step(
+        kind=StepKind.ASSIGNMENT,
+        description=f"Poznámka '{language_note}' přidána do pole 546"
+    )
+    subfields = [MARCSubfield(code="a", value=language_note)]
+
+    candidate = MARCFieldCandidate(
+        provenance=[step_extraction, step_assignment],
+        is_extracted=False,
+        score=1.0,
+        MARC_representation=MARCFieldValue(
+            ind1=None,
+            ind2=None,
+            subfields=subfields,
+        ),
+    )
+    field = MARCDataField(
+        MARC_code="546",
+        repeatable=True,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return field
 
 def assign_f655_genre(
     a_value: str, two_value: str | None, seven_value: str | None
@@ -1443,6 +1489,10 @@ async def assign_fields(
     )
     if f490 is not None:
         workflow_ctx.data_fields.setdefault("490", []).append(f490)
+
+    f546 = assign_546_language_note_retro(extracted_bibliography_data.printing_style)
+    if f546 is not None:
+        workflow_ctx.data_fields.setdefault("546", []).append(f546)
 
     assigned_fields = [k for k, v in workflow_ctx.data_fields.items() if v]
     logger.info(

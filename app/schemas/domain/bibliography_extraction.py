@@ -1,5 +1,25 @@
+from enum import Enum
 from pydantic import BaseModel
 from typing import Optional
+
+class PrintingStyle(Enum):
+    FRAKTUR = "fraktur"
+    SCHWABACHER = "schwabacher"
+    TEXTUR = "textur"
+    ROTUNDA = "rotunda"
+    ANTIQUA = "antiqua"
+    GOTICOANTIQUA = "goticoantiqua"
+    GOTHIC = "gothic"
+
+
+class ScriptSystem(Enum):
+    LATIN = "latin"
+    CYRILLIC = "cyrillic"
+    GREEK = "greek"
+    HEBREW = "hebrew"
+    CHINESE = "chinese"
+    JAPANESE = "japanese"
+    KOREAN = "korean"
 
 
 class BibliographyRecord(BaseModel):
@@ -27,3 +47,5 @@ class BibliographyRecord(BaseModel):
     translated_from: Optional[str] = None
 
     isbn: Optional[str] = None
+    printing_style: PrintingStyle | None = None
+    script_system: ScriptSystem | None = None

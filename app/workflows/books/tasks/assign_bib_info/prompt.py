@@ -2,7 +2,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 
 
 def get_extraction_prompt() -> str:
-    prompt = f"""You are an expert librarian performing book archivation and digitization. Analyze the given images from a book and extract the following information for book archivation and digitalization in JSON format. The output of this step will then serve for creating of a MARC record:
+    prompt = """You are an expert librarian performing book archivation and digitization. Analyze the given images from a book and extract the following information for book archivation and digitalization in JSON format. The output of this step will then serve for creating of a MARC record:
 
     1. **title**: Extract the complete main title, preserving original capitalization and punctuation. 
     2. **subtitle**: Any secondary title
@@ -23,6 +23,8 @@ def get_extraction_prompt() -> str:
     15. **language**: The language of the book.
     16. **translated_from**: The original language of the book. Only applicable if the book is translated.
     17. **isbn**: ISBN identifier if present.
+    18. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
+    19. **script system**: The writing system (alphabet) used in the work. 
 
     A single person can have multiple roles.
 
@@ -32,8 +34,7 @@ def get_extraction_prompt() -> str:
     - Exclude series names, publication names, volume indicators
     - Focus on the primary work the author created
 
-    Ensure your response follows this schema:
-    {BibliographyRecord.model_json_schema()}
+    Ensure your response follows this schema.
 
     If the given information is not present in the image, assign null value to that field. 
 
@@ -58,7 +59,10 @@ def get_extraction_prompt() -> str:
         "bibliographic_antecedents": ["Anna Nováková", "Luděk Novotný"],
         "language": "cze",
         "translated_from": "eng",
-        "isbn": null
+        "isbn": null,
+        "printing_style": null,
+        "script_system": ScriptSystem.LATIN
+
     }}
     """
     return prompt
