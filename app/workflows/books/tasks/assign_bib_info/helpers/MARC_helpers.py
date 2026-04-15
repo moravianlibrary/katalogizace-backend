@@ -923,7 +923,7 @@ async def assign_f300_physical_description(
     illustrated: bool,
     book_service: BookService,
     book_id: int,
-) -> Optional[MARCDataField]:
+) -> MARCDataField | None:
     """
     Assigns the MARC 300 field for physical description based on the extracted physical description data. It also adds warnings to the book if certain information cannot be determined.
 
@@ -1016,6 +1016,9 @@ async def assign_f300_physical_description(
         if subfield is not None:
             subfields.append(subfield)
 
+    if not subfields:
+        return None
+    
     candidate = MARCFieldCandidate(
         provenance=steps,
         is_extracted=True,
