@@ -21,8 +21,8 @@ class Book(Base):
     modified_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
-    title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    author: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    author: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     year_of_publishing: Mapped[Optional[int]] = mapped_column(nullable=True)
     process_state: Mapped[ProcessState] = mapped_column(
         SqlEnum(ProcessState, native_enum=False, length=50),
