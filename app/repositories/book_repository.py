@@ -199,15 +199,24 @@ class BookRepository:
         await self.db.refresh(book)
         return True
 
+
+
     async def update_book_existing_records(
-        self, book_id: int, existing_records: list[ExistingMARCRecord]
+        self,
+        book_id: int,
+        existing_records: list[ExistingMARCRecord],
+        append_records: bool = False,
     ) -> bool:
         book = await self.db.get(Book, book_id)
         if not book:
             return False
 
         serialized_records = [record.model_dump() for record in existing_records]
-        book.existing_MARC_records = serialized_records
+        if append_records:
+            current_records = list(book.existing_MARC_records or [])
+            book.existing_MARC_records = current_records + serialized_records
+        else:
+            book.existing_MARC_records = serialized_records
         await self.db.commit()
         await self.db.refresh(book)
         return True

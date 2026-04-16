@@ -10,6 +10,7 @@ from app.schemas.workflow.physical_description import PhysicalDescription
 class WorkflowContext(BaseModel):
     book_id: int
     images: List[BookImage] = Field(default_factory=list)
+    needs_transliteration: bool = False
 
     normalized_title: str | None = None
     normalized_subtitle: str | None = None

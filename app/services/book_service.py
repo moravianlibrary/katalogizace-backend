@@ -163,10 +163,13 @@ class BookService:
         return BookRecord.from_orm_model(updated_book)
 
     async def update_existing_records(
-        self, book_id: int, existing_records: list[ExistingMARCRecord]
+        self,
+        book_id: int,
+        existing_records: list[ExistingMARCRecord],
+        append_records: bool = False,
     ) -> bool:
         was_updated = await self.book_repository.update_book_existing_records(
-            book_id, existing_records
+            book_id, existing_records, append_records=append_records
         )
         return was_updated
 

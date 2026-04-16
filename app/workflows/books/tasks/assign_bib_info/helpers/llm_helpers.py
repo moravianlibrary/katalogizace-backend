@@ -291,7 +291,7 @@ def prepare_extraction_content(
 
 
 def extract_bib_info(
-    llm_client: LLMClient,
+    llm_client: LLMAdapter,
     model: str,
     prompt: str,
     base64_images: list[str],

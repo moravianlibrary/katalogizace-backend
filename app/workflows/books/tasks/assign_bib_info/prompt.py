@@ -20,11 +20,11 @@ def get_extraction_prompt() -> str:
     14. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
     15. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
     16. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    17. **language**: The language of the book.
+    17. **language**: The language of the book. Use ISO 639 three-letter lowercase abbreviation.
     18. **translated_from**: The original language of the book. Only applicable if the book is translated.
     19. **isbn**: ISBN identifier if present.
     20. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
-    21. **script system**: The writing system (alphabet) used in the work. 
+    21. **script system**: The writing system (alphabet) used in the work. Needed for the decision if the record needs to be transliterated to latin system.
 
     A single person can have multiple roles.
 

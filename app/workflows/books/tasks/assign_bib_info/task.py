@@ -1,4 +1,8 @@
+from app.schemas.domain.bibliography_extraction import ScriptSystem
+from app.transliterate.cyrillic import ISO639_TO_SUPPORTED_MAP, transliterate_record
+from app.workflows.helpers.extracted_to_existing import extracted_to_existing_marc
 import logging
+from app.workflows.books.tasks.postprocessing.render import render_MARC_json_candidates, select_best_candidates
 from hatchet_sdk import Context
 from datetime import timedelta
 from app.workflows.workflow_services import WorkflowServices
@@ -12,6 +16,47 @@ from .helpers.people_fields import assign_name_roles
 import asyncio
 
 logger = logging.getLogger(__name__)
+
+
+async def transliteration_processing(workflow_ctx: WorkflowContext, services: WorkflowServices):
+    # 1. render the current NONtransliterated record and save it as ExistingMARCRecord (to show in the right column)
+    select_best_candidates(workflow_ctx.data_fields)
+    marc_record_json = render_MARC_json_candidates(workflow_ctx.control_fields, workflow_ctx.data_fields)
+    non_transliterated_record = extracted_to_existing_marc(marc_record_json)
+    async with services.db_session_scope() as db_services:
+        await db_services.book_service.update_existing_records(workflow_ctx.book_id, [non_transliterated_record])
+    
+    # 2. transliterate extracted_bibliography_data
+    language_iso639 = workflow_ctx.raw_extracted_bibliography.language
+    if language_iso639 is None:
+        return None
+    transliteration_supported_lang = ISO639_TO_SUPPORTED_MAP.get(language_iso639)
+    if transliteration_supported_lang is None:
+        return None
+
+    workflow_ctx.raw_extracted_bibliography = transliterate_record(workflow_ctx.raw_extracted_bibliography)
+    print(workflow_ctx.raw_extracted_bibliography)
+    workflow_ctx.data_fields = dict()
+    workflow_ctx.control_fields = dict()
+    workflow_ctx.responsible_persons = await asyncio.to_thread(
+        assign_name_roles,
+        workflow_ctx.raw_extracted_bibliography,
+        services.llm_api,
+        services.text_model,
+        udpipe_service_url=services.udpipe_service_url,
+    )
+    with services.get_SKC_connection() as SKC_connection:
+        await assign_fields(
+            workflow_ctx,
+            SKC_connection,
+            services.library_config,
+            text_model=services.text_model,
+            udpipe_service_url=services.udpipe_service_url,
+            book_service=db_services.book_service,
+            llm_client=services.llm_api
+        )
+
+
 
 
 def register(workflow, services: WorkflowServices, parents=None):
@@ -75,6 +120,7 @@ def register(workflow, services: WorkflowServices, parents=None):
                 base64_images,
             )
             workflow_ctx.raw_extracted_bibliography = extracted_bibliography_data
+            workflow_ctx.needs_transliteration = extracted_bibliography_data.script_system != ScriptSystem.LATIN
             async with services.db_session_scope() as db_services:
                 await db_services.book_service.update_book_metadata(
                     input.book_id, extracted_bibliography_data.title, extracted_bibliography_data.authors, extracted_bibliography_data.year_of_publishing
@@ -100,6 +146,10 @@ def register(workflow, services: WorkflowServices, parents=None):
             logger.info(
                 f"Successfully completed assign_bib_info task for book: {input.book_id}"
             )
+
+            if workflow_ctx.needs_transliteration:
+                await transliteration_processing(workflow_ctx, services)
+
             return workflow_ctx
         except Exception as e:
             logger.error(

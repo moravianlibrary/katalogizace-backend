@@ -250,7 +250,7 @@ def register(workflow, services: WorkflowServices, parents=None):
             try:
                 async with services.db_session_scope() as db_services:
                     await db_services.book_service.update_existing_records(
-                        input.book_id, existing_records
+                        input.book_id, existing_records, append_records=True
                     )
             except Exception as e:
                 logger.error(
