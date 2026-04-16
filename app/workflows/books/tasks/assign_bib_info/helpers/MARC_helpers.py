@@ -1,10 +1,11 @@
+from app.workflows.workflow_services import LLMAdapter
+from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment, assign_country_codes
 from app.schemas.workflow.image import PageType
 import math
 from app.core.settings import LibrarySettings
 from app.services.book_service import BookService
 import logging
 from typing import Optional
-from app.repositories.city_marc_repository import CityMARCRepository
 from app.schemas.domain.bibliography_extraction import BibliographyRecord, PrintingStyle
 from app.schemas.MARC.fields import (
     MARCDataField,
@@ -18,8 +19,6 @@ from datetime import datetime
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.workflow.provenance import Step, StepKind, Stage
-from app.workflows.helpers.udpipe import normalize_publishing_place_udpipe
-from .llm_helpers import normalize_publishing_place_llm
 from app.workflows.books.tasks.assign_bib_info.helpers.people_fields import (
     process_people,
 )
@@ -28,9 +27,7 @@ from app.schemas.workflow.physical_description import PhysicalDescription
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     validate_isbn,
 )
-from .field_008 import assign_country_code
 
-from app.schemas.protocols import LLMClient
 from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
     normalize_series_name_llm,
@@ -148,16 +145,13 @@ def assign_f020_isbn(
 
 async def assign_f008_control_field(
     extracted_bib_data: BibliographyRecord,
-    city_marc_repository: CityMARCRepository,
-    udpipe_service_url: str,
-    llm_client: LLMClient,
-    llm_model: str,
+    country_codes_assignment: CountryCodePlacesAssignment | None,
 ) -> MARC008Field:
     """
     Creates the MARC 008 control field based on extracted bibliographic data.
     Args:
         extracted_bib_data: The extracted bibliographic data
-        city_marc_repository: Repository for looking up country codes
+        country_codes_assignment: The assigned MARC country codes for places of publishing
     Returns:
         MARC008Field object representing the 008 control field
     """
@@ -170,21 +164,8 @@ async def assign_f008_control_field(
         language_code = extracted_bib_data.language.strip().lower()[:3]
 
     place_code = "   "
-    if (
-        extracted_bib_data.places_of_publishing
-        and extracted_bib_data.places_of_publishing[0]
-    ):
-        normalized_place = extracted_bib_data.places_of_publishing[0].strip()
-        normalized_place = normalize_publishing_place_udpipe(
-            normalized_place, service_url=udpipe_service_url
-        )
-        if not normalized_place:
-            normalized_place = normalize_publishing_place_llm(
-                extracted_bib_data.places_of_publishing[0],
-                llm_client,
-                llm_model,
-            )
-        place_code = await assign_country_code(city_marc_repository, normalized_place)
+    if country_codes_assignment and country_codes_assignment.places_assignment:
+        place_code = country_codes_assignment.places_assignment[0].marc_code
 
     literary_form = "0"  # TODO
 
@@ -352,36 +333,20 @@ def assign_f041_language(
 
 
 async def assign_f044_country_code(
-    city_marc_repository: CityMARCRepository,
-    places_of_publishing: Optional[list[str]],
-    udpipe_service_url: str,
-    llm_client: LLMClient,
-    llm_model: str,
-) -> Optional[MARCDataField]:
+    country_code_assignments: list[CountryCodeAssignment],
+) -> MARCDataField | None:
     """
     Creates the MARC 044 field for country code based on place of publishing.
     Args:
-        city_marc_repository: Repository for looking up country codes
-        places_of_publishing: The place of publishing extracted from the book
+        country_code_assignments: a list of objects containing places (cities) and their assigned MARC country code 
     Returns:
         MARCDataField object representing the 044 field
     """
-    if not places_of_publishing:
+    if not country_code_assignments:
         return None
 
-    country_codes = set()
-    for place in places_of_publishing:
-        normalized_name = normalize_publishing_place_udpipe(
-            place, service_url=udpipe_service_url
-        )
-        if not normalized_name:
-            normalized_name = normalize_publishing_place_llm(
-                place, llm_client, llm_model
-            )
-
-        country_code = await assign_country_code(city_marc_repository, normalized_name)
-        if country_code.strip():
-            country_codes.add(country_code)
+    country_codes = [assignment.marc_code for assignment in country_code_assignments]
+    publishing_places = [assignment.place for assignment in country_code_assignments]
 
     if (
         not country_codes or len(country_codes) == 1
@@ -390,7 +355,7 @@ async def assign_f044_country_code(
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
-        description=f"Kódy zemí '{', '.join(country_codes)}' extrahovány z míst vydání '{', '.join(places_of_publishing)}' pomocí vyhledávání v databázi měst.",
+        description=f"Kódy zemí '{', '.join(country_codes)}' extrahovány z míst vydání '{', '.join(publishing_places)}' pomocí vyhledávání v databázi měst.",
     )
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
@@ -1186,7 +1151,7 @@ def f490_series_steps(
 
 
 def assign_f490_series(
-    series: Optional[str], volume: Optional[str], llm_client: LLMClient, text_model: str
+    series: Optional[str], volume: Optional[str], llm_client: LLMAdapter, text_model: str
 ) -> Optional[MARCDataField]:
     """
     Creates the MARC 490 field for series information. Based on the extracted series and volume data.
@@ -1365,7 +1330,7 @@ def is_role_present(responsible_persons: list[ResponsiblePerson], role: Role) ->
 
 def normalize_title(
     workflow_ctx: WorkflowContext,
-    llm_client: LLMClient,
+    llm_client: LLMAdapter,
     text_model: str,
 ) -> list[Step]:
     steps = []
@@ -1403,11 +1368,10 @@ def normalize_title(
 
 async def assign_fields(
     workflow_ctx: WorkflowContext,
-    city_marc_repository: CityMARCRepository,
     SKC_connection,
     library_config: LibrarySettings,
     text_model: str,
-    llm_client: LLMClient,
+    llm_client: LLMAdapter,
     book_service: BookService,
     udpipe_service_url: str = "http://localhost:8001",
 ):
@@ -1422,8 +1386,12 @@ async def assign_fields(
     logger.info("Starting MARC field assignment")
 
     process_people(workflow_ctx)
-    steps_title_normalization = normalize_title(workflow_ctx, llm_client, text_model)
+
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
+    steps_title_normalization = normalize_title(workflow_ctx, llm_client, text_model)
+
+    country_codes_assignment = assign_country_codes(extracted_bibliography_data.places_of_publishing, llm_client, text_model)
+
     f003 = assign_f003_control_number_identifier(library_config.MARC_organization_code)
     if f003 is not None:
         workflow_ctx.control_fields.setdefault("003", []).append(f003)
@@ -1433,10 +1401,7 @@ async def assign_fields(
         workflow_ctx.control_fields.setdefault("005", []).append(f005)
     f008 = await assign_f008_control_field(
         extracted_bibliography_data,
-        city_marc_repository,
-        udpipe_service_url,
-        llm_client,
-        text_model,
+        country_codes_assignment,
     )
     if f008 is not None:
         f008_rendered = f008.build_008_string()
@@ -1462,13 +1427,9 @@ async def assign_fields(
     if f041 is not None:
         workflow_ctx.data_fields.setdefault("041", []).append(f041)
 
-    if len(extracted_bibliography_data.places_of_publishing or []) > 1:
+    if country_codes_assignment and len(country_codes_assignment.places_assignment) > 1:
         f044 = await assign_f044_country_code(
-            city_marc_repository,
-            extracted_bibliography_data.places_of_publishing,
-            udpipe_service_url,
-            llm_client,
-            text_model,
+            country_codes_assignment.places_assignment, 
         )
 
         if f044 is not None:

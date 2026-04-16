@@ -268,7 +268,9 @@ async def persist_annotated_fiducial(
     if annotated_fiducial is None:
         return
 
-    annotated_image = await db_services.image_service.create_book_image(book_id, True)
+    annotated_image = await db_services.image_service.create_book_image(
+        book_id, PageType.FIDUCIAL
+    )
     await upload_fiducial_image(
         annotated_fiducial,
         book_id,

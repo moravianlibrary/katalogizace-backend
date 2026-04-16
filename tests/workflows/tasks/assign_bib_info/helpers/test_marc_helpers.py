@@ -16,6 +16,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Stage, Step, StepKind
+from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
 from app.workflows.books.tasks.assign_bib_info.helpers import MARC_helpers as mh
 
 
@@ -78,13 +79,10 @@ def test_assign_f020_isbn_returns_field_for_valid_isbn(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_assign_f008_control_field_uses_udpipe_and_country_lookup(
-    monkeypatch,
-) -> None:
-    monkeypatch.setattr(
-        mh, "normalize_publishing_place_udpipe", lambda place, service_url: "Praha"
+async def test_assign_f008_control_field_uses_country_code_assignment() -> None:
+    country_codes_assignment = CountryCodePlacesAssignment(
+        places_assignment=[CountryCodeAssignment(place="Praha", marc_code="xr ")]
     )
-    monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
 
     extracted = BibliographyRecord(
         language="CZE",
@@ -94,10 +92,7 @@ async def test_assign_f008_control_field_uses_udpipe_and_country_lookup(
     )
     field = await mh.assign_f008_control_field(
         extracted_bib_data=extracted,
-        city_marc_repository=object(),
-        udpipe_service_url="http://udpipe",
-        llm_client=object(),
-        llm_model="model",
+        country_codes_assignment=country_codes_assignment,
     )
 
     assert field.language == "cze"
@@ -127,22 +122,12 @@ def test_assign_f041_language_with_translation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_assign_f044_country_code_for_multiple_countries(monkeypatch) -> None:
-    monkeypatch.setattr(
-        mh, "normalize_publishing_place_udpipe", lambda place, service_url: place
-    )
-
-    async def fake_assign_country_code(repo, city):
-        return {"Praha": "xr ", "Brno": "xr ", "Paris": "fr "}.get(city, "   ")
-
-    monkeypatch.setattr(mh, "assign_country_code", fake_assign_country_code)
-
+async def test_assign_f044_country_code_for_multiple_countries() -> None:
     field = await mh.assign_f044_country_code(
-        city_marc_repository=object(),
-        places_of_publishing=["Praha", "Paris", "Brno"],
-        udpipe_service_url="http://udpipe",
-        llm_client=object(),
-        llm_model="model",
+        country_code_assignments=[
+            CountryCodeAssignment(place="Praha", marc_code="xr "),
+            CountryCodeAssignment(place="Paris", marc_code="fr "),
+        ],
     )
 
     assert field is not None
@@ -154,20 +139,9 @@ async def test_assign_f044_country_code_for_multiple_countries(monkeypatch) -> N
 
 
 @pytest.mark.asyncio
-async def test_assign_f044_country_code_returns_none_for_single_country(
-    monkeypatch,
-) -> None:
-    monkeypatch.setattr(
-        mh, "normalize_publishing_place_udpipe", lambda place, service_url: place
-    )
-    monkeypatch.setattr(mh, "assign_country_code", AsyncMock(return_value="xr "))
-
+async def test_assign_f044_country_code_returns_none_for_single_country() -> None:
     field = await mh.assign_f044_country_code(
-        city_marc_repository=object(),
-        places_of_publishing=["Praha"],
-        udpipe_service_url="http://udpipe",
-        llm_client=object(),
-        llm_model="model",
+        country_code_assignments=[CountryCodeAssignment(place="Praha", marc_code="xr ")],
     )
 
     assert field is None
@@ -335,8 +309,7 @@ async def test_assign_f300_physical_description_adds_warnings_when_values_missin
         book_id=99,
     )
 
-    assert field is not None
-    assert field.candidates[0].MARC_representation.subfields == []
+    assert field is None
     assert book_service.add_book_warning.await_count == 2
 
 
@@ -434,6 +407,12 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         )
     )
     assign_f044_mock = AsyncMock(return_value=_field("044"))
+    country_codes_assignment = CountryCodePlacesAssignment(
+        places_assignment=[
+            CountryCodeAssignment(place="Praha", marc_code="xr "),
+            CountryCodeAssignment(place="Paris", marc_code="fr "),
+        ]
+    )
 
     monkeypatch.setattr(mh, "process_people", process_people_mock)
     monkeypatch.setattr(mh, "normalize_title", normalize_title_mock)
@@ -450,6 +429,11 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         ),
     )
     monkeypatch.setattr(mh, "assign_f008_control_field", assign_f008_mock)
+    monkeypatch.setattr(
+        mh,
+        "assign_country_codes",
+        lambda places, llm_client, model: country_codes_assignment,
+    )
     monkeypatch.setattr(mh, "assign_f020_isbn", lambda conn, isbn: _field("020"))
     monkeypatch.setattr(
         mh, "assign_f040_cataloging_source", lambda sigla: _field("040")
@@ -476,7 +460,6 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
 
     await mh.assign_fields(
         workflow_ctx=workflow_ctx,
-        city_marc_repository=object(),
         SKC_connection=object(),
         library_config=SimpleNamespace(sigla="SIG", MARC_organization_code="ORG"),
         text_model="text-model",
@@ -487,8 +470,12 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
 
     process_people_mock.assert_called_once_with(workflow_ctx)
     normalize_title_mock.assert_called_once_with(workflow_ctx, llm_client, "text-model")
-    assign_f008_mock.assert_awaited_once()
-    assign_f044_mock.assert_awaited_once()
+    assign_f008_mock.assert_awaited_once_with(
+        workflow_ctx.raw_extracted_bibliography, country_codes_assignment
+    )
+    assign_f044_mock.assert_awaited_once_with(
+        country_codes_assignment.places_assignment
+    )
 
     assert {"003", "005", "008"}.issubset(workflow_ctx.control_fields.keys())
     assert {

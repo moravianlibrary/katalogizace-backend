@@ -18,7 +18,7 @@ from app.utils import try_and_parse_response
 logger = logging.getLogger(__name__)
 
 
-def normalize_publisher_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
+def normalize_publisher_name_llm(name: str, llm_client: LLMAdapter, model: str) -> str:
     """
     Normalizes publisher names using an LLM. It sends a prompt to the LLM to convert the publisher name to nominative case. If the LLM fails, it returns the original name.
 
@@ -110,7 +110,7 @@ def lemmatize_name_llm(name_str: str, llm_client: LLMAdapter, model: str) -> Nam
         return NamesNormalizationLLM(lemmatized_names=[name_str])
 #
 def normalize_publishing_place_llm(
-    place: str, llm_client: LLMClient, model: str
+    place: str, llm_client: LLMAdapter, model: str
 ) -> str:
     """
     Normalizes publishing place names using an LLM. It sends a prompt to the LLM to convert the place name to a normalized form (removing prepositions, fixing capitalization).
@@ -154,10 +154,11 @@ def normalize_publishing_place_llm(
         return place
 
 
+
 def normalize_title_llm(
     title: str,
     subtitle: str | None,
-    llm_client: LLMClient,
+    llm_client: LLMAdapter,
     model: str,
     language_hint: str,
 ) -> TitleNormalizationLLM:
@@ -223,7 +224,7 @@ def normalize_title_llm(
         )
 
 
-def normalize_series_name_llm(name: str, llm_client: LLMClient, model: str) -> str:
+def normalize_series_name_llm(name: str, llm_client: LLMAdapter, model: str) -> str:
     """
     Normalizes series names using an LLM. It sends a prompt to the LLM to convert the series name to a normalized form (fixing capitalization, preserving word order, etc.).
     If the LLM fails, it returns the original series name.

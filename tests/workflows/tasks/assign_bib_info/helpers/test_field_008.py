@@ -1,38 +1,39 @@
-from unittest.mock import AsyncMock
+from unittest.mock import Mock
 
-import pytest
-
-from app.workflows.books.tasks.assign_bib_info.helpers.field_008 import (
-    assign_country_code,
-)
+from app.MARC.f044.country_code import CountryCodePlacesAssignment, assign_country_codes
 
 
-@pytest.mark.asyncio
-async def test_assign_country_code_returns_blank_for_none_city() -> None:
-    repo = AsyncMock()
+def test_assign_country_codes_returns_none_for_missing_places() -> None:
+    llm_client = Mock()
 
-    result = await assign_country_code(repo, None)
+    result = assign_country_codes(None, llm_client=llm_client, model="test-model")
 
-    assert result == "   "
-    repo.get_country_code_by_city.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_assign_country_code_pads_result_to_three_chars() -> None:
-    repo = AsyncMock()
-    repo.get_country_code_by_city.return_value = "xr"
-
-    result = await assign_country_code(repo, "Praha")
-
-    assert result == "xr "
-    repo.get_country_code_by_city.assert_awaited_once_with("Praha")
+    assert result is None
+    llm_client.chat_completion_structured_output.assert_not_called()
 
 
-@pytest.mark.asyncio
-async def test_assign_country_code_returns_blank_when_lookup_fails() -> None:
-    repo = AsyncMock()
-    repo.get_country_code_by_city.return_value = None
+def test_assign_country_codes_uses_structured_output() -> None:
+    llm_client = Mock()
+    expected = CountryCodePlacesAssignment(
+        places_assignment=[
+            {"place": "Praha", "marc_code": "xr "},
+            {"place": "Paris", "marc_code": "fr "},
+        ]
+    )
+    llm_client.chat_completion_structured_output.return_value = expected
 
-    result = await assign_country_code(repo, "Unknown")
+    result = assign_country_codes(
+        ["Praha", "Paris"], llm_client=llm_client, model="test-model"
+    )
 
-    assert result == "   "
+    assert result == expected
+    llm_client.chat_completion_structured_output.assert_called_once()
+
+
+def test_assign_country_codes_returns_none_when_llm_fails() -> None:
+    llm_client = Mock()
+    llm_client.chat_completion_structured_output.side_effect = RuntimeError("boom")
+
+    result = assign_country_codes(["Praha"], llm_client=llm_client, model="test-model")
+
+    assert result is None
