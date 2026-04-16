@@ -345,7 +345,7 @@ async def assign_f044_country_code(
     if not country_code_assignments:
         return None
 
-    country_codes = [assignment.marc_code for assignment in country_code_assignments]
+    country_codes = {assignment.marc_code for assignment in country_code_assignments}
     publishing_places = [assignment.place for assignment in country_code_assignments]
 
     if (
