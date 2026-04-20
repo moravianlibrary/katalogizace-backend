@@ -7,12 +7,11 @@ from app.schemas.user.user import (
     UserCreateInDB,
     UserInfo,
     UserInDB,
-    UserRole,
     UserUpdate,
-    UserPermission,
     UserInfoUpdate,
     UserBatchPermissionsResponse,
 )
+from app.domain.enums.user import UserPermission, UserRole
 
 from typing import Annotated
 from app.exceptions import (
@@ -30,7 +29,8 @@ DEFAULT_BATCH_PERMISSIONS = [
     UserPermission.READ,
     UserPermission.WRITE,
     UserPermission.DELETE,
-    UserPermission.SAVE,
+    UserPermission.EDIT,
+    UserPermission.EXPORT
 ]
 
 

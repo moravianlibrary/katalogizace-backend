@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
-from app.schemas.workflow.title_normalization import TitleNormalizationLLM
+from app.schemas.workflow.title_normalization import TitleNormalization
 from app.workflows.books.tasks.assign_bib_info.helpers import llm_helpers
 
 
@@ -46,14 +46,18 @@ def test_normalize_title_llm_falls_back_to_original_values() -> None:
     result = llm_helpers.normalize_title_llm(
         "původní název",
         "podnázev",
+        "originální název",
+        "originální podnázev",
         llm_client,
         "model",
         "cs",
     )
 
-    assert result == TitleNormalizationLLM(
-        normalized_title="původní název",
-        normalized_subtitle="podnázev",
+    assert result == TitleNormalization(
+        title="původní název",
+        subtitle="podnázev",
+        original_title="originální název",
+        original_subtitle="originální podnázev",
     )
 
 

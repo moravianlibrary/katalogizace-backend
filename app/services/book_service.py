@@ -10,7 +10,8 @@ from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.workflow.provenance import Step
 from PIL import Image, ImageOps
 from PIL import UnidentifiedImageError
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
+from app.domain.enums.image import PageType
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
     BookUploadResponse,
@@ -46,7 +47,7 @@ from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
 import io
 import logging
-from app.schemas.workflow.image import BookImage, PageType
+from app.schemas.workflow.image import BookImage
 from app.core.settings import get_common_settings
 
 from app.services.image_service import ImageService

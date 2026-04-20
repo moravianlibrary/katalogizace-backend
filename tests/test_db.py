@@ -3,8 +3,8 @@ from sqlalchemy import StaticPool, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database.base import Base
+from app.domain.enums.user import UserPermission, UserRole
 from app.models.user import Permission, Role
-from app.schemas.user.user import UserPermission, UserRole
 
 
 DATABASE_URL = "sqlite://"

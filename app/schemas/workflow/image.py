@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal, Optional
-from enum import Enum
+
+from app.domain.enums.image import PageType
 
 
 # all_categories = [
@@ -70,20 +71,6 @@ PageTypeCategories = Literal[
     "Fiducial",
     "Unknown",
 ]
-
-
-class PageType(str, Enum):
-    TITLE_PAGE = "TitlePage"
-    TABLE_OF_CONTENTS = "TableOfContents"
-    FRONT_COVER = "FrontCover"
-    BACK_COVER = "BackCover"
-    IMPRESSUM = "Impressum"
-    END_PAGE = "EndPage"
-    FIDUCIAL = "Fiducial"
-    # INDEX = "Index"
-    MAP = "Map"
-    ARTICLE = "Article"
-    UNKNOWN = "Unknown"
 
 
 class BookImagesClassificationLLMList(BaseModel):

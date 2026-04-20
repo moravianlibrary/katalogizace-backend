@@ -9,7 +9,7 @@ from app.api.deps import (
 )
 from app.api.limiter import limiter
 from app.schemas.api.responses import GetRecordByIdResponse, PaginatedMARCSearchResponse
-from app.schemas.user.user import UserInfo, UserRole
+from app.schemas.user.user import UserInfo
 from app.services.catalogue_service import (
     AuthorityProvider,
     BibliographicProvider,
@@ -25,6 +25,7 @@ from app.schemas.catalogues.anakon import (
     AutocompleteResponse,
     AutocompleteDictionaryContext,
 )
+from app.domain.enums.user import UserRole
 
 router = APIRouter(prefix="/catalogue/providers", tags=["catalogue"])
 

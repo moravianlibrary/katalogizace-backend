@@ -6,7 +6,8 @@ from sqlalchemy import ForeignKey
 from sqlalchemy import Enum as SqlEnum
 from typing import Optional, TYPE_CHECKING
 from sqlalchemy.orm import relationship
-from enum import Enum
+
+from app.domain.enums.batch import BatchState
 
 if TYPE_CHECKING:
     from .book import Book
@@ -17,12 +18,6 @@ def _batch_books_order_by():
     from .book import Book
 
     return (Book.created_at.desc(), Book.id.desc())
-
-
-class BatchState(str, Enum):
-    CREATED = "created"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
 
 
 class Batch(Base):

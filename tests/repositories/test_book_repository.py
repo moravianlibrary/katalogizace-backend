@@ -5,9 +5,9 @@ from app.models.user import User
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 from typing import Generator, Any
 from app.repositories.book_repository import BookRepository
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.workflow.provenance import Step, StepKind
-from app.schemas.workflow.state import ProcessState, RecordState
 
 
 @pytest.fixture

@@ -1,10 +1,12 @@
 import pytest
 from typing import Any, Generator
 
-from app.models.batch import Batch, BatchState
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserRole
+from app.models.batch import Batch
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
-from app.schemas.user.user import UserCreateInDB, UserRole, UserUpdate
+from app.schemas.user.user import UserCreateInDB, UserUpdate
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
 

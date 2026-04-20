@@ -1,5 +1,6 @@
 # ruff: noqa: E402
 
+from app.domain.enums import UserRole, UserPermission
 from pathlib import Path
 import asyncio
 import sys
@@ -14,9 +15,11 @@ from app.models.user import Role
 from app.core.database.db import AsyncSessionLocal
 
 
+
 async def seed_roles_permissions():
-    roles_to_seed = ["admin", "user"]
-    permissions_to_seed = ["read", "write", "delete", "save"]
+    roles_to_seed = [role.value for role in UserRole]
+    permissions_to_seed = [permission.value for permission in UserPermission]
+
     async with AsyncSessionLocal() as session:
         existing_roles = await session.execute(
             select(Role).where(Role.name.in_(roles_to_seed))

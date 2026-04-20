@@ -2,10 +2,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database.base import Base
 from app.models.book import Book
 from sqlalchemy import Enum as SqlEnum
-from app.schemas.workflow.image import PageType
 from sqlalchemy import ForeignKey
 from typing import Optional
 from sqlalchemy.orm import relationship
+
+from app.domain.enums.image import PageType
 
 
 class Image(Base):

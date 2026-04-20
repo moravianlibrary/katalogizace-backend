@@ -13,9 +13,7 @@ from app.api.auth_operations import get_current_user
 import logging
 from app.services.batch_service import BatchService
 from app.schemas.user.user import (
-    UserPermission,
     UserInfo,
-    UserRole,
     BatchPermissionRequest,
 )
 from app.schemas.batch import BatchInfo, BatchInfoWithBooks
@@ -25,6 +23,7 @@ from app.schemas.api.responses import (
     BatchPermissionDeleteResponse,
     BatchPermissionUpdateResponse,
 )
+from app.domain.enums.user import UserPermission, UserRole
 
 from app.api.limiter import limiter
 logger = logging.getLogger(__name__)

@@ -1,14 +1,9 @@
-from enum import Enum
-from pydantic import BaseModel, Field
 from datetime import datetime
 
-from app.schemas.user.user import UserPermission
+from pydantic import BaseModel, Field
 
-
-class BatchState(Enum):
-    CREATED = "created"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserPermission
 
 
 class BatchNameDescription(BaseModel):

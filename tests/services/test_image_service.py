@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.schemas.workflow.image import PageType
+from app.domain.enums.image import PageType
 from app.services.image_service import ImageService
 
 

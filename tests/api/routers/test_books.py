@@ -8,9 +8,10 @@ import pytest
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
+from app.domain.enums.user import UserRole
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.exceptions import ImageIDNotFoundInBook, ImageTooLargeError
-from app.schemas.user.user import UserInfo, UserRole
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.schemas.user.user import UserInfo
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
 from app.services.image_service import ImageService

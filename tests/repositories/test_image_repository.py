@@ -5,8 +5,8 @@ from app.models.batch import Batch
 from app.models.book import Book
 from app.models.image import Image
 from app.models.user import User
+from app.domain.enums.image import PageType
 from app.repositories.image_repository import ImageRepository
-from app.schemas.workflow.image import PageType
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
 

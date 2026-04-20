@@ -6,10 +6,10 @@ from app.models.batch import Batch
 from app.models.user import Role
 from app.schemas.user.user import (
     UserCreateInDB,
-    UserRole,
     UserInfoUpdate,
     UserUpdate,
 )
+from app.domain.enums.user import UserRole
 
 
 class UserRepository:

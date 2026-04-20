@@ -11,7 +11,7 @@ from fastapi import (
 )
 from typing import Annotated
 from app.object_storage.S3Client import S3Client
-from app.schemas.user.user import UserInfo, UserRole
+from app.schemas.user.user import UserInfo
 from app.api.authz import (
     require_role,
 )
@@ -21,6 +21,7 @@ from app.services.batch_service import BatchService
 from app.services.book_service import BookService
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.workflows.articles.article_workflow import article_workflow
+from app.domain.enums.user import UserRole
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/articles", tags=["articles"])

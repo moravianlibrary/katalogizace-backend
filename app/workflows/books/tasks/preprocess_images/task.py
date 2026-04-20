@@ -11,8 +11,9 @@ from PIL import Image
 from app.schemas.book import BookRecord
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
-from app.schemas.workflow.image import BookImage, BookImagesClassificationList, PageType
-from app.schemas.workflow.state import ProcessState
+from app.schemas.workflow.image import BookImage, BookImagesClassificationList
+from app.domain.enums.workflow import ProcessState
+from app.domain.enums.image import PageType
 from app.workflows.workflow_services import WorkflowServices
 from app.core.settings import get_common_settings
 

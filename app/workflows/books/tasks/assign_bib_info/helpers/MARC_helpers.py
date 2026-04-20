@@ -1,11 +1,11 @@
 from app.workflows.workflow_services import LLMAdapter
 from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment, assign_country_codes
-from app.schemas.workflow.image import PageType
 import math
 from app.core.settings import LibrarySettings
 from app.services.book_service import BookService
 import logging
 from typing import Optional
+from app.domain.enums.image import PageType
 from app.schemas.domain.bibliography_extraction import BibliographyRecord, PrintingStyle
 from app.schemas.MARC.fields import (
     MARCDataField,

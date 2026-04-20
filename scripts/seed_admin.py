@@ -1,5 +1,6 @@
 # ruff: noqa: E402
 
+from app.domain.enums import UserRole, UserPermission
 from pathlib import Path
 import asyncio
 import sys
@@ -26,8 +27,8 @@ async def seed_admin():
         print("Missing ADMIN_EMAIL, ADMIN_NAME, or ADMIN_PASSWORD; exiting.")
         return
     hashed_password = get_password_hash(admin_password)
-    roles_to_seed = ["admin", "user"]
-    permissions_to_seed = ["read", "write", "delete", "save"]
+    roles_to_seed = [role.value for role in UserRole]
+    permissions_to_seed = [permission.value for permission in UserPermission]
 
     async with AsyncSessionLocal() as session:
         existing_roles_result = await session.execute(

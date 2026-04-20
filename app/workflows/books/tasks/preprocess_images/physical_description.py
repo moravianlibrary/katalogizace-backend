@@ -1,4 +1,4 @@
-from app.schemas.workflow.image import BookImage, PageType
+from app.schemas.workflow.image import BookImage
 from app.utils import encode_image
 from PIL import Image
 from app.schemas.protocols import LLMClient
@@ -10,6 +10,7 @@ from app.schemas.workflow.physical_description import (
 from typing import cast
 
 from app.workflows.books.tasks.preprocess_images.measure_book_size import measure_size
+from app.domain.enums.image import PageType
 
 prompt_extent = """
 You are a bibliographic expert helping to digitize books. You will receive an image of the last numbered page of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 

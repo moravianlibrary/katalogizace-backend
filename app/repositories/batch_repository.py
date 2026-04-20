@@ -3,9 +3,11 @@ from sqlalchemy import func, select
 from app.core.dependencies import get_db
 from app.models.batch import Batch
 from app.models.book import Book
-from app.schemas.batch import BatchCreate, BatchState, BatchUpdate
+from app.schemas.batch import BatchCreate, BatchUpdate
 from typing import Optional
 from app.models.user import BatchUserPermission, Permission
+
+from app.domain.enums.batch import BatchState
 
 
 class BatchRepository:

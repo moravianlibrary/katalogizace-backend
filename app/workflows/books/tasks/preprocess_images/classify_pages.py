@@ -8,6 +8,7 @@ from app.schemas.workflow.image import (
     BookImagesClassificationList,
     BookImage,
 )
+from app.domain.enums.image import PageType
 from .image_utils import pil_image_to_opencv, detect_apriltag
 import cv2
 
@@ -93,8 +94,6 @@ def assign_page_types(
     page_images_names: list[int],
     classification: BookImagesClassificationList,
 ) -> list[BookImage]:
-    from app.schemas.workflow.image import PageType
-
     page_types = []
     for img_id, page_type_str in zip(
         page_images_names, classification.image_classification

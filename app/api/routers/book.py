@@ -10,13 +10,14 @@ from fastapi import (
     UploadFile,
 )
 from typing import Optional, Annotated
-from app.schemas.user.user import UserInfo, UserPermission
+from app.schemas.user.user import UserInfo
 from app.api.authz import (
     require_batch_permissions,
     _default_batch_id_provider,
     batch_id_from_book_id,
 )
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
+from app.domain.enums.user import UserPermission
 from app.core.dependencies import get_db
 from app.api.auth_operations import get_current_user
 from app.schemas.MARC.records import ExistingMARCRecord

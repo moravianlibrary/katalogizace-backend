@@ -1,4 +1,4 @@
-from app.schemas.user.user import UserInfo, UserRole, UserUpdate
+from app.schemas.user.user import UserInfo, UserUpdate
 
 from fastapi import APIRouter, Depends, status, Request
 from fastapi import HTTPException
@@ -10,6 +10,7 @@ from app.api.auth_operations import get_current_user
 from app.services.user_service import UserService
 from app.exceptions import UserNotFoundError
 from app.api.limiter import limiter
+from app.domain.enums.user import UserRole
 
 logger = logging.getLogger(__name__)
 router = APIRouter(

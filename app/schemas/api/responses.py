@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Optional
 from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.MARC.records import ExistingMARCRecord
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated

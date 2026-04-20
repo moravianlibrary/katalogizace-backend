@@ -1,11 +1,13 @@
 import pytest
 from typing import Any, Generator
 
-from app.models.batch import Batch, BatchState
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserPermission, UserRole
+from app.models.batch import Batch
 from app.models.user import User
 from app.repositories.batch_membership_repository import BatchMembershipRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.user.user import UserCreateInDB, UserPermission, UserRole
+from app.schemas.user.user import UserCreateInDB
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
 

@@ -3,8 +3,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.domain.enums.user import UserPermission, UserRole
 from app.exceptions import UserAlreadyExistsError, UserLoginError, UserNotFoundError
-from app.schemas.user.user import UserCreate, UserPermission, UserRole
+from app.schemas.user.user import UserCreate
 from app.services.user_service import UserService
 
 

@@ -1,6 +1,7 @@
 import pytest
 from datetime import datetime, timezone
-from app.models.batch import Batch, BatchState
+from app.domain.enums.batch import BatchState
+from app.models.batch import Batch
 from app.models.book import Book
 from app.schemas.batch import BatchCreate, BatchUpdate
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database

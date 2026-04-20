@@ -1,7 +1,9 @@
 from typing import Annotated
 from app.repositories.image_repository import ImageRepository
 from fastapi import Depends
-from app.schemas.workflow.image import BookImage, PageType
+from app.schemas.workflow.image import BookImage
+
+from app.domain.enums.image import PageType
 
 
 class ImageService:

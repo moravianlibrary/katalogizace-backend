@@ -4,9 +4,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserPermission, UserRole
 from app.exceptions import BatchCreationError, BatchNotFoundError
-from app.schemas.batch import BatchCreate, BatchState, BatchUpdate
-from app.schemas.user.user import BatchPermissionRequest, UserBatchPermissions, UserPermission, UserRole
+from app.schemas.batch import BatchCreate, BatchUpdate
+from app.schemas.user.user import BatchPermissionRequest, UserBatchPermissions
 from app.services.batch_service import BatchService, DEFAULT_BATCH_PERMISSIONS
 
 

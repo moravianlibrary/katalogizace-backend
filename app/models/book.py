@@ -2,7 +2,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database.base import Base
 from datetime import datetime
 from sqlalchemy import func, JSON, String, Text
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy import ForeignKey
 from typing import Optional, TYPE_CHECKING

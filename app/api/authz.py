@@ -3,10 +3,12 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 
 from app.api.auth_operations import get_current_user
-from app.schemas.user.user import UserInfo, UserPermission, UserRole
+from app.schemas.user.user import UserInfo
 from app.services.user_service import UserService
 from app.services.book_service import BookService
 import logging
+
+from app.domain.enums.user import UserPermission, UserRole
 
 logger = logging.getLogger(__name__)
 

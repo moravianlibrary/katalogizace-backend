@@ -9,9 +9,9 @@ from app.exceptions import UserNotFoundError
 from app.schemas.user.user import (
     BatchPermissionRequest,
     UserBatchPermissions,
-    UserPermission,
     UserBatchPermissionsItem,
 )
+from app.domain.enums.user import UserPermission
 
 
 class BatchMembershipRepository:

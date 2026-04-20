@@ -1,23 +1,12 @@
-from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, EmailStr, StringConstraints, field_validator
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
+
+from app.domain.enums.user import UserPermission, UserRole
 
 
 PASSWORD_MIN_LENGTH = 4
 FULL_NAME_MIN_LENGTH = 2
-
-
-class UserRole(Enum):
-    ADMIN = "admin"
-    USER = "user"
-
-
-class UserPermission(Enum):
-    READ = "read"
-    WRITE = "write"
-    DELETE = "delete"
-    SAVE = "save"
 
 
 class UserCreate(BaseModel):
@@ -34,7 +23,7 @@ class UserData(BaseModel):
     id: int
     email: str
     full_name: str
-    roles: list[UserRole] = [UserRole.USER]
+    roles: list[UserRole] = Field(default_factory=lambda: [UserRole.USER])
 
     @field_validator("roles", mode="before")
     @classmethod
@@ -66,7 +55,7 @@ class UserCreateInDB(BaseModel):
     email: str
     full_name: str
     hashed_password: str
-    roles: list[UserRole] = [UserRole.USER]
+    roles: list[UserRole] = Field(default_factory=lambda: [UserRole.USER])
 
 
 class UserInfoUpdate(BaseModel):
@@ -76,6 +65,11 @@ class UserInfoUpdate(BaseModel):
 class BatchPermissionGrant(BaseModel):
     batch_id: int
     permissions: list[UserPermission]
+
+
+class BatchPermissionDetail(BatchPermissionGrant):
+    name: str
+    description: str | None
 
 
 class BatchPermissionRequest(BaseModel):

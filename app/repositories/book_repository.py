@@ -4,7 +4,7 @@ from app.models.book import Book
 from app.models.batch import Batch
 from sqlalchemy import select, func
 from typing import Any, Optional
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.MARC.records import ExistingMARCRecord
 
 

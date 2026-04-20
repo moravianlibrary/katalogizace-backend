@@ -9,7 +9,8 @@ from app.api.deps import (
     get_bibliographic_zoom_connection,
 )
 from app.api.main import app
-from app.schemas.user.user import UserInfo, UserRole
+from app.domain.enums.user import UserRole
+from app.schemas.user.user import UserInfo
 from app.services.catalogue_service import (
     AuthorityProvider,
     BibliographicProvider,

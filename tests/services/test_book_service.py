@@ -7,6 +7,8 @@ import pytest
 from botocore.exceptions import ClientError
 from starlette.datastructures import UploadFile
 
+from app.domain.enums.image import PageType
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.exceptions import (
     BatchNotFoundError,
     BookDeletionError,
@@ -21,9 +23,7 @@ from app.exceptions import (
     ImageTooLargeError,
     UnsupportedImageMediaTypeError,
 )
-from app.schemas.workflow.image import PageType
 from app.schemas.workflow.provenance import Step, StepKind
-from app.schemas.workflow.state import ProcessState, RecordState
 from app.services.book_service import BookService, common_settings
 
 

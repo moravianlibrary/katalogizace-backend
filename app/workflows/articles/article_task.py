@@ -5,7 +5,6 @@ from app.schemas.MARC.fields import (
     MARCFieldValue,
     MARCFieldCandidate,
 )
-from app.schemas.workflow.image import PageType
 from pydantic import BaseModel, Field
 import pymupdf
 import logging
@@ -38,7 +37,8 @@ from app.workflows.books.tasks.postprocessing.render import (
 from app.workflows.books.tasks.preprocess_images.image_utils import create_thumbnail
 from app.workflows.workflow_services import WorkflowServices, LLMAdapter
 from app.core.settings import get_common_settings
-from app.schemas.workflow.state import ProcessState
+from app.domain.enums.workflow import ProcessState
+from app.domain.enums.image import PageType
 from app.schemas.MARC.records import ExistingMARCRecord, ExistingMARCRecordDataField
 from openai.types.chat import (
     ChatCompletionMessageParam,

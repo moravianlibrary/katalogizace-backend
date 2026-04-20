@@ -3,7 +3,8 @@ from sqlalchemy import select
 from app.core.dependencies import get_db
 from app.models.image import Image
 from typing import Optional
-from app.schemas.workflow.image import PageType
+
+from app.domain.enums.image import PageType
 
 
 class ImageRepository:

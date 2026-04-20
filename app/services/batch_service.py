@@ -5,7 +5,6 @@ from app.repositories.batch_membership_repository import BatchMembershipReposito
 from app.repositories.batch_repository import BatchRepository
 from app.schemas.batch import (
     BatchCreate,
-    BatchState,
     BatchInfo,
     BatchInfoWithPermissions,
     BatchInfoWithBooks,
@@ -16,16 +15,17 @@ from app.exceptions import BatchCreationError, BatchNotFoundError
 from app.schemas.user.user import (
     BatchPermissionRequest,
     UserBatchPermissions,
-    UserPermission,
-    UserRole,
 )
 from app.repositories.user_repository import UserRepository
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserPermission, UserRole
 
 DEFAULT_BATCH_PERMISSIONS = [
     UserPermission.READ,
     UserPermission.WRITE,
     UserPermission.DELETE,
-    UserPermission.SAVE,
+    UserPermission.EDIT,
+    UserPermission.EXPORT
 ]
 
 

@@ -16,6 +16,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Stage, Step, StepKind
+from app.schemas.workflow.title_normalization import TitleNormalization
 from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
 from app.workflows.books.tasks.assign_bib_info.helpers import MARC_helpers as mh
 
@@ -182,9 +183,12 @@ def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None
         title="The Title",
         subtitle="subtitle",
         authors_responsibility_statement=None,
-        normalized_title="The normalized title",
-        normalized_subtitle="Normalized subtitle",
-        normalized_original_title="Original title",
+        normalized_title_info=TitleNormalization(
+            title="The normalized title",
+            subtitle="Normalized subtitle",
+            original_title="Original title",
+            original_subtitle=None,
+        ),
         responsible_persons=[_person("A", "Author", [Role.AUTHOR])],
         steps_title_normalization=[],
     )
@@ -356,9 +360,11 @@ def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
     monkeypatch.setattr(
         mh,
         "normalize_title_llm",
-        lambda title, subtitle, llm_client, model, language_hint: SimpleNamespace(
-            normalized_title="Normalized",
-            normalized_subtitle="Subtitle normalized",
+        lambda title, subtitle, original_title, original_subtitle, llm_client, model, language_hint: TitleNormalization(
+            title="Normalized",
+            subtitle="Subtitle normalized",
+            original_title=original_title,
+            original_subtitle=original_subtitle,
         ),
     )
     workflow_ctx = WorkflowContext(
@@ -375,8 +381,9 @@ def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
     )
 
     assert len(steps) == 2
-    assert workflow_ctx.normalized_title == "Normalized"
-    assert workflow_ctx.normalized_subtitle == "Subtitle normalized"
+    assert workflow_ctx.normalized_title_info is not None
+    assert workflow_ctx.normalized_title_info.title == "Normalized"
+    assert workflow_ctx.normalized_title_info.subtitle == "Subtitle normalized"
 
 
 @pytest.mark.asyncio
