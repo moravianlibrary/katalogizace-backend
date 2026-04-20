@@ -1,21 +1,23 @@
 from pydantic import BaseModel
 
 
-class TitleNormalizationLLM(BaseModel):
-    normalized_title: str
-    normalized_subtitle: str
+class TitleNormalization(BaseModel):
+    title: str
+    subtitle: str | None
+    original_title: str | None
+    original_subtitle: str | None
 
 
-class PublisherNormalizationLLM(BaseModel):
+class PublisherNormalization(BaseModel):
     normalized_publisher: str
 
 
-class PlaceNormalizationLLM(BaseModel):
+class PlaceNormalization(BaseModel):
     normalized_place: str
 
 
-class SeriesNormalizationLLM(BaseModel):
+class SeriesNormalization(BaseModel):
     normalized_series: str
 
-class NamesNormalizationLLM(BaseModel):
+class NamesNormalization(BaseModel):
     lemmatized_names: list[str]

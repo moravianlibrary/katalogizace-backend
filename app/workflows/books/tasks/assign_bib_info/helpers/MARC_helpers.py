@@ -35,6 +35,7 @@ from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import (
 )
 
 from app.workflows.helpers.udpipe import normalize_name_udpipe
+from app.schemas.workflow.title_normalization import TitleNormalization
 
 logger = logging.getLogger(__name__)
 
@@ -521,9 +522,7 @@ def assign_f245_title(
     title: str | None,
     subtitle: str | None,
     authors_responsibility_statement: str | None,
-    normalized_title: str | None,
-    normalized_subtitle: str | None,
-    normalized_original_title: str | None,
+    normalized_title_info: TitleNormalization | None,
     responsible_persons: list[ResponsiblePerson],
     steps_title_normalization: list[Step],
 ) -> Optional[MARCDataField]:
@@ -532,9 +531,7 @@ def assign_f245_title(
 
     Args:
         extracted_bib_data: The extracted bibliography data containing title information
-        normalized_title: The normalized main title, if available
-        normalized_subtitle: The normalized subtitle, if available
-        normalized_original_title: The normalized original title, if available
+        normalized_title_info: Normalized title information (title, subtitle, original title)
         responsible_persons: List of ResponsiblePerson objects for constructing the responsibility statement
         steps_title_normalization: List of provenance steps related to title normalization to include in the candidate
     Returns:
@@ -552,12 +549,16 @@ def assign_f245_title(
     )
     steps.append(step_extraction)
     title = title.strip()
-    if normalized_title:
-        title = normalized_title
+    if normalized_title_info and normalized_title_info.title:
+        title = normalized_title_info.title
 
     subtitle = subtitle
-    if subtitle and normalized_subtitle:
-        subtitle = normalized_subtitle
+    if subtitle and normalized_title_info and normalized_title_info.subtitle:
+        subtitle = normalized_title_info.subtitle
+
+    normalized_original_title = (
+        normalized_title_info.original_title if normalized_title_info else None
+    )
 
     has_main_entry = any(
         person for person in responsible_persons if Role.AUTHOR in person.roles
@@ -583,7 +584,7 @@ def assign_f245_title(
 
     step_assignment = Step(
         kind=StepKind.ASSIGNMENT,
-        description=f"Přiřazení MARC pole 245 pro název: '{normalized_title}'.",
+        description=f"Přiřazení MARC pole 245 pro název: '{title}'.",
     )
     steps.extend(steps_title_normalization)
     steps.append(step_assignment)
@@ -1340,29 +1341,28 @@ def normalize_title(
     result = normalize_title_llm(
         raw.title.strip(),
         raw.subtitle.strip() if raw.subtitle else None,
+        raw.original_title.strip() if raw.original_title else None,
+        raw.original_subtitle.strip() if raw.original_subtitle else None,
         llm_client,
         text_model,
         raw.language if raw.language else "cs",
     )
-    normalized_title = result.normalized_title
-    normalized_subtitle = result.normalized_subtitle
-    if normalized_title != raw.title:
+    if result.title != raw.title:
         steps.append(
             Step(
                 kind=StepKind.NORMALIZATION,
-                description=f"Normalizace názvu '{raw.title}' na '{normalized_title}'.",
+                description=f"Normalizace názvu '{raw.title}' na '{result.title}'.",
             )
         )
-    workflow_ctx.normalized_title = normalized_title
     if raw.subtitle:
-        if normalized_subtitle != raw.subtitle:
+        if result.subtitle != raw.subtitle:
             steps.append(
                 Step(
                     kind=StepKind.NORMALIZATION,
-                    description=f"Normalizace podnázvu '{raw.subtitle}' na '{normalized_subtitle}'.",
+                    description=f"Normalizace podnázvu '{raw.subtitle}' na '{result.subtitle}'.",
                 )
             )
-        workflow_ctx.normalized_subtitle = normalized_subtitle
+    workflow_ctx.normalized_title_info = result
     return steps
 
 
@@ -1439,9 +1439,7 @@ async def assign_fields(
         extracted_bibliography_data.title,
         extracted_bibliography_data.subtitle,
         extracted_bibliography_data.responsibility_statement,
-        workflow_ctx.normalized_title,
-        workflow_ctx.normalized_subtitle,
-        workflow_ctx.normalized_original_title,
+        workflow_ctx.normalized_title_info,
         workflow_ctx.responsible_persons,
         steps_title_normalization,
     )

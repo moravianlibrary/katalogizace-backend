@@ -8,10 +8,7 @@ from openai.types.chat import (
 from app.schemas.protocols import LLMClient
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.title_normalization import (
-    TitleNormalizationLLM,
-    PublisherNormalizationLLM,
-    PlaceNormalizationLLM,
-    SeriesNormalizationLLM, NamesNormalizationLLM,
+    TitleNormalization, PublisherNormalization, SeriesNormalization, PlaceNormalization, NamesNormalization
 )
 from app.utils import try_and_parse_response
 
@@ -56,16 +53,16 @@ def normalize_publisher_name_llm(name: str, llm_client: LLMAdapter, model: str) 
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=PublisherNormalizationLLM,
+            response_format=PublisherNormalization,
             temperature=0.1,
         )
-        result_obj = cast(PublisherNormalizationLLM, result_obj)
+        result_obj = cast(PublisherNormalization, result_obj)
         return result_obj.normalized_publisher.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {name}: {e}")
         return name
 
-def lemmatize_name_llm(name_str: str, llm_client: LLMAdapter, model: str) -> NamesNormalizationLLM:
+def lemmatize_name_llm(name_str: str, llm_client: LLMAdapter, model: str) -> NamesNormalization:
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
@@ -100,14 +97,14 @@ def lemmatize_name_llm(name_str: str, llm_client: LLMAdapter, model: str) -> Nam
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=NamesNormalizationLLM,
+            response_format=NamesNormalization,
             temperature=0.1,
         )
-        result_obj = cast(NamesNormalizationLLM, result_obj)
+        result_obj = cast(NamesNormalization, result_obj)
         return result_obj
     except Exception as e:
         logger.error(f"LLM normalization failed for {name_str}: {e}")
-        return NamesNormalizationLLM(lemmatized_names=[name_str])
+        return NamesNormalization(lemmatized_names=[name_str])
 #
 def normalize_publishing_place_llm(
     place: str, llm_client: LLMAdapter, model: str
@@ -144,10 +141,10 @@ def normalize_publishing_place_llm(
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=PlaceNormalizationLLM,
+            response_format=PlaceNormalization,
             temperature=0.1,
         )
-        result_obj = cast(PlaceNormalizationLLM, result_obj)
+        result_obj = cast(PlaceNormalization, result_obj)
         return result_obj.normalized_place.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {place}: {e}")
@@ -158,10 +155,12 @@ def normalize_publishing_place_llm(
 def normalize_title_llm(
     title: str,
     subtitle: str | None,
+    original_title: str | None,
+    original_subtitle: str | None,
     llm_client: LLMAdapter,
     model: str,
     language_hint: str,
-) -> TitleNormalizationLLM:
+) -> TitleNormalization:
     """
     Normalizes book titles using an LLM. It sends a prompt to the LLM to convert the title to a normalized form (fixing capitalization, preserving word order, etc.).
     If the LLM fails, it returns the original title.
@@ -174,11 +173,13 @@ def normalize_title_llm(
         language_hint: A hint about the language of the input
 
     Returns:
-        A TitleNormalizationLLM object containing the normalized title and subtitle
+        A TitleNomalization object containing the normalized title and subtitle
     """
     payload = {
         "title": title,
-        "subtitle": subtitle or "",
+        "subtitle": subtitle,
+        "original_title": original_title,
+        "original_subtitle": original_subtitle,
         "language_hint": language_hint,
     }
     messages: list[ChatCompletionMessageParam] = [
@@ -209,18 +210,20 @@ def normalize_title_llm(
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=TitleNormalizationLLM,
+            response_format=TitleNormalization,
             temperature=0.1,
         )
-        return cast(TitleNormalizationLLM, result_obj)
+        return cast(TitleNormalization, result_obj)
     except Exception as e:
         logger.warning(
             "Structured LLM normalization failed, falling back to original values: %s",
             e,
         )
-        return TitleNormalizationLLM(
-            normalized_title=title,
-            normalized_subtitle=subtitle or "",
+        return TitleNormalization(
+            title=title,
+            subtitle=subtitle,
+            original_title=original_title,
+            original_subtitle=original_subtitle
         )
 
 
@@ -254,10 +257,10 @@ def normalize_series_name_llm(name: str, llm_client: LLMAdapter, model: str) -> 
         result_obj = llm_client.chat_completion_structured_output(
             model=model,
             messages=messages,
-            response_format=SeriesNormalizationLLM,
+            response_format=SeriesNormalization,
             temperature=0.1,
         )
-        result_obj = cast(SeriesNormalizationLLM, result_obj)
+        result_obj = cast(SeriesNormalization, result_obj)
         return result_obj.normalized_series.strip()
     except Exception as e:
         logger.error(f"LLM normalization failed for {name}: {e}")

@@ -1,3 +1,4 @@
+from app.schemas.workflow.title_normalization import TitleNormalization
 from pydantic import BaseModel, Field, model_validator
 from typing import List
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
@@ -12,9 +13,7 @@ class WorkflowContext(BaseModel):
     images: List[BookImage] = Field(default_factory=list)
     needs_transliteration: bool = False
 
-    normalized_title: str | None = None
-    normalized_subtitle: str | None = None
-    normalized_original_title: str | None = None
+    normalized_title_info: TitleNormalization | None = None
 
     physical_description: PhysicalDescription | None = None
     responsible_persons: list[ResponsiblePerson] = Field(default_factory=list)
