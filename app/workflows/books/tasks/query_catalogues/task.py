@@ -1,7 +1,10 @@
-from typing import Optional, cast
+from app.schemas.workflow.title_normalization import TitleNormalization
+from dataclasses import dataclass
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from typing import cast
 from hatchet_sdk import Context
 from datetime import timedelta
-from app.schemas.catalogues.authority import Role
+from app.schemas.catalogues.authority import Role, ResponsiblePerson
 from app.schemas.workflow.context import WorkflowContext
 from app.workflows.workflow_services import WorkflowServices
 from app.schemas.MARC.records import ExistingMARCRecord
@@ -13,9 +16,9 @@ from app.workflows.books.tasks.query_catalogues.query_SUDOC import (
 )
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import search_for_existing_records
 from app.workflows.books.tasks.query_catalogues.query_LOC import search_for_existing_records_LOC
-from app.workflows.books.tasks.query_catalogues.query_DNB import search_for_existing_records_DNB
+from app.workflows.books.tasks.query_catalogues.query_DNB import search_for_existing_records_all_DNB
 from app.workflows.books.tasks.query_catalogues.create_candidates import process_people
-
+from app.workflows.books.workflow_helpers import _parse_workflow_context
 
 
 LEV_MIN = 0.65
@@ -23,6 +26,12 @@ BIRTH_BUFFER = 10
 
 logger = logging.getLogger(__name__)
 
+@dataclass(frozen=True)
+class SearchData:
+    author_names: list[str]
+    title: str | None
+    year: int | None
+    isbn: str | None
 
 async def search_with_timeout(search_func, timeout: int = 60):
     loop = asyncio.get_event_loop()
@@ -36,28 +45,24 @@ async def search_with_timeout(search_func, timeout: int = 60):
 
 
 def get_title_for_search(
-    workflow_ctx: WorkflowContext, use_subtitle: bool = True
-) -> Optional[str]:
-    if workflow_ctx.normalized_title:
-        title = workflow_ctx.normalized_title
-        if use_subtitle and workflow_ctx.normalized_subtitle:
-            title += " " + workflow_ctx.normalized_subtitle
+    normalized_title: str | None, normalized_subtitle: str | None, extracted_bib_data: BibliographyRecord, use_subtitle: bool = True
+) -> str | None:
+    if normalized_title is not None:
+        title = normalized_title
+        if use_subtitle and normalized_subtitle:
+            title += " " + normalized_subtitle
         return title
-    elif workflow_ctx.raw_extracted_bibliography.title:
-        title = workflow_ctx.raw_extracted_bibliography.title
-        if use_subtitle and workflow_ctx.raw_extracted_bibliography.subtitle:
-            title += " " + workflow_ctx.raw_extracted_bibliography.subtitle
+    elif extracted_bib_data.title is not None:
+        title = extracted_bib_data.title
+        if use_subtitle and extracted_bib_data.subtitle is not None:
+            title += " " + extracted_bib_data.subtitle
         return title
-    else:
-        return None
+    return None
 
 
 async def search_multiple_catalogues(
     services: WorkflowServices,
-    title: Optional[str],
-    authors: list[str],
-    year: Optional[int],
-    isbn: Optional[str],
+    search_data: SearchData 
 ) -> list[ExistingMARCRecord]:
     """
     Search for existing records across multiple library catalogs concurrently.
@@ -73,6 +78,7 @@ async def search_multiple_catalogues(
         List of all matching records from all catalogs
     """
     all_existing_records: list[ExistingMARCRecord] = []
+    title, authors, year, isbn = search_data.title, search_data.author_names, search_data.year, search_data.isbn
 
     async def search_skc_async():
         def search_skc():
@@ -141,7 +147,7 @@ async def search_multiple_catalogues(
     async def search_dnb_async():
         # DNB uses SRU
         return await search_with_timeout(
-            lambda: search_for_existing_records_DNB(title, authors, year),
+            lambda: search_for_existing_records_all_DNB(title, authors, year),
             timeout=30,
         )
 
@@ -186,66 +192,91 @@ async def search_multiple_catalogues(
     return all_existing_records
 
 
+
+def get_info_for_search(
+    normalized_title_info: TitleNormalization | None,
+    responsible_people: list[ResponsiblePerson],
+    extracted_bib_data: BibliographyRecord,
+) -> SearchData:
+    authors = list(
+        filter(
+            lambda person: Role.AUTHOR in person.roles,
+            responsible_people,
+        )
+    )
+    authors_names = [author.lemmatized_name for author in authors]
+    search_title = extracted_bib_data.title
+    search_subtitle = extracted_bib_data.subtitle
+    if normalized_title_info is not None:
+        search_title = normalized_title_info.title
+        search_subtitle = normalized_title_info.subtitle
+    title = get_title_for_search(search_title, search_subtitle, extracted_bib_data)
+    year = extracted_bib_data.year_of_publishing
+    isbn = extracted_bib_data.isbn
+
+    return SearchData(authors_names, title, year, isbn)
+
+async def run_record_search(
+    workflow_ctx: WorkflowContext,
+    services: WorkflowServices,
+) -> list[ExistingMARCRecord]:
+    search_data = get_info_for_search(
+        workflow_ctx.normalized_title_info,
+        workflow_ctx.responsible_persons,
+        workflow_ctx.raw_extracted_bibliography,
+    )
+    logger.info(
+        f"Searching for existing records: title='{search_data.title}', "
+        f"authors={search_data.author_names}, year={search_data.year}, isbn={search_data.isbn}"
+    )
+    existing_records: list[ExistingMARCRecord] = []
+    try:
+        existing_records = await search_multiple_catalogues(services, search_data)
+        if len(existing_records) == 0:
+            search_title = workflow_ctx.raw_extracted_bibliography.title
+            search_subtitle = workflow_ctx.raw_extracted_bibliography.subtitle
+            if workflow_ctx.normalized_title_info is not None:
+                search_title = workflow_ctx.normalized_title_info.title
+                search_subtitle = workflow_ctx.normalized_title_info.subtitle
+
+            title_without_subtitle = get_title_for_search(
+                search_title,
+                search_subtitle,
+                workflow_ctx.raw_extracted_bibliography,
+                use_subtitle=False,
+            )
+            if title_without_subtitle and title_without_subtitle != search_data.title:
+                logger.info(
+                    f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
+                )
+                search_data_without_subtitle = SearchData(
+                    author_names=search_data.author_names,
+                    title=title_without_subtitle,
+                    year=search_data.year,
+                    isbn=search_data.isbn,
+                )
+                existing_records = await search_multiple_catalogues(
+                    services, search_data_without_subtitle
+                )
+    except Exception as e:
+        logger.error(
+            "Catalogue search failed for book %s: %s",
+            workflow_ctx.book_id,
+            str(e),
+            exc_info=True,
+        )
+    return existing_records
+
+
+
 def register(workflow, services: WorkflowServices, parents=None):
-    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=4))
+    @workflow.task(parents=parents, execution_timeout=timedelta(minutes=7))
     async def query_catalogues(input, ctx: Context) -> WorkflowContext:
         logger.info(f"Starting query_catalogues task for book: {input.book_id}")
 
-        if not parents or len(parents) == 0:
-            logger.error("No parent task provided for query_catalogues")
-            raise ValueError("Parent task is required for query_catalogues")
+        workflow_ctx = _parse_workflow_context(ctx, parents)
 
-        try:
-            parent_task_output = ctx.task_output(parents[0])
-            logger.debug(f"Retrieved output from parent task: {parents[0]}")
-            workflow_ctx: WorkflowContext = WorkflowContext.model_validate(
-                parent_task_output
-            )
-            logger.debug("Successfully validated workflow context from parent task")
-        except Exception:
-            raise
-
-        extracted_bib_data = workflow_ctx.raw_extracted_bibliography
-        authors = list(
-            filter(
-                lambda person: Role.AUTHOR in person.roles,
-                workflow_ctx.responsible_persons,
-            )
-        )
-        authors_names = [author.lemmatized_name for author in authors]
-        title = get_title_for_search(workflow_ctx)
-        year = extracted_bib_data.year_of_publishing
-        isbn = extracted_bib_data.isbn
-
-        logger.info(
-            f"Searching for existing records: title='{title}', "
-            f"authors={authors_names}, year={year}, isbn={isbn}"
-        )
-
-        existing_records: list[ExistingMARCRecord] = []
-        try:
-            existing_records = await search_multiple_catalogues(
-                services, title, authors_names, year, isbn
-            )
-            if len(existing_records) == 0:
-                title_without_subtitle = get_title_for_search(
-                    workflow_ctx, use_subtitle=False
-                )
-                if title_without_subtitle and title_without_subtitle != title:
-                    logger.info(
-                        f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
-                    )
-                    existing_records = await search_multiple_catalogues(
-                        services, title_without_subtitle, authors_names, year, isbn
-                    )
-        except Exception as e:
-            logger.error(
-                "Catalogue search failed for book %s.",
-                input.book_id,
-                e,
-                exc_info=True,
-            )
-
+        existing_records = await run_record_search(workflow_ctx, services)
         if existing_records:
             try:
                 async with services.db_session_scope() as db_services:
