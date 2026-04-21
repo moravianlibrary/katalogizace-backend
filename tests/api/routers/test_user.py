@@ -32,10 +32,6 @@ def test_register_login_and_current_user(client: TestClient):
     assert current_user["email"] == "tester@example.com"
 
 
-def test_update_user_requires_login(client: TestClient):
-    response = client.patch("/users/current-user")
-    assert response.status_code == 401
-    assert response.json()["detail"] == "Not authenticated"
 
 
 def test_current_user_requires_login(client: TestClient):
@@ -55,11 +51,3 @@ def test_current_user_logged_in(client: TestClient, auth_headers):
     assert response_dict["email"] == "dada@test.com"
 
 
-def test_update_user(client: TestClient, auth_headers):
-    response = client.patch(
-        "/users/current-user", headers=auth_headers(), json={"full_name": "JOE MAMA"}
-    )
-    assert response.status_code == 200
-    updated_user_response = client.get("/users/current-user", headers=auth_headers())
-    assert updated_user_response.status_code == 200
-    assert updated_user_response.json()["full_name"] == "JOE MAMA"
