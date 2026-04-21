@@ -6,7 +6,6 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.user.user import (
     UserCreate,
     UserInfo,
-    UserInfoUpdate,
 )
 from app.services.user_service import UserService
 from app.schemas.api.authz import Token
@@ -51,16 +50,3 @@ async def register_user(
     """
     return await user_service.register_user(user_in)
 
-
-@router.patch("/current-user", response_model=UserInfo)
-@limiter.limit("15/minute")
-async def update_user(
-    request: Request,
-    user_in: UserInfoUpdate,
-    current_user: Annotated[UserInfo, Depends(get_current_user)],
-    user_service: Annotated[UserService, Depends(UserService)],
-):
-    """
-    Update a user
-    """
-    return await user_service.update_user_info(current_user.id, user_in)
