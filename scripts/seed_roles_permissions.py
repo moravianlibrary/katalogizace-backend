@@ -1,6 +1,5 @@
 # ruff: noqa: E402
 
-from app.domain.enums import UserPermission
 from pathlib import Path
 import asyncio
 import sys
@@ -9,6 +8,8 @@ from sqlalchemy import select
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
+
+from app.domain.enums import UserPermission
 
 from app.models.user import Permission
 from app.core.database.db import AsyncSessionLocal
