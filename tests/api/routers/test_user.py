@@ -14,7 +14,7 @@ def test_register_login_and_current_user(client: TestClient):
     created_user = response.json()
     assert created_user["email"] == "tester@example.com"
     assert created_user["full_name"] == "Test User"
-    assert "user" in created_user["roles"]
+    assert created_user["role"] == "user"
 
     login_response = client.post(
         "/users/login",

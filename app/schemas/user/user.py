@@ -23,43 +23,7 @@ class UserData(BaseModel):
     id: int
     email: str
     full_name: str
-    roles: list[UserRole] = Field(default_factory=lambda: [UserRole.USER])
-
-    @field_validator("roles", mode="before")
-    @classmethod
-    def convert_roles(cls, v: Any) -> list[str | UserRole]:
-        if isinstance(v, list):
-            result = []
-            for role in v:
-                if isinstance(role, UserRole):
-                    result.append(role)
-                elif hasattr(role, "name") and isinstance(role.name, str):
-                    result.append(role.name)
-                else:
-                    result.append(role)
-            return result
-        return v
-
-
-class UserInfo(UserData):
-    id: int
-    email: str
-    full_name: str
-
-
-class UserInDB(UserData):
-    hashed_password: str
-
-
-class UserCreateInDB(BaseModel):
-    email: str
-    full_name: str
-    hashed_password: str
-    roles: list[UserRole] = Field(default_factory=lambda: [UserRole.USER])
-
-
-class UserInfoUpdate(BaseModel):
-    full_name: str | None = None
+    role: UserRole = Field(default=UserRole.USER)
 
 
 class BatchPermissionGrant(BaseModel):
@@ -77,9 +41,36 @@ class BatchPermissionRequest(BaseModel):
     permissions: list[UserPermission]
 
 
+class UserInfo(UserData):
+    pass
+
+
+class UserDetail(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    is_admin: bool
+    batch_permissions: list[BatchPermissionDetail]
+
+
+class UserInDB(UserData):
+    hashed_password: str
+
+
+class UserCreateInDB(BaseModel):
+    email: str
+    full_name: str
+    hashed_password: str
+    role: UserRole = Field(default=UserRole.USER)
+
+
+class UserInfoUpdate(BaseModel):
+    full_name: str | None = None
+
+
 class UserUpdate(BaseModel):
     full_name: str | None = None
-    roles: list[UserRole] | None = None
+    role: UserRole | None = None
     batch_permissions: list[BatchPermissionGrant] | None = None
 
 

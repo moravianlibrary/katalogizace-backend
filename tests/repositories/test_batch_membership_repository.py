@@ -39,14 +39,14 @@ async def create_user(
     *,
     email: str = "repo@test.com",
     full_name: str = "Repo User",
-    roles: list[UserRole] | None = None,
+    role: UserRole = UserRole.USER,
 ) -> User:
     return await user_repository.create_user(
         UserCreateInDB(
             email=email,
             full_name=full_name,
             hashed_password="hashed-pass",
-            roles=roles or [UserRole.USER],
+            role=role,
         )
     )
 

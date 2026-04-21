@@ -30,7 +30,7 @@ DEFAULT_BATCH_PERMISSIONS = [
     UserPermission.WRITE,
     UserPermission.DELETE,
     UserPermission.EDIT,
-    UserPermission.EXPORT
+    UserPermission.EXPORT,
 ]
 
 
@@ -101,14 +101,14 @@ class UserService:
         access_token = create_access_token(
             data={
                 "sub": user.email,
-                "roles": [role.value for role in user.roles],
+                "role": user.role.value,
             },
             expires_delta=access_token_expires,
         )
         return Token(access_token=access_token, token_type="bearer")
 
     async def register_user(self, user_in: UserCreate) -> UserInfo:
-        """Register a new user with validation and default roles/permissions."""
+        """Register a new user with validation and a default role/permissions."""
         existing_user = await self.get_user_by_email(user_in.email)
         if existing_user:
             raise UserAlreadyExistsError(user_in.email)
@@ -118,7 +118,7 @@ class UserService:
             email=user_in.email,
             full_name=user_in.full_name,
             hashed_password=hashed_password,
-            roles=[UserRole.USER],
+            role=UserRole.USER,
         )
 
         # Create user in repository

@@ -186,7 +186,7 @@ async def test_get_batches_paginated_builds_permissions_and_pagination_flags_for
         page=2,
         page_size=2,
         email="u@example.com",
-        roles=[UserRole.ADMIN],
+        role=UserRole.ADMIN,
     )
 
     assert total == 5
@@ -223,7 +223,7 @@ async def test_get_batches_paginated_sets_admin_false_without_admin_role(
         user_id=7,
         page=1,
         page_size=20,
-        roles=[UserRole.USER],
+        role=UserRole.USER,
     )
 
     assert batches == []

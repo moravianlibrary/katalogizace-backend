@@ -74,7 +74,7 @@ async def get_batches_paginated(
         page_size=page_size,
         email=email,
         user_id=current_user.id,
-        roles=current_user.roles,
+        role=current_user.role,
     )
 
     return PaginatedBatchesResponse(

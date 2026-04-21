@@ -15,14 +15,14 @@ def make_user(
     email: str,
     full_name: str = "Test User",
     hashed_password: str = "hashed-password",
-    roles: list[str] | None = None,
+    role: str = "user",
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=user_id,
         email=email,
         full_name=full_name,
         hashed_password=hashed_password,
-        roles=[SimpleNamespace(name=role) for role in (roles or ["user"])],
+        role=UserRole(role),
     )
 
 
@@ -90,13 +90,13 @@ async def test_register_user_hashes_password_assigns_default_role_only(
 
     assert user.id == 7
     assert user.email == "new@test.com"
-    assert user.roles == [UserRole.USER]
+    assert user.role == UserRole.USER
 
     created_payload = repo.create_user.await_args.args[0]
     assert created_payload.email == "new@test.com"
     assert created_payload.full_name == "Brand New"
     assert created_payload.hashed_password == "hashed-x"
-    assert created_payload.roles == [UserRole.USER]
+    assert created_payload.role == UserRole.USER
     membership_repo.set_user_batch_permissions.assert_not_awaited()
 
 
@@ -108,7 +108,7 @@ async def test_login_user_returns_bearer_token_for_valid_credentials(
         user_id=7,
         email="new@test.com",
         hashed_password="stored-hash",
-        roles=["user", "admin"],
+        role="admin",
     )
 
     with (
@@ -124,7 +124,7 @@ async def test_login_user_returns_bearer_token_for_valid_credentials(
     create_token.assert_called_once()
     assert create_token.call_args.kwargs["data"] == {
         "sub": "new@test.com",
-        "roles": ["user", "admin"],
+        "role": "admin",
     }
 
 

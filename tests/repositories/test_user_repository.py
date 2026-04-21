@@ -27,14 +27,14 @@ async def create_user(
     *,
     email: str = "repo@test.com",
     full_name: str = "Repo User",
-    roles: list[UserRole] | None = None,
+    role: UserRole = UserRole.USER,
 ) -> User:
     return await user_repository.create_user(
         UserCreateInDB(
             email=email,
             full_name=full_name,
             hashed_password="hashed-pass",
-            roles=roles or [UserRole.USER],
+            role=role,
         )
     )
 
@@ -54,11 +54,11 @@ def create_batch(*, name: str = "Batch A", created_by: str = "repo@test.com") ->
 
 
 @pytest.mark.asyncio
-async def test_create_user_assigns_roles(user_repository: UserRepository):
+async def test_create_user_assigns_role(user_repository: UserRepository):
     created = await create_user(user_repository)
     assert created.id is not None
     assert created.email == "repo@test.com"
-    assert {role.name for role in created.roles} == {"user"}
+    assert created.role == UserRole.USER
 
 
 @pytest.mark.asyncio
@@ -67,7 +67,7 @@ async def test_get_user_by_email(user_repository: UserRepository):
     fetched = await user_repository.get_user_by_email("repo@test.com")
     assert fetched is not None
     assert fetched.email == "repo@test.com"
-    assert {role.name for role in fetched.roles} == {"user"}
+    assert fetched.role == UserRole.USER
 
 
 @pytest.mark.asyncio
@@ -120,11 +120,11 @@ async def test_update_user_returns_none_for_missing_user(
 
 
 @pytest.mark.asyncio
-async def test_update_user_roles_updates_roles(user_repository: UserRepository):
+async def test_update_user_role_updates_role(user_repository: UserRepository):
     created = await create_user(user_repository)
-    updated = await user_repository.update_user_roles(created.id, [UserRole.ADMIN])
+    updated = await user_repository.update_user_role(created.id, UserRole.ADMIN)
     assert updated is not None
-    assert {role.name for role in updated.roles} == {"admin"}
+    assert updated.role == UserRole.ADMIN
 
 
 @pytest.mark.asyncio

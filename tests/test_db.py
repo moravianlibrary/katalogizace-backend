@@ -3,8 +3,8 @@ from sqlalchemy import StaticPool, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.database.base import Base
-from app.domain.enums.user import UserPermission, UserRole
-from app.models.user import Permission, Role
+from app.domain.enums.user import UserPermission
+from app.models.user import Permission
 
 
 DATABASE_URL = "sqlite://"
@@ -70,7 +70,6 @@ def reset_database() -> None:
     Base.metadata.create_all(bind=engine)
 
     with TestingSessionLocal() as session:
-        session.add_all([Role(name=role.value) for role in UserRole])
         session.add_all([Permission(name=perm.value) for perm in UserPermission])
         session.commit()
 

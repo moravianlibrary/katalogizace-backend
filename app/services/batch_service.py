@@ -25,7 +25,7 @@ DEFAULT_BATCH_PERMISSIONS = [
     UserPermission.WRITE,
     UserPermission.DELETE,
     UserPermission.EDIT,
-    UserPermission.EXPORT
+    UserPermission.EXPORT,
 ]
 
 
@@ -88,10 +88,10 @@ class BatchService:
         page: int = 1,
         page_size: int = 20,
         email: str | None = None,
-        roles: list[UserRole] | None = None,
+        role: UserRole | None = None,
     ) -> tuple[list[BatchInfoWithPermissions], int, bool, bool]:
 
-        is_admin = roles is not None and UserRole.ADMIN in roles
+        is_admin = role == UserRole.ADMIN
         batches, total_count = await self.batch_repository.get_batches_paginated(
             page=page,
             page_size=page_size,

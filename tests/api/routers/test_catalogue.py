@@ -47,7 +47,7 @@ def mocked_catalogue_router():
         id=1,
         email="mock@example.com",
         full_name="Mock User",
-        roles=[UserRole.USER],
+        role=UserRole.USER,
     )
 
     async def override_current_user():

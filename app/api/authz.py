@@ -25,11 +25,9 @@ class RoleGuard:
 
     def __call__(self, user: UserInfo = Depends(get_current_user)):
         required_level = self.role_mapping.get(self.required_role, 0)
-        user_max_level = max(
-            (self.role_mapping.get(r, 0) for r in user.roles), default=0
-        )
+        user_level = self.role_mapping.get(user.role, 0)
 
-        if user_max_level >= required_level:
+        if user_level >= required_level:
             return user
 
         raise HTTPException(
@@ -87,7 +85,7 @@ def require_batch_permissions(
         user: UserInfo = Depends(get_current_user),
         user_service: UserService = Depends(UserService),
     ) -> UserInfo:
-        if UserRole.ADMIN in user.roles:
+        if user.role == UserRole.ADMIN:
             return user
 
         for permission in required_permissions:
@@ -121,7 +119,7 @@ def require_batch_permissions(
 #         user_service: UserService = Depends(UserService),
 #     ) -> UserInfo:
 #         # Admin bypass
-#         if UserRole.ADMIN in user.roles:
+#         if user.role == UserRole.ADMIN:
 #             return user
 #
 #         batch_id = self.batch_id_provider(request)

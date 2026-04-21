@@ -118,7 +118,7 @@ def mocked_book_router():
         id=1,
         email="mock@example.com",
         full_name="Mock User",
-        roles=[UserRole.ADMIN],
+        role=UserRole.ADMIN,
     )
 
     book_service.s3_storage_client = MagicMock()

@@ -58,7 +58,7 @@ async def update_user(
     user_service: Annotated[UserService, Depends(UserService)],
 ):
     """
-    Update user roles. Only accessible by admin users.
+    Update user role and/or batch permissions. Only accessible by admin users.
     """
 
     await user_service.update_user(user_id, user_update)
