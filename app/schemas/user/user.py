@@ -1,5 +1,5 @@
 from typing import Annotated, Any
-
+import re
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 from app.domain.enums.user import UserPermission, UserRole
@@ -17,6 +17,12 @@ class UserCreate(BaseModel):
     full_name: Annotated[
         str, StringConstraints(min_length=FULL_NAME_MIN_LENGTH, strip_whitespace=True)
     ]
+    @field_validator("email")
+    def validate_email(cls, v: str) -> str:
+        pattern = r"^[^@]+@[^@]+\.[^@]+$"
+        if not re.match(pattern, v or ""):
+            raise ValueError("Invalid email address")
+        return v.lower()
 
 
 class UserData(BaseModel):
