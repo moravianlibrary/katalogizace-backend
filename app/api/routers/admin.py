@@ -20,20 +20,6 @@ router = APIRouter(
 )
 
 
-@router.get("/user-stats")
-@limiter.limit("1000/minute")
-async def get_user_stats(
-    request: Request,
-    current_user: Annotated[UserInfo, Depends(get_current_user)],
-    user_service: Annotated[UserService, Depends(UserService)],
-):
-    """
-    Retrieve user statistics. Only accessible by admin users.
-    """
-    user_stats = await user_service.get_user_stats()
-    return user_stats
-
-
 @router.get("/users")
 @limiter.limit("1000/minute")
 async def list_users(
