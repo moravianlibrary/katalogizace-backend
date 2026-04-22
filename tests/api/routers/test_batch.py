@@ -23,7 +23,7 @@ def set_user_batch_permissions(
     user_id = user_response.json()["id"]
 
     update_permissions_response = client.patch(
-        f"/admin/users/{user_id}",
+        f"/users/{user_id}",
         headers=admin_auth_headers,
         json={"batch_permissions": batch_permissions},
     )

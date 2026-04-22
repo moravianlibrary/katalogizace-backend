@@ -8,7 +8,6 @@ from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
-from .routers.admin import router as admin_router
 from .routers.article import router as article_router
 from app.exceptions import (
     BatchCreationError,
@@ -65,7 +64,6 @@ app.include_router(user_router)
 app.include_router(books_router)
 app.include_router(batches_router)
 app.include_router(catalogue_router)
-app.include_router(admin_router)
 app.include_router(article_router)
 
 app.state.limiter = limiter

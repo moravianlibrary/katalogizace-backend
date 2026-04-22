@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 
-def test_register_login_and_current_user(client: TestClient):
+def test_register_and_login(client: TestClient):
     response = client.post(
         "/users/register",
         json={
@@ -30,24 +30,17 @@ def test_register_login_and_current_user(client: TestClient):
     assert current_user_response.status_code == 200
     current_user = current_user_response.json()
     assert current_user["email"] == "tester@example.com"
+    assert isinstance(current_user["batch_permissions"], list)
 
 
-
-
-def test_current_user_requires_login(client: TestClient):
-    response = client.get("/users/current-user")
+def test_list_users_requires_login(client: TestClient):
+    response = client.get("/users/")
     assert response.status_code == 401
     assert response.json()["detail"] == "Not authenticated"
 
 
-def test_current_user_logged_in(client: TestClient, auth_headers):
+def test_list_users_forbidden_for_non_admin(client: TestClient, auth_headers):
     headers = auth_headers(email="dada@test.com")
-    response = client.get("/users/current-user", headers=headers)
-    assert response.status_code == 200
-    response_dict = response.json()
-
-    assert response_dict["email"]
-    assert response_dict["id"]
-    assert response_dict["email"] == "dada@test.com"
-
-
+    response = client.get("/users/", headers=headers)
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Insufficient role privileges"

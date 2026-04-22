@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated
 import re
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
@@ -25,21 +25,16 @@ class UserCreate(BaseModel):
         return v.lower()
 
 
-class UserData(BaseModel):
+class UserInfo(BaseModel):
     id: int
     email: str
     full_name: str
     role: UserRole = Field(default=UserRole.USER)
 
 
-class BatchPermissionGrant(BaseModel):
+class BatchPermissionUpdate(BaseModel):
     batch_id: int
     permissions: list[UserPermission]
-
-
-class BatchPermissionDetail(BatchPermissionGrant):
-    name: str
-    description: str | None
 
 
 class BatchPermissionRequest(BaseModel):
@@ -47,19 +42,34 @@ class BatchPermissionRequest(BaseModel):
     permissions: list[UserPermission]
 
 
-class UserInfo(UserData):
-    pass
+
+class UserBatchPermissionsItem(BaseModel):
+    batch_id: int
+    batch_name: str
+    description: str | None = None
+    permissions: list[UserPermission]
 
 
 class UserDetail(BaseModel):
     id: int
     email: str
     full_name: str
-    is_admin: bool
-    batch_permissions: list[BatchPermissionDetail]
+    role: UserRole = Field(default=UserRole.USER)
+    batch_permissions: list[UserBatchPermissionsItem]
 
 
-class UserInDB(UserData):
+class UserPermissionsQueryRow(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    role: UserRole
+    batch_id: int | None
+    batch_name: str | None
+    description: str | None
+    permission: UserPermission | None
+
+
+class UserInDB(UserInfo):
     hashed_password: str
 
 
@@ -77,32 +87,11 @@ class UserInfoUpdate(BaseModel):
 class UserUpdate(BaseModel):
     full_name: str | None = None
     role: UserRole | None = None
-    batch_permissions: list[BatchPermissionGrant] | None = None
+    batch_permissions: list[BatchPermissionUpdate] | None = None
 
 
 class UserDelete(BaseModel):
     email: str
-
-
-class UserBatchPermissionsItem(BaseModel):
-    batch_id: int
-    batch_name: str
-    permissions: list[UserPermission]
-
-    @field_validator("permissions", mode="before")
-    @classmethod
-    def convert_permissions(cls, v: Any) -> list[str | UserPermission]:
-        if isinstance(v, list):
-            result = []
-            for perm in v:
-                if isinstance(perm, UserPermission):
-                    result.append(perm)
-                elif hasattr(perm, "name") and isinstance(perm.name, str):
-                    result.append(perm.name)
-                else:
-                    result.append(perm)
-            return result
-        return v
 
 
 class UserBatchPermissions(BaseModel):

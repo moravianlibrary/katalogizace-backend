@@ -10,6 +10,7 @@ from app.schemas.user.user import (
     BatchPermissionRequest,
     UserBatchPermissions,
     UserBatchPermissionsItem,
+    UserPermissionsQueryRow,
 )
 from app.domain.enums.user import UserPermission
 
@@ -209,6 +210,35 @@ class BatchMembershipRepository:
         await self.db.commit()
         return result.rowcount or 0
 
+
+    async def get_users_with_permissions(
+        self, batch_id: int | None = None
+    ) -> list[UserPermissionsQueryRow]:
+        query = (
+            select(
+                User.id.label("user_id"),
+                User.full_name,
+                User.email,
+                User.role,
+                Batch.id.label("batch_id"),
+                Batch.name.label("batch_name"),
+                Batch.description,
+                Permission.name.label("permission"),
+            )
+            .select_from(User)
+            .outerjoin(BatchUserPermission, BatchUserPermission.user_id == User.id)
+            .outerjoin(Batch, Batch.id == BatchUserPermission.batch_id)
+            .outerjoin(Permission, Permission.id == BatchUserPermission.permission_id)
+            .order_by(User.id, Batch.id)
+        )
+        if batch_id is not None:
+            query = query.where(Batch.id == batch_id)
+        result = await self.db.execute(query)
+        return [
+            UserPermissionsQueryRow.model_validate(row)
+            for row in result.mappings().all()
+        ]
+
     async def get_user_batch_permissions_grouped(
         self, user_id: int
     ) -> dict[int, UserBatchPermissionsItem]:
@@ -227,6 +257,7 @@ class BatchMembershipRepository:
                 grouped[batch.id] = {
                     "batch_id": batch.id,
                     "batch_name": batch.name,
+                    "description": batch.description,
                     "permissions": [],
                 }
             grouped[batch.id]["permissions"].append(permission.name)
@@ -235,6 +266,7 @@ class BatchMembershipRepository:
             item["batch_id"]: UserBatchPermissionsItem(
                 batch_id=item["batch_id"],
                 batch_name=item["batch_name"],
+                description=item["description"],
                 permissions=item["permissions"],
             )
             for item in grouped.values()

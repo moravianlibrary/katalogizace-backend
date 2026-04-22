@@ -9,7 +9,7 @@ from app.schemas.user.user import (
     UserInDB,
     UserUpdate,
     UserInfoUpdate,
-    UserBatchPermissionsResponse,
+    UserBatchPermissionsResponse, UserDetail, UserBatchPermissionsItem,
 )
 from app.domain.enums.user import UserPermission, UserRole
 
@@ -128,6 +128,48 @@ class UserService:
 
         return created_user
 
+    async def get_users_with_permissions(self, batch_id: int | None) -> list[UserDetail]:
+        user_permission_list = await self.batch_membership_repository.get_users_with_permissions(batch_id)
+        """
+    {'user_id': 1, 'full_name': 'Sandbox Admin', 'email': 'sandbox-admin@atch_name': None, 'description': None, 'permission': None}
+    {'user_id': 4, 'full_name': 'Sandbox User C', 'email': 'sandbox-c@example.com', 'role': <UserRole.USER: 'user'>, 'batch_id': None, 'batch_name': None, 'description': None, 'permission': None}
+    {'user_id': 2, 'full_name': 'Sandbox User A', 'email': 'sandbox-a@example.com', 'role': <UserRole.USER: 'user'>, 'batch_id': 1, 'batch_name': 'sandbox-batch-a', 'description': 'Sandbox batch A', 'permission': 'read'}
+    {'user_id': 2, 'full_name': 'Sandbox User A', 'email': 'sandbox-a@example.com', 'role': <UserRole.USER: 'user'>, 'batch_id': 1, 'batch_name': 'sandbox-batch-a', 'description': 'Sandbox batch A', 'permission': 'write'}
+    {'user_id': 2, 'full_name': 'Sandbox User A', 'email': 'sandbox-a@example.com', 'role': <UserRole.USER: 'user'>, 'batch_id': 2, 'batch_name': 'sandbox-batch-b', 'description': 'Sandbox batch B', 'permission': 'read'}
+        """
+        user_details: list[UserDetail] = []
+        batch_id_to_info = dict()
+        user_id_to_info = dict()
+        user_permissions: dict[int, dict[int, list[UserPermission]]] = dict()
+        for row in user_permission_list:
+            if user_permissions.get(row.user_id) is None:
+                user_permissions[row.user_id] = dict()
+            user_id_to_info[row.user_id] = (row.full_name, row.email, row.role)
+            if row.batch_id is None or row.permission is None:
+                continue
+            batch_id_to_info[row.batch_id] = (row.batch_name, row.description)
+            if user_permissions[row.user_id].get(row.batch_id) is None:
+                user_permissions[row.user_id][row.batch_id] = []
+            user_permissions[row.user_id][row.batch_id].append(row.permission)
+
+        for user_id in user_permissions.keys():
+            batch_permissions: list[UserBatchPermissionsItem]  = []
+            for _batch_id, permissions in user_permissions[user_id].items():
+                batch_name, description = batch_id_to_info[_batch_id]
+                batch_permissions.append(
+                    UserBatchPermissionsItem(
+                        batch_id = _batch_id,
+                        batch_name=batch_name,
+                        description=description,
+                        permissions=permissions
+                    )
+                )
+            user_name, email, role = user_id_to_info[user_id]
+            user_detail = UserDetail(id=user_id, email=email, full_name=user_name, role=role, batch_permissions=batch_permissions)
+            user_details.append(user_detail)
+
+        return user_details
+
     async def set_user_batch_permissions(
         self, user_id: int, batch_id: int, permissions: list[UserPermission]
     ) -> bool:
@@ -141,6 +183,12 @@ class UserService:
             permissions,
         )
         return ok
+
+    async def get_user_detail(self, user_info: UserInfo):
+        batch_permission_items = await self.batch_membership_repository.get_user_batch_permissions_grouped(user_info.id)
+        batch_permissions = list(batch_permission_items.values())
+        return UserDetail(**user_info.model_dump(), batch_permissions=batch_permissions)
+
 
     async def get_user_batch_permissions(
         self, user_id: int
