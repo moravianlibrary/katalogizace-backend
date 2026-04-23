@@ -247,12 +247,12 @@ async def run_record_search(
             )
             if title_without_subtitle and title_without_subtitle != search_data.title:
                 logger.info(
-                    f"No records found, retrying search without subtitle: title='{title_without_subtitle}'"
+                    f"No records found, retrying search without subtitle: title='{title_without_subtitle}' and year"
                 )
                 search_data_without_subtitle = SearchData(
                     author_names=search_data.author_names,
                     title=title_without_subtitle,
-                    year=search_data.year,
+                    year=None,
                     isbn=search_data.isbn,
                 )
                 existing_records = await search_multiple_catalogues(
