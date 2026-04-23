@@ -31,6 +31,15 @@ workflow_settings = get_workflow_settings()
 
 SOURCE = "Anakon"
 
+MODE_SUFFIX_MAP = {
+    "exact": "exact",
+    "case_insensitive": "case_insensitive",
+    "diacritics_insensitive": "diacritics_insensitive",
+    "full": "full",
+    "keyword": "keyword",
+    "keyword_full": "keyword_full",
+}
+
 
 def get_auth() -> HTTPBasicAuth:
     username = workflow_settings.anakon_elastic_username
@@ -63,6 +72,29 @@ class AnakonRequestError(Exception):
         super().__init__(detail)
 
 
+def _get_mode_suffix(mode: str) -> str:
+    suffix = MODE_SUFFIX_MAP.get(mode)
+    if not suffix:
+        supported_modes = ", ".join(sorted(MODE_SUFFIX_MAP.keys()))
+        raise ValueError(f"Unsupported mode '{mode}'. Supported modes: {supported_modes}")
+    return suffix
+
+
+def _build_mode_field(path: str, subfield: str, mode: str) -> str:
+    return f"{path}.{subfield}.{_get_mode_suffix(mode)}"
+
+
+def _build_query_string_clause(query: str, fields: list[str]) -> dict[str, Any]:
+    return {
+        "query_string": {
+            "query": query,
+            "fields": fields,
+            "default_operator": "AND",
+            "analyze_wildcard": True,
+        }
+    }
+
+
 def build_AUT_search_payload(
     query: str,
     size: int,
@@ -70,12 +102,14 @@ def build_AUT_search_payload(
     base: str = "AUT",
     library: str = "opendata",
     id_prefixes_to_exclude: list[str] | None = AUTHORITY_ID_PREFIX_TO_SKIP,
+    query_mode: str = "full",
+    id_mode: str = "keyword",
 ) -> dict[str, Any]:
     clean_prefixes = [p.strip() for p in (id_prefixes_to_exclude or []) if p.strip()]
 
     def build_field_should_clause(path: str, name_value: str) -> dict[str, Any]:
-        field_a = f"{path}.a.keyword"
-        field_7 = f"{path}.7.keyword"
+        field_a = _build_mode_field(path, "a", query_mode)
+        field_7 = _build_mode_field(path, "7", id_mode)
 
         must_clauses_for_field: list[dict[str, Any]] = [
             {
@@ -84,14 +118,7 @@ def build_AUT_search_payload(
                     "query": {
                         "bool": {
                             "must": [
-                                {
-                                    "wildcard": {
-                                        field_a: {
-                                            "value": name_value,
-                                            "case_insensitive": True,
-                                        }
-                                    }
-                                }
+                                _build_query_string_clause(name_value, [field_a])
                             ]
                         }
                     },
@@ -101,14 +128,7 @@ def build_AUT_search_payload(
 
         if clean_prefixes:
             must_not_prefixes = [
-                {
-                    "wildcard": {
-                        field_7: {
-                            "value": f"{prefix}*",
-                            "case_insensitive": True,
-                        }
-                    }
-                }
+                _build_query_string_clause(f"{prefix}*", [field_7])
                 for prefix in clean_prefixes
             ]
             must_clauses_for_field.append(
@@ -159,13 +179,19 @@ def build_AUT_search_payload(
 
 
 def build_autocomplete_payload(
-    context: AutocompleteContext, library: str = "opendata"
+    context: AutocompleteContext,
+    library: str = "opendata",
+    query_mode: str = "full",
+    aggregation_mode: str = "keyword",
 ) -> dict[str, Any]:
     field = (
         f"cf_{context.field}"
         if context.field in ["001", "003", "005", "006", "007", "008"]
         else f"df_{context.field}"
     )
+    query_field = _build_mode_field(field, context.subfield, query_mode)
+    aggregation_field = _build_mode_field(field, context.subfield, aggregation_mode)
+    query_string_clause = _build_query_string_clause(f"{context.query}*", [query_field])
     return {
         "size": 0,
         "query": {
@@ -176,14 +202,7 @@ def build_autocomplete_payload(
                     {
                         "nested": {
                             "path": f"{field}",
-                            "query": {
-                                "wildcard": {
-                                    f"{field}.{context.subfield}.keyword": {
-                                        "value": f"{context.query}*",
-                                        "case_insensitive": True,
-                                    }
-                                }
-                            },
+                            "query": {"bool": {"must": [query_string_clause]}},
                         }
                     },
                 ]
@@ -197,18 +216,11 @@ def build_autocomplete_payload(
                         "nested": {"path": f"{field}"},
                         "aggs": {
                             "only_matching": {
-                                "filter": {
-                                    "wildcard": {
-                                        f"{field}.{context.subfield}.keyword": {
-                                            "value": f"{context.query}*",
-                                            "case_insensitive": True,
-                                        }
-                                    }
-                                },
+                                "filter": {"bool": {"must": [query_string_clause]}},
                                 "aggs": {
                                     "values": {
                                         "terms": {
-                                            "field": f"{field}.{context.subfield}.keyword",
+                                            "field": aggregation_field,
                                             "size": context.limit,
                                             "shard_size": 500,
                                             "order": {"_count": "desc"},
@@ -226,7 +238,20 @@ def build_autocomplete_payload(
 
 def build_person_autocomplete_payload(
     context: AutocompletePersonContext,
+    query_mode: str = "full",
+    aggregation_mode: str = "keyword",
+    id_mode: str = "keyword",
 ) -> dict[str, Any]:
+    df_100_a_query = _build_mode_field("df_100", "a", query_mode)
+    df_700_a_query = _build_mode_field("df_700", "a", query_mode)
+    df_100_a_agg = _build_mode_field("df_100", "a", aggregation_mode)
+    df_700_a_agg = _build_mode_field("df_700", "a", aggregation_mode)
+    df_100_7_agg = _build_mode_field("df_100", "7", id_mode)
+    df_700_7_agg = _build_mode_field("df_700", "7", id_mode)
+    df_100_d_agg = _build_mode_field("df_100", "d", aggregation_mode)
+    df_700_d_agg = _build_mode_field("df_700", "d", aggregation_mode)
+    query_prefix = f"{context.query}*"
+
     payload = {
         "size": 0,
         "track_total_hits": True,
@@ -255,14 +280,9 @@ def build_person_autocomplete_payload(
                                         "query": {
                                             "bool": {
                                                 "must": [
-                                                    {
-                                                        "wildcard": {
-                                                            "df_100.a.keyword": {
-                                                                "value": f"{context.query}*",
-                                                                "case_insensitive": True,
-                                                            }
-                                                        }
-                                                    }
+                                                    _build_query_string_clause(
+                                                        query_prefix, [df_100_a_query]
+                                                    )
                                                 ]
                                             }
                                         },
@@ -274,14 +294,9 @@ def build_person_autocomplete_payload(
                                         "query": {
                                             "bool": {
                                                 "must": [
-                                                    {
-                                                        "wildcard": {
-                                                            "df_700.a.keyword": {
-                                                                "value": f"{context.query}*",
-                                                                "case_insensitive": True,
-                                                            }
-                                                        }
-                                                    }
+                                                    _build_query_string_clause(
+                                                        query_prefix, [df_700_a_query]
+                                                    )
                                                 ]
                                             }
                                         },
@@ -302,34 +317,27 @@ def build_person_autocomplete_payload(
                         "filter": {
                             "bool": {
                                 "must": [
-                                    {
-                                        "wildcard": {
-                                            "df_100.a.keyword": {
-                                                "value": f"{context.query}*",
-                                                "case_insensitive": True,
-                                            }
-                                        }
-                                    },
-                                    {"exists": {"field": "df_100.7.keyword"}},
+                                    _build_query_string_clause(query_prefix, [df_100_a_query]),
+                                    {"exists": {"field": df_100_7_agg}},
                                 ]
                             }
                         },
                         "aggs": {
                             "df_100.a": {
                                 "terms": {
-                                    "field": "df_100.a.keyword",
+                                    "field": df_100_a_agg,
                                     "size": context.limit,
                                 },
                                 "aggs": {
                                     "df_100.7": {
                                         "terms": {
-                                            "field": "df_100.7.keyword",
+                                            "field": df_100_7_agg,
                                             "size": context.limit,
                                         },
                                         "aggs": {
                                             "df_100.d": {
                                                 "terms": {
-                                                    "field": "df_100.d.keyword",
+                                                    "field": df_100_d_agg,
                                                     "size": context.limit,
                                                 },
                                             }
@@ -348,34 +356,27 @@ def build_person_autocomplete_payload(
                         "filter": {
                             "bool": {
                                 "must": [
-                                    {
-                                        "wildcard": {
-                                            "df_700.a.keyword": {
-                                                "value": f"{context}*",
-                                                "case_insensitive": True,
-                                            }
-                                        }
-                                    },
-                                    {"exists": {"field": "df_700.7.keyword"}},
+                                    _build_query_string_clause(query_prefix, [df_700_a_query]),
+                                    {"exists": {"field": df_700_7_agg}},
                                 ]
                             }
                         },
                         "aggs": {
                             "df_700.a": {
                                 "terms": {
-                                    "field": "df_700.a.keyword",
+                                    "field": df_700_a_agg,
                                     "size": context.limit,
                                 },
                                 "aggs": {
                                     "df_700.7": {
                                         "terms": {
-                                            "field": "df_700.7.keyword",
+                                            "field": df_700_7_agg,
                                             "size": context.limit,
                                         },
                                         "aggs": {
                                             "df_700.d": {
                                                 "terms": {
-                                                    "field": "df_700.d.keyword",
+                                                    "field": df_700_d_agg,
                                                     "size": context.limit,
                                                 },
                                             }
@@ -394,11 +395,18 @@ def build_person_autocomplete_payload(
 
 def build_dictionary_autocomplete_payload(
     context: AutocompleteDictionaryContext,
+    query_mode: str = "full",
+    aggregation_mode: str = "keyword",
+    id_mode: str = "keyword",
 ) -> dict[str, Any]:
     """
     Autocomplete for 650, 651 and 655
 
     """
+    field_a_query = _build_mode_field(context.field, "a", query_mode)
+    field_a_agg = _build_mode_field(context.field, "a", aggregation_mode)
+    field_7_agg = _build_mode_field(context.field, "7", id_mode)
+    query_prefix = f"{context.query}*"
     payload = {
         "size": 0,
         "track_total_hits": True,
@@ -414,14 +422,7 @@ def build_dictionary_autocomplete_payload(
                             "query": {
                                 "bool": {
                                     "must": [
-                                        {
-                                            "wildcard": {
-                                                f"{context.field}.a.keyword": {
-                                                    "value": f"{context.query}*",
-                                                    "case_insensitive": True,
-                                                }
-                                            }
-                                        }
+                                        _build_query_string_clause(query_prefix, [field_a_query])
                                     ]
                                 }
                             },
@@ -435,24 +436,17 @@ def build_dictionary_autocomplete_payload(
                 "nested": {"path": context.field},
                 "aggs": {
                     "only_matching": {
-                        "filter": {
-                            "wildcard": {
-                                f"{context.field}.a.keyword": {
-                                    "value": f"{context.query}*",
-                                    "case_insensitive": True,
-                                }
-                            }
-                        },
+                        "filter": {"bool": {"must": [_build_query_string_clause(query_prefix, [field_a_query])]}},
                         "aggs": {
                             f"{context.field}.a": {
                                 "terms": {
-                                    "field": f"{context.field}.a.keyword",
+                                    "field": field_a_agg,
                                     "size": context.limit * 10,
                                 },  # I'm taking more than the limit so that I can be sure that enough results survive the filtering
                                 "aggs": {
                                     f"{context.field}.7": {
                                         "terms": {
-                                            "field": f"{context.field}.7.keyword",
+                                            "field": field_7_agg,
                                             "size": context.limit * 10,
                                         },
                                         "aggs": {"to_root": {"reverse_nested": {}}},
@@ -715,8 +709,20 @@ def build_marc_record(
         if field_name.startswith("df")
     }
 
+    def normalize_scalar(value: Any) -> str:
+        if value is None:
+            return ""
+        return str(value)
+
+    def iter_subfield_values(value: Any) -> list[str]:
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return [normalize_scalar(item) for item in value if item is not None]
+        return [normalize_scalar(value)]
+
     control_fields = [
-        ExistingMARCRecordControlField(tag=tag, value=value)
+        ExistingMARCRecordControlField(tag=tag, value=normalize_scalar(value))
         for tag, value in control_fields_source.items()
     ]
 
@@ -728,12 +734,15 @@ def build_marc_record(
             ind2 = ""
             for subfield_code, value in subfield_dict.items():
                 if subfield_code == "ind_1":
-                    ind1 = value.replace("_", "")
+                    ind1 = normalize_scalar(value).replace("_", "")
                     continue
                 if subfield_code == "ind_2":
-                    ind2 = value.replace("_", "")
+                    ind2 = normalize_scalar(value).replace("_", "")
                     continue
-                subfields.append(MARCSubfield(code=subfield_code, value=value))
+                for normalized_value in iter_subfield_values(value):
+                    subfields.append(
+                        MARCSubfield(code=subfield_code, value=normalized_value)
+                    )
             data_fields.append(
                 ExistingMARCRecordDataField(
                     tag=tag, ind1=ind1, ind2=ind2, subfields=subfields
