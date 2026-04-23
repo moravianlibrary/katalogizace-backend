@@ -389,6 +389,8 @@ class BookService:
             await self.update_hatchet_workflow_id(
                 book.book_id, book.hatchet_workflow_id, book.process_state
             )
+            # Reset previously found external records so reruns always start clean.
+            await self.update_existing_records(book.book_id, [])
             await self.update_book_revision(book.book_id, None)
 
         return BookUploadResponse(
