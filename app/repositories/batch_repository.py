@@ -69,6 +69,13 @@ class BatchRepository:
             base_query = base_query.where(Batch.created_by == email)
         if batch_state:
             base_query = base_query.where(Batch.state == batch_state)
+        if search_query:
+            base_query = base_query.where(
+                or_(
+                    Batch.name.icontains(search_query),
+                    Batch.description.icontains(search_query),
+                )
+            )
 
         count_query = select(func.count()).select_from(base_query.subquery())
         total_count = (await self.db.execute(count_query)).scalar() or 0
@@ -97,15 +104,6 @@ class BatchRepository:
             )
             .order_by(Batch.modified_at.desc(), Batch.id.desc())
         )
-        if search_query:
-            query = query.where(
-                or_(
-                    Batch.name.contains(search_query),
-                    Batch.description.contains(search_query)
-                )
-            )
-
-
         batches = (await self.db.execute(query)).all()
         return batches, total_count
 
