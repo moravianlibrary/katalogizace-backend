@@ -141,6 +141,7 @@ async def test_get_books_paginated_returns_book_infos_and_pagination_flags(
         batch_id=99,
         process_state=ProcessState.CREATED,
         record_state=RecordState.NEW,
+        search_query=None,
     )
 
 

@@ -203,6 +203,8 @@ async def test_get_batches_paginated_builds_permissions_and_pagination_flags_for
         email="u@example.com",
         user_id=15,
         is_admin=True,
+        search_query=None,
+        batch_state=None,
     )
     membership_repo.get_user_batches_permissions.assert_awaited_once_with(
         15,

@@ -164,6 +164,46 @@ async def test_get_books_paginated_with_filters(book_repository: BookRepository)
 
 
 @pytest.mark.asyncio
+async def test_get_books_paginated_filters_by_search_query_title_and_author(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="search-books")
+    title_match = await create_book(book_repository, batch_id)
+    author_match = await create_book(book_repository, batch_id)
+    non_match = await create_book(book_repository, batch_id)
+
+    await book_repository.update_book_extracted_metadata(
+        title_match.id,
+        title="The Hobbit",
+        author="J.R.R. Tolkien",
+        year_of_publishing=1937,
+    )
+    await book_repository.update_book_extracted_metadata(
+        author_match.id,
+        title="Silmarillion Notes",
+        author="Christopher Tolkien",
+        year_of_publishing=1977,
+    )
+    await book_repository.update_book_extracted_metadata(
+        non_match.id,
+        title="Dune",
+        author="Frank Herbert",
+        year_of_publishing=1965,
+    )
+
+    books, total = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        search_query="tolkien",
+    )
+
+    returned_ids = {book.id for book in books}
+    assert total == 2
+    assert returned_ids == {title_match.id, author_match.id}
+
+
+@pytest.mark.asyncio
 async def test_book_revision_updates_record_state(book_repository: BookRepository):
     batch_id = create_batch()
     book = await create_book(book_repository, batch_id)

@@ -132,6 +132,68 @@ async def test_get_batches_paginated(batch_repository: BatchRepository):
 
 
 @pytest.mark.asyncio
+async def test_get_batches_paginated_filters_by_search_query_in_name_and_description(
+    batch_repository: BatchRepository,
+):
+    by_name = await create_batch(
+        batch_repository,
+        BatchCreate(name="Alpha Ingest", description="normal"),
+        created_by="user",
+    )
+    by_description = await create_batch(
+        batch_repository,
+        BatchCreate(name="Regular Batch", description="Contains ALPHA marker"),
+        created_by="user",
+    )
+    await create_batch(
+        batch_repository,
+        BatchCreate(name="Beta Ingest", description="normal"),
+        created_by="user",
+    )
+
+    batches, total_count = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        search_query="alpha",
+    )
+
+    returned_ids = {batch.id for batch, _ in batches}
+    assert total_count == 2
+    assert returned_ids == {by_name.id, by_description.id}
+
+
+@pytest.mark.asyncio
+async def test_get_batches_paginated_search_query_applies_before_pagination(
+    batch_repository: BatchRepository,
+):
+    await create_batch(
+        batch_repository,
+        BatchCreate(name="One", description="zzz"),
+        created_by="user",
+    )
+    await create_batch(
+        batch_repository,
+        BatchCreate(name="Two", description="zzz"),
+        created_by="user",
+    )
+    match = await create_batch(
+        batch_repository,
+        BatchCreate(name="Search Target", description="zzz"),
+        created_by="user",
+    )
+
+    batches, total_count = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        search_query="target",
+        page=1,
+        page_size=1,
+    )
+
+    assert total_count == 1
+    assert len(batches) == 1
+    assert batches[0][0].id == match.id
+
+
+@pytest.mark.asyncio
 async def test_update_batch_successful(batch_repository: BatchRepository):
     created_batch = await create_batch(
         batch_repository,

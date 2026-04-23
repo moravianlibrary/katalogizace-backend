@@ -176,6 +176,7 @@ def test_list_books_uses_filters_and_returns_paginated_data(mocked_book_router):
         process_state=ProcessState.CREATED,
         record_state=RecordState.NEW,
         batch_id=7,
+        search_query=None,
     )
 
 
