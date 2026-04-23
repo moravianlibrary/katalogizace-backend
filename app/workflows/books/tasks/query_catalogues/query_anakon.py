@@ -1,4 +1,3 @@
-from scripts.anakon_search import fetch_response
 from typing import Any
 
 import requests
@@ -71,6 +70,32 @@ class AnakonRequestError(Exception):
         self.detail = detail
         self.response_body = response_body
         super().__init__(detail)
+
+
+def fetch_post_response(payload) -> dict[str, Any]:
+    response = requests.post(
+        get_anakon_elastic_url(),
+        auth=get_auth(),
+        json=payload,
+        timeout=30,
+    )
+    if not response.ok:
+        logger.error(
+            "Anakon request failed: status=%s body=%s payload=%s",
+            response.status_code,
+            response.text,
+            payload,
+        )
+    try:
+        response.raise_for_status()
+    except HTTPError as e:
+        raise AnakonRequestError(
+            status_code=response.status_code,
+            detail=f"Anakon request failed with status {response.status_code}",
+            response_body=response.text,
+        ) from e
+    return response.json()
+
 
 
 def _get_mode_suffix(mode: str) -> str:
@@ -531,35 +556,10 @@ def anakon_general_search(
             }
         },
     }
-    response_dict = fetch_response(payload)
+    response_dict = fetch_post_response(payload)
     records = parse_hits(response_dict)
     return records
 
-
-
-def fetch_post_response(payload) -> dict[str, Any]:
-    response = requests.post(
-        get_anakon_elastic_url(),
-        auth=get_auth(),
-        json=payload,
-        timeout=30,
-    )
-    if not response.ok:
-        logger.error(
-            "Anakon request failed: status=%s body=%s payload=%s",
-            response.status_code,
-            response.text,
-            payload,
-        )
-    try:
-        response.raise_for_status()
-    except HTTPError as e:
-        raise AnakonRequestError(
-            status_code=response.status_code,
-            detail=f"Anakon request failed with status {response.status_code}",
-            response_body=response.text,
-        ) from e
-    return response.json()
 
 
 def anakon_search_dictionary_autocomplete(
