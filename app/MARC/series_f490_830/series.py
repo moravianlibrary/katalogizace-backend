@@ -94,7 +94,7 @@ def series_common_steps(
     return steps
 
 
-def create_aggregation_candidate(steps: list[Step], total_count: int, aggregation_item: AggregationItem, volume: str | None, field: str, ind1: str = "0") -> MARCFieldCandidate:
+def create_aggregation_candidate(steps: list[Step], total_count: int, aggregation_item: AggregationItem, volume: str | None, field: str, ind1: str | None = "0", ind2: str | None = None) -> MARCFieldCandidate:
     steps = steps.copy()
     series = aggregation_item.value
     subfields = [MARCSubfield(code="a", value=series.strip())]
@@ -113,7 +113,7 @@ def create_aggregation_candidate(steps: list[Step], total_count: int, aggregatio
         provenance=steps,
         is_extracted=False,
         score=aggregation_item.count / total_count,
-        MARC_representation=MARCFieldValue(ind1=ind1, ind2=None, subfields=subfields),
+        MARC_representation=MARCFieldValue(ind1=ind1, ind2=ind2, subfields=subfields),
     )
 def get_step_assignment(series: str, volume: str | None, field: str = "490") -> Step:
     step_assignment_description = f"Přiřazení MARC pole {field} pro edici {series}"
@@ -174,8 +174,8 @@ def assign_series(
 
     f830_candidates = []
     for aggregation in f830_aggregations:
-        f830_ind1= count_non_ordering_characters(aggregation.value)
-        candidate = create_aggregation_candidate(f830_steps, f830_total_count, aggregation, volume=None, field="830", ind1=f830_ind1)
+        f830_ind2= count_non_ordering_characters(aggregation.value)
+        candidate = create_aggregation_candidate(f830_steps, f830_total_count, aggregation, volume=None, field="830", ind1=None, ind2=f830_ind2)
         f830_candidates.append(candidate)
 
     f490 = MARCDataField(
