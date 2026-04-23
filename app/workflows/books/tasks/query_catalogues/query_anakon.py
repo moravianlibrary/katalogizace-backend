@@ -1,3 +1,4 @@
+from scripts.anakon_search import fetch_response
 from typing import Any
 
 import requests
@@ -79,6 +80,12 @@ def _get_mode_suffix(mode: str) -> str:
         raise ValueError(f"Unsupported mode '{mode}'. Supported modes: {supported_modes}")
     return suffix
 
+def _build_target_field(path: str, subfield: str, mode: str) -> str:
+    suffix = MODE_SUFFIX_MAP.get(mode)
+    if not suffix:
+        supported_modes = ", ".join(sorted(MODE_SUFFIX_MAP.keys()))
+        raise ValueError(f"Unsupported mode '{mode}'. Supported modes: {supported_modes}")
+    return f"{path}.{subfield}.{suffix}"
 
 def _build_mode_field(path: str, subfield: str, mode: str) -> str:
     return f"{path}.{subfield}.{_get_mode_suffix(mode)}"
@@ -460,6 +467,74 @@ def build_dictionary_autocomplete_payload(
         },
     }
     return payload
+
+def build_general_search_clause(
+    search_term: str,
+    field: str,
+    subfield: str,
+    mode: str,
+    full_record: bool,
+    wrap_wildcards: bool,
+) -> dict[str, Any]:
+    query = f"*{search_term}*" if wrap_wildcards else search_term
+
+    if full_record:
+        target_field = _build_target_field("_all_df", "*", mode).replace(".*.", ".")
+        return _build_query_string_clause(query, [target_field])
+
+    normalized_field = field[3:] if field.startswith("df_") else field
+    path = f"df_{normalized_field}"
+    target_field = _build_target_field(path, subfield, mode)
+    return {
+        "nested": {
+            "path": path,
+            "query": {
+                "bool": {
+                    "must": [
+                        _build_query_string_clause(query, [target_field]),
+                    ]
+                }
+            },
+        }
+    }
+
+def anakon_general_search(
+    search_term: str,
+    base: str = "AUT",
+    library: str = "opendata",
+    field: str = "100",
+    subfield: str = "a",
+    mode: str = "full",
+    full_record: bool = False,
+    wrap_wildcards: bool = True,
+    take_from: int = 100,
+    size: int = 10,
+) -> list[ExistingMARCRecord]:
+    payload = {
+        "size": size,
+        "track_total_hits": True,
+        "from": take_from,
+        "query": {
+            "bool": {
+                "must": [
+                    {"term": {"library.keyword": library}},
+                    {"term": {"base.keyword": base}},
+                    build_general_search_clause(
+                        search_term=search_term,
+                        field=field,
+                        subfield=subfield,
+                        mode=mode,
+                        full_record=full_record,
+                        wrap_wildcards=wrap_wildcards,
+                    ),
+                ]
+            }
+        },
+    }
+    response_dict = fetch_response(payload)
+    records = parse_hits(response_dict)
+    return records
+
 
 
 def fetch_post_response(payload) -> dict[str, Any]:
