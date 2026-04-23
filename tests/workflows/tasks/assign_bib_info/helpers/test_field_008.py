@@ -1,6 +1,9 @@
 from unittest.mock import Mock
 
-from app.MARC.f044.country_code import CountryCodePlacesAssignment, assign_country_codes
+from app.MARC.country_code_f044.country_code import (
+    CountryCodePlacesAssignment,
+    assign_country_codes,
+)
 
 
 def test_assign_country_codes_returns_none_for_missing_places() -> None:

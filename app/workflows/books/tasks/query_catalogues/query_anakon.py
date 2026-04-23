@@ -5,13 +5,15 @@ from requests import HTTPError
 from requests.auth import HTTPBasicAuth
 
 from app.schemas.catalogues.anakon import (
+    AggregationItem,
     AutocompleteContext,
     AutocompletePersonContext,
     AutocompletePersonSuggestion,
     AutocompleteDictionaryContext,
     AutocompleteDictionarySuggestion,
     AutocompleteResponse,
-    AutocompleteSuggestion,
+    FieldAggregationContext,
+    FieldAggregationResponse,
 )
 from app.schemas.MARC.fields import MARCSubfield
 from app.schemas.MARC.records import (
@@ -125,6 +127,13 @@ def _build_query_string_clause(query: str, fields: list[str]) -> dict[str, Any]:
             "analyze_wildcard": True,
         }
     }
+
+
+def _build_bases_filter_clause(bases: list[str]) -> dict[str, Any]:
+    clean_bases = [item.strip() for item in bases if item and item.strip()]
+    if clean_bases:
+        return {"terms": {"base.keyword": clean_bases}}
+    raise ValueError("'bases' must contain at least one non-empty base.")
 
 
 def build_AUT_search_payload(
@@ -493,6 +502,63 @@ def build_dictionary_autocomplete_payload(
     }
     return payload
 
+
+def build_field_terms_aggregation_payload(
+    context: FieldAggregationContext,
+    query_mode: str = "full",
+    aggregation_mode: str = "keyword",
+    contains: bool = True,
+) -> dict[str, Any]:
+    normalized_field = context.field
+    if not normalized_field.startswith(("df_", "cf_")):
+        normalized_field = f"df_{normalized_field}"
+
+    query_text = f"*{context.query}*" if contains else f"{context.query}*"
+    query_field = _build_mode_field(normalized_field, context.subfield, query_mode)
+    aggregation_field = _build_mode_field(
+        normalized_field, context.subfield, aggregation_mode
+    )
+    query_string_clause = _build_query_string_clause(query_text, [query_field])
+
+    return {
+        "size": 0,
+        "track_total_hits": False,
+        "from": 0,
+        "query": {
+            "bool": {
+                "must": [
+                    {"term": {"library.keyword": context.library}},
+                    _build_bases_filter_clause(context.bases),
+                    {
+                        "nested": {
+                            "path": normalized_field,
+                            "query": {"bool": {"must": [query_string_clause]}},
+                        }
+                    },
+                ]
+            }
+        },
+        "aggs": {
+            "query_aggregation": {
+                "nested": {"path": normalized_field},
+                "aggs": {
+                    "only_matching": {
+                        "filter": {"bool": {"must": [query_string_clause]}},
+                        "aggs": {
+                            "values": {
+                                "terms": {
+                                    "field": aggregation_field,
+                                    "size": context.limit,
+                                    "order": {"_count": "desc"},
+                                }
+                            }
+                        },
+                    }
+                },
+            }
+        },
+    }
+
 def build_general_search_clause(
     search_term: str,
     field: str,
@@ -525,7 +591,7 @@ def build_general_search_clause(
 
 def anakon_general_search(
     search_term: str,
-    base: str = "AUT",
+    bases: list[str],
     library: str = "opendata",
     field: str = "100",
     subfield: str = "a",
@@ -535,6 +601,8 @@ def anakon_general_search(
     take_from: int = 100,
     size: int = 10,
 ) -> list[ExistingMARCRecord]:
+    clean_bases = [item.strip() for item in bases if item and item.strip()]
+    base_label = ",".join(clean_bases)
     payload = {
         "size": size,
         "track_total_hits": True,
@@ -543,7 +611,7 @@ def anakon_general_search(
             "bool": {
                 "must": [
                     {"term": {"library.keyword": library}},
-                    {"term": {"base.keyword": base}},
+                    _build_bases_filter_clause(bases),
                     build_general_search_clause(
                         search_term=search_term,
                         field=field,
@@ -557,7 +625,7 @@ def anakon_general_search(
         },
     }
     response_dict = fetch_post_response(payload)
-    records = parse_hits(response_dict)
+    records = parse_hits(response_dict, base=base_label)
     return records
 
 
@@ -676,28 +744,60 @@ def anakon_search_autocomplete(context: AutocompleteContext) -> AutocompleteResp
     )
 
 
+def anakon_aggregate_field_terms(
+    context: FieldAggregationContext,
+    query_mode: str = "full",
+    aggregation_mode: str = "keyword",
+    contains: bool = True,
+) -> FieldAggregationResponse:
+    payload = build_field_terms_aggregation_payload(
+        context=context,
+        query_mode=query_mode,
+        aggregation_mode=aggregation_mode,
+        contains=contains,
+    )
+    response_dict = fetch_post_response(payload)
+    items = process_aggregation_items(
+        response_dict=response_dict,
+        aggregation_path=["query_aggregation", "only_matching", "values"],
+    )
+    return FieldAggregationResponse(
+        query=context.query,
+        field=context.field,
+        subfield=context.subfield,
+        items=items,
+    )
+
+
 def process_autocompletion_response(
     response_dict: dict[str, Any],
-) -> list[AutocompleteSuggestion]:
+) -> list[AggregationItem]:
     total_doc_hits = response_dict.get("hits", {}).get("total", {}).get("value", None)
     if not total_doc_hits:
         return []
 
-    buckets = (
-        response_dict.get("aggregations", {})
-        .get("sample", {})
-        .get("query_aggregation", {})
-        .get("only_matching", {})
-        .get("values", {})
-        .get("buckets", [])
+    return process_aggregation_items(
+        response_dict=response_dict,
+        aggregation_path=["sample", "query_aggregation", "only_matching", "values"],
     )
+
+
+def process_aggregation_items(
+    response_dict: dict[str, Any],
+    aggregation_path: list[str],
+) -> list[AggregationItem]:
+    current_node: dict[str, Any] = response_dict.get("aggregations", {})
+    for key in aggregation_path:
+        current_node = current_node.get(key, {})
+
+    buckets = current_node.get("buckets", [])
     if not buckets:
         return []
 
-    hits = []
+    hits: list[AggregationItem] = []
     for hit in buckets:
         hits.append(
-            AutocompleteSuggestion(
+            AggregationItem(
                 value=hit.get("key", ""), count=hit.get("doc_count", 0)
             )
         )
@@ -747,7 +847,7 @@ def search_for_person_AUT_anakon(
 
     payload = build_AUT_search_payload(person_name, size=total_records, take_from=0)
     response_dict = fetch_post_response(payload)
-    records = parse_hits(response_dict)
+    records = parse_hits(response_dict, "AUT")
     logger.info(f"ANAKON found {len(records)} records | query: {query}")
     return records, query
 
@@ -766,7 +866,7 @@ def search_for_person_AUT_anakon_paginated(
     if not total_records:
         return [], query, 0
 
-    records = parse_hits(response_dict)
+    records = parse_hits(response_dict, "AUT")
     return records, query, total_records
 
 
@@ -834,10 +934,10 @@ def build_marc_record(
     )
 
 
-def parse_hits(response_dict: dict[str, Any]) -> list[ExistingMARCRecord]:
+def parse_hits(response_dict: dict[str, Any], base: str) -> list[ExistingMARCRecord]:
     hits = response_dict.get("hits", {}).get("hits", [])
     records: list[ExistingMARCRecord] = []
     for hit in hits:
         source_payload = hit.get("_source", {})
-        records.append(build_marc_record(source_payload))
+        records.append(build_marc_record(source_payload, base=base))
     return records

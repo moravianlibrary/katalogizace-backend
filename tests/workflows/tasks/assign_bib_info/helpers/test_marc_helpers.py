@@ -12,12 +12,14 @@ from app.schemas.MARC.fields import (
     MARCSubfield,
 )
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
+from app.schemas.catalogues.anakon import AggregationItem
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Stage, Step, StepKind
 from app.schemas.workflow.title_normalization import TitleNormalization
-from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
+from app.MARC.country_code_f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
+from app.MARC.series_f490_830 import series as series_module
 from app.workflows.books.tasks.assign_bib_info.helpers import MARC_helpers as mh
 
 
@@ -202,10 +204,10 @@ def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None
     assert marc_value.subfields[1].code == "b"
 
 
-def test_count_non_filing_characters() -> None:
-    assert mh._count_non_filing_characters("The book") == "4"
-    assert mh._count_non_filing_characters("L'histoire") == "2"
-    assert mh._count_non_filing_characters("Kniha") == "0"
+def test_count_non_ordering_characters() -> None:
+    assert mh.count_non_ordering_characters("The book") == "4"
+    assert mh.count_non_ordering_characters("L'histoire") == "2"
+    assert mh.count_non_ordering_characters("Kniha") == "0"
 
 
 def test_assign_f250_edition() -> None:
@@ -323,30 +325,40 @@ def test_assign_f336_f337_f338_defaults() -> None:
     assert mh.assign_f338_carrier_type().MARC_code == "338"
 
 
-def test_f490_series_steps_and_assign_f490_series(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "normalize_series_name_llm", lambda s, c, m: "Edice X")
+def test_assign_series_builds_f490_and_f830(monkeypatch) -> None:
+    monkeypatch.setattr(
+        series_module, "normalize_series_name_llm", lambda s, c, m: "Edice X"
+    )
+    monkeypatch.setattr(
+        series_module,
+        "aggregate_series_info",
+        lambda series_query, field: (
+            ([AggregationItem(value="Edice X;", count=2)], 2)
+            if field == "830"
+            else ([AggregationItem(value="Edice X", count=1)], 1)
+        ),
+    )
 
-    steps = mh.f490_series_steps("Edice X.", "Edice X", "12")
-    assert [s.kind for s in steps] == [
-        StepKind.EXTRACTION,
-        StepKind.NORMALIZATION,
-        StepKind.ASSIGNMENT,
-    ]
-
-    field = mh.assign_f490_series(
+    f490, f830 = series_module.assign_series(
         "Edice X.", "12", llm_client=object(), text_model="model"
     )
-    assert field is not None
-    assert field.MARC_code == "490"
+
+    assert f490 is not None
+    assert f490.MARC_code == "490"
+    assert f490.candidates[0].MARC_representation.ind1 == "1"
     assert [
-        (s.code, s.value) for s in field.candidates[0].MARC_representation.subfields
-    ] == [
-        ("a", "Edice X ;"),
-        ("v", "12"),
+        (s.code, s.value) for s in f490.candidates[0].MARC_representation.subfields
+    ] == [("a", "Edice X ;"), ("v", "12")]
+
+    assert f830 is not None
+    assert f830.MARC_code == "830"
+    assert [(s.code, s.value) for s in f830.candidates[0].MARC_representation.subfields] == [
+        ("a", "Edice X"),
     ]
-    assert (
-        mh.assign_f490_series(None, None, llm_client=object(), text_model="model")
-        is None
+
+    assert series_module.assign_series(None, None, llm_client=object(), text_model="model") == (
+        None,
+        None,
     )
 
 
@@ -463,7 +475,9 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
     monkeypatch.setattr(mh, "assign_f336_content_type", lambda: _field("336"))
     monkeypatch.setattr(mh, "assign_f337_media_type", lambda: _field("337"))
     monkeypatch.setattr(mh, "assign_f338_carrier_type", lambda: _field("338"))
-    monkeypatch.setattr(mh, "assign_f490_series", lambda *args, **kwargs: _field("490"))
+    monkeypatch.setattr(
+        mh, "assign_series", lambda *args, **kwargs: (_field("490"), _field("830"))
+    )
 
     await mh.assign_fields(
         workflow_ctx=workflow_ctx,
@@ -497,5 +511,6 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         "337",
         "338",
         "490",
+        "830",
     }.issubset(workflow_ctx.data_fields.keys())
     book_service.add_book_warning.assert_awaited_once()

@@ -1,5 +1,6 @@
+from app.MARC.helpers import count_non_ordering_characters
 from app.workflows.workflow_services import LLMAdapter
-from app.MARC.f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment, assign_country_codes
+from app.MARC.country_code_f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment, assign_country_codes
 import math
 from app.core.settings import LibrarySettings
 from app.services.book_service import BookService
@@ -27,10 +28,9 @@ from app.schemas.workflow.physical_description import PhysicalDescription
 from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
     validate_isbn,
 )
-
+from app.MARC.series_f490_830.series import assign_series
 from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_publisher_name_llm,
-    normalize_series_name_llm,
     normalize_title_llm,
 )
 
@@ -565,7 +565,8 @@ def assign_f245_title(
     )
     ind1 = "1" if has_main_entry else "0"
 
-    ind2 = _count_non_filing_characters(title)
+    ind2 = count_non_ordering_characters(title)
+
 
     subfields = []
 
@@ -615,45 +616,7 @@ def assign_f245_title(
     return field
 
 
-def _count_non_filing_characters(title: str) -> str:
-    """Count non-filing characters at the beginning of title for MARC 245 second indicator.
 
-    Args:
-        title: The main title string
-
-    Returns:
-        String representation of number of characters to skip for filing
-    """
-    title = title.strip()
-    if not title:
-        return "0"
-
-    # Common articles
-    common_articles = [
-        "the ",
-        "a ",
-        "an ",
-        "der ",
-        "die ",
-        "das ",
-        "le ",
-        "la ",
-        "les ",
-        "un ",
-        "une ",
-    ]
-
-    title_lower = title.lower()
-
-    for article in common_articles:
-        if title_lower.startswith(article):
-            return str(len(article))
-
-    # Check for contractions like "l'" in French
-    if len(title) >= 2 and title_lower[1] == "'":
-        return "2"
-
-    return "0"
 
 
 def assign_f250_edition(
@@ -1109,91 +1072,6 @@ def assign_f338_carrier_type() -> MARCDataField:
     return field
 
 
-def f490_series_steps(
-    series: str, series_normalized_name: Optional[str], volume: Optional[str]
-) -> list[Step]:
-    """
-    Creates the steps for assigning the MARC 490 field for series information.
-    Args:
-        series: The series name
-        series_normalized_name: The normalized series name
-        volume: The volume information within the series
-    Returns:
-        A list of steps for assigning the MARC 490 field.
-    """
-    steps = []
-    step_extraction_description = f"Informace o edici {series}"
-
-    if volume:
-        step_extraction_description += f" a svazku '{volume}'"
-    step_extraction = Step(
-        kind=StepKind.EXTRACTION,
-        description=step_extraction_description
-        + " extrahovány z fotografií pomocí vLLM.",
-    )
-    steps.append(step_extraction)
-    if series and series_normalized_name and series != series_normalized_name:
-        step_normalization = Step(
-            kind=StepKind.NORMALIZATION,
-            description=f"Normalizace názvu edice '{series}' na '{series_normalized_name}'.",
-        )
-        series = series_normalized_name
-        steps.append(step_normalization)
-
-    step_assignment_description = f"Přiřazení MARC pole 490 pro edici {series}"
-    if volume:
-        step_assignment_description += f" a svazek '{volume}'"
-    step_assignment = Step(
-        kind=StepKind.ASSIGNMENT,
-        description=step_assignment_description + ".",
-    )
-    steps.append(step_assignment)
-    return steps
-
-
-def assign_f490_series(
-    series: Optional[str], volume: Optional[str], llm_client: LLMAdapter, text_model: str
-) -> Optional[MARCDataField]:
-    """
-    Creates the MARC 490 field for series information. Based on the extracted series and volume data.
-    Args:
-        series: The series name
-        volume: The volume information within the series
-        llm_client: The LLM client for normalization
-        text_model: The text model to use for normalization
-    Returns:
-        Optional[MARCDataField]: The assigned MARC field or None if series is not provided
-    """
-    if series is None:
-        return None
-
-    series_normalized = normalize_series_name_llm(series, llm_client, text_model)
-
-    steps = f490_series_steps(series, series_normalized, volume)
-    if series_normalized and series != series_normalized:
-        logger.info(f"Normalized series name from '{series}' to '{series_normalized}'")
-        series = series_normalized
-
-    subfields = [MARCSubfield(code="a", value=series.strip())]
-    if volume:
-        subfields[0].value += " ;"
-        subfields.append(MARCSubfield(code="v", value=volume.strip()))
-
-    candidate = MARCFieldCandidate(
-        provenance=steps,
-        is_extracted=True,
-        score=0.75,
-        MARC_representation=MARCFieldValue(ind1="0", ind2="0", subfields=subfields),
-    )
-    field = MARCDataField(
-        MARC_code="490",
-        repeatable=True,
-        stage=Stage.DRAFT,
-        candidates=[candidate],
-    )
-
-    return field
-
 
 def assign_f520_resume(a_value: str, ind_1: str) -> MARCDataField:
     """
@@ -1488,7 +1366,7 @@ async def assign_fields(
     f338 = assign_f338_carrier_type()
     workflow_ctx.data_fields.setdefault("338", []).append(f338)
 
-    f490 = assign_f490_series(
+    f490, f830 = assign_series(
         extracted_bibliography_data.series,
         extracted_bibliography_data.volume,
         llm_client,
@@ -1496,6 +1374,8 @@ async def assign_fields(
     )
     if f490 is not None:
         workflow_ctx.data_fields.setdefault("490", []).append(f490)
+    if f830 is not None:
+        workflow_ctx.data_fields.setdefault("830", []).append(f830)
 
     f546 = assign_546_language_note_retro(extracted_bibliography_data.printing_style)
     if f546 is not None:
