@@ -1,3 +1,4 @@
+from app.models import BatchState
 from fastapi import APIRouter, Body, Depends, Query, status, Request
 from typing import Annotated
 
@@ -60,6 +61,10 @@ async def get_batches_paginated(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     batch_service: Annotated[BatchService, Depends(BatchService)],
+    search_query: Annotated[str | None, Query(description="Search by title or description")] = None, 
+    batch_state: Annotated[
+        BatchState | None, Query(description="Filter by task state")
+    ] = None,
     filter_owned_by_user: Annotated[bool, Query()] = False,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -75,6 +80,8 @@ async def get_batches_paginated(
         email=email,
         user_id=current_user.id,
         role=current_user.role,
+        search_query=search_query,
+        batch_state=batch_state
     )
 
     return PaginatedBatchesResponse(

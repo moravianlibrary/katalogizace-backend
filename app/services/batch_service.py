@@ -89,6 +89,8 @@ class BatchService:
         page_size: int = 20,
         email: str | None = None,
         role: UserRole | None = None,
+        search_query: str | None = None,
+        batch_state: BatchState | None = None
     ) -> tuple[list[BatchInfoWithPermissions], int, bool, bool]:
 
         is_admin = role == UserRole.ADMIN
@@ -98,6 +100,8 @@ class BatchService:
             email=email,
             user_id=user_id,
             is_admin=is_admin,
+            search_query=search_query,
+            batch_state=batch_state
         )
         user_batches_permissions_map = (
             await self.batch_membership_repository.get_user_batches_permissions(

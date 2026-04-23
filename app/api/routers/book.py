@@ -9,7 +9,7 @@ from fastapi import (
     status,
     UploadFile,
 )
-from typing import Optional, Annotated
+from typing import Annotated
 from app.schemas.user.user import UserInfo
 from app.api.authz import (
     require_batch_permissions,
@@ -62,10 +62,10 @@ async def list_books(
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
     process_state: Annotated[
-        Optional[ProcessState], Query(description="Filter by task state")
+        ProcessState | None, Query(description="Filter by task state")
     ] = None,
     record_state: Annotated[
-        Optional[RecordState], Query(description="Filter by record state")
+        RecordState | None, Query(description="Filter by record state")
     ] = None,
 ):
     """

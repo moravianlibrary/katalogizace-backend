@@ -1,5 +1,5 @@
 from fastapi import Depends
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from app.core.dependencies import get_db
 from app.models.batch import Batch
 from app.models.book import Book
@@ -45,6 +45,8 @@ class BatchRepository:
         email: Optional[str] = None,
         user_id: Optional[int] = None,
         is_admin: bool = False,
+        search_query: str | None = None,
+        batch_state: BatchState | None = None,
     ) -> tuple[list[tuple[Batch, int]], int]:
         base_query = select(Batch.id, Batch.modified_at)
 
@@ -65,6 +67,8 @@ class BatchRepository:
 
         if email:
             base_query = base_query.where(Batch.created_by == email)
+        if batch_state:
+            base_query = base_query.where(Batch.state == batch_state)
 
         count_query = select(func.count()).select_from(base_query.subquery())
         total_count = (await self.db.execute(count_query)).scalar() or 0
@@ -93,6 +97,14 @@ class BatchRepository:
             )
             .order_by(Batch.modified_at.desc(), Batch.id.desc())
         )
+        if search_query:
+            query = query.where(
+                or_(
+                    Batch.name.contains(search_query),
+                    Batch.description.contains(search_query)
+                )
+            )
+
 
         batches = (await self.db.execute(query)).all()
         return batches, total_count
