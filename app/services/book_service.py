@@ -91,6 +91,8 @@ class BookService:
         process_state: Optional[ProcessState] = None,
         record_state: Optional[RecordState] = None,
         batch_id: int | None = None,
+        search_query: str | None = None
+
     ) -> tuple[list[BookRecordInfo], int, bool, bool]:
         books, total_count = await self.book_repository.get_books_paginated(
             page,
@@ -98,6 +100,7 @@ class BookService:
             batch_id=batch_id,
             process_state=process_state,
             record_state=record_state,
+            search_query=search_query
         )
 
         has_next = page * page_size < total_count

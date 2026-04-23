@@ -61,6 +61,7 @@ async def list_books(
     batch_id: Annotated[int, Query(description="Filter by batch ID")],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
+    search_query: Annotated[str | None, Query(description="Optional search for title / authors")] = None,
     process_state: Annotated[
         ProcessState | None, Query(description="Filter by task state")
     ] = None,
@@ -84,6 +85,7 @@ async def list_books(
         process_state=process_state,
         record_state=record_state,
         batch_id=batch_id,
+        search_query=search_query,
     )
 
     return PaginatedBooksResponse(

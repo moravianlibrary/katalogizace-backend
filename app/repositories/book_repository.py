@@ -2,7 +2,7 @@ from fastapi import Depends
 from app.core.dependencies import get_db
 from app.models.book import Book
 from app.models.batch import Batch
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from typing import Any, Optional
 from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.MARC.records import ExistingMARCRecord
@@ -60,18 +60,26 @@ class BookRepository:
         self,
         page: int = 1,
         page_size: int = 20,
-        process_state: Optional[ProcessState] = None,
-        record_state: Optional[RecordState] = None,
-        batch_id: Optional[int] = None,
+        process_state: ProcessState | None = None,
+        record_state: RecordState | None = None,
+        batch_id: int | None = None,
+        search_query: str | None = None
     ) -> tuple[list[Book], int]:
         query = select(Book)
 
-        if process_state:
+        if process_state is not None:
             query = query.where(Book.process_state == process_state.value)
-        if record_state:
+        if record_state is not None:
             query = query.where(Book.record_state == record_state.value)
-        if batch_id:
+        if batch_id is not None:
             query = query.where(Book.batch_id == batch_id)
+        if search_query is not None:
+            query = query.where(
+                or_(
+                    Book.author.icontains(search_query),
+                    Book.title.icontains(search_query)
+                )
+            )
 
         count_query = select(func.count()).select_from(query.subquery())
         total_count_result = await self.db.execute(count_query)
