@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from fastapi import Depends
 from app.core.dependencies import get_s3_client
 from app.object_storage.S3Client import S3Client
@@ -90,7 +91,9 @@ class BatchService:
         email: str | None = None,
         role: UserRole | None = None,
         search_query: str | None = None,
-        batch_state: BatchState | None = None
+        batch_state: BatchState | None = None,
+        sort_by: TimestampSortField = TimestampSortField.MODIFIED_AT,
+        sort_order: SortOrder = SortOrder.DESC
     ) -> tuple[list[BatchInfoWithPermissions], int, bool, bool]:
 
         is_admin = role == UserRole.ADMIN
@@ -101,7 +104,9 @@ class BatchService:
             user_id=user_id,
             is_admin=is_admin,
             search_query=search_query,
-            batch_state=batch_state
+            batch_state=batch_state,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
         user_batches_permissions_map = (
             await self.batch_membership_repository.get_user_batches_permissions(

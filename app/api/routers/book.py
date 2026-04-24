@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 import logging
 from fastapi import (
     APIRouter,
@@ -61,6 +62,8 @@ async def list_books(
     batch_id: Annotated[int, Query(description="Filter by batch ID")],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
+    sort_by: Annotated[TimestampSortField, Query(description="The field to sort_by")] = TimestampSortField.CREATED_AT,
+    sort_order: Annotated[SortOrder, Query(description="The order of sorting (asc / desc)")] = SortOrder.DESC,
     search_query: Annotated[str | None, Query(description="Optional search for title / authors")] = None,
     process_state: Annotated[
         ProcessState | None, Query(description="Filter by task state")
@@ -86,6 +89,8 @@ async def list_books(
         record_state=record_state,
         batch_id=batch_id,
         search_query=search_query,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
 
     return PaginatedBooksResponse(

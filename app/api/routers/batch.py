@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from app.models import BatchState
 from fastapi import APIRouter, Body, Depends, Query, status, Request
 from typing import Annotated
@@ -68,6 +69,8 @@ async def get_batches_paginated(
     filter_owned_by_user: Annotated[bool, Query()] = False,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    sort_by: Annotated[TimestampSortField, Query(description="The field to sort_by")] = TimestampSortField.MODIFIED_AT,
+    sort_order: Annotated[SortOrder, Query(description="The order of sorting (asc / desc)")] = SortOrder.DESC,
 ):
     """
     Retrieve all batches the user has access to.
@@ -81,7 +84,9 @@ async def get_batches_paginated(
         user_id=current_user.id,
         role=current_user.role,
         search_query=search_query,
-        batch_state=batch_state
+        batch_state=batch_state,
+        sort_by=sort_by,
+        sort_order=sort_order
     )
 
     return PaginatedBatchesResponse(

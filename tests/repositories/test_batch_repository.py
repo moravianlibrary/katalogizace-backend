@@ -1,6 +1,7 @@
 import pytest
 from datetime import datetime, timezone
 from app.domain.enums.batch import BatchState
+from app.domain.enums.sort import SortOrder, TimestampSortField
 from app.models.batch import Batch
 from app.models.book import Book
 from app.schemas.batch import BatchCreate, BatchUpdate
@@ -191,6 +192,77 @@ async def test_get_batches_paginated_search_query_applies_before_pagination(
     assert total_count == 1
     assert len(batches) == 1
     assert batches[0][0].id == match.id
+
+
+@pytest.mark.asyncio
+async def test_get_batches_paginated_sorts_by_created_and_modified_timestamps(
+    batch_repository: BatchRepository,
+):
+    oldest_created = await create_batch(
+        batch_repository,
+        BatchCreate(name="batch-old", description="desc"),
+        created_by="user",
+    )
+    middle_created = await create_batch(
+        batch_repository,
+        BatchCreate(name="batch-mid", description="desc"),
+        created_by="user",
+    )
+    newest_created = await create_batch(
+        batch_repository,
+        BatchCreate(name="batch-new", description="desc"),
+        created_by="user",
+    )
+
+    oldest_created.created_at = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    oldest_created.modified_at = datetime(2024, 1, 3, tzinfo=timezone.utc)
+    middle_created.created_at = datetime(2024, 1, 2, tzinfo=timezone.utc)
+    middle_created.modified_at = datetime(2024, 1, 2, tzinfo=timezone.utc)
+    newest_created.created_at = datetime(2024, 1, 3, tzinfo=timezone.utc)
+    newest_created.modified_at = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    await batch_repository.db.commit()
+
+    by_created_desc, _ = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.DESC,
+    )
+    by_created_asc, _ = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.ASC,
+    )
+    by_modified_desc, _ = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        sort_by=TimestampSortField.MODIFIED_AT,
+        sort_order=SortOrder.DESC,
+    )
+    by_modified_asc, _ = await batch_repository.get_batches_paginated(
+        is_admin=True,
+        sort_by=TimestampSortField.MODIFIED_AT,
+        sort_order=SortOrder.ASC,
+    )
+
+    assert [batch.id for batch, _ in by_created_desc] == [
+        newest_created.id,
+        middle_created.id,
+        oldest_created.id,
+    ]
+    assert [batch.id for batch, _ in by_created_asc] == [
+        oldest_created.id,
+        middle_created.id,
+        newest_created.id,
+    ]
+    assert [batch.id for batch, _ in by_modified_desc] == [
+        oldest_created.id,
+        middle_created.id,
+        newest_created.id,
+    ]
+    assert [batch.id for batch, _ in by_modified_asc] == [
+        newest_created.id,
+        middle_created.id,
+        oldest_created.id,
+    ]
 
 
 @pytest.mark.asyncio

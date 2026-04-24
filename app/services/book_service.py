@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from typing import Annotated, Optional
 import asyncio
 from app.core.dependencies import get_s3_client, get_presign_s3_client
@@ -91,7 +92,9 @@ class BookService:
         process_state: Optional[ProcessState] = None,
         record_state: Optional[RecordState] = None,
         batch_id: int | None = None,
-        search_query: str | None = None
+        search_query: str | None = None,
+        sort_by: TimestampSortField = TimestampSortField.CREATED_AT,
+        sort_order: SortOrder = SortOrder.DESC
 
     ) -> tuple[list[BookRecordInfo], int, bool, bool]:
         books, total_count = await self.book_repository.get_books_paginated(
@@ -100,7 +103,9 @@ class BookService:
             batch_id=batch_id,
             process_state=process_state,
             record_state=record_state,
-            search_query=search_query
+            search_query=search_query,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
         has_next = page * page_size < total_count

@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from fastapi import Depends
 from app.core.dependencies import get_db
 from app.models.book import Book
@@ -63,8 +64,25 @@ class BookRepository:
         process_state: ProcessState | None = None,
         record_state: RecordState | None = None,
         batch_id: int | None = None,
-        search_query: str | None = None
+        search_query: str | None = None,
+        sort_by: TimestampSortField = TimestampSortField.CREATED_AT,
+        sort_order: SortOrder = SortOrder.DESC
     ) -> tuple[list[Book], int]:
+
+        sort_by_map = {
+            TimestampSortField.CREATED_AT: { 
+                SortOrder.DESC: Book.created_at.desc,
+                SortOrder.ASC: Book.created_at.asc 
+            },
+            TimestampSortField.MODIFIED_AT: { 
+                SortOrder.DESC: Book.modified_at.desc,
+                SortOrder.ASC: Book.modified_at.asc 
+            },
+        }
+        sort_by_func = sort_by_map[sort_by][sort_order]
+        sort_by_id_map = { SortOrder.ASC: Book.id.asc, SortOrder.DESC: Book.id.desc }
+        sort_by_id_func = sort_by_id_map[sort_order]
+
         query = select(Book)
 
         if process_state is not None:
@@ -85,7 +103,7 @@ class BookRepository:
         total_count_result = await self.db.execute(count_query)
         total_count = total_count_result.scalar()
         query = (
-            query.order_by(Book.created_at.desc(), Book.id.desc())
+            query.order_by(sort_by_func(), sort_by_id_func())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
