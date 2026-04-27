@@ -15,7 +15,7 @@ from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import (
     normalize_series_name_llm,
 )
 from app.schemas.catalogues.anakon import FieldAggregationContext, AggregationItem
-from app.workflows.books.tasks.query_catalogues.query_anakon import anakon_aggregate_field_terms
+from app.catalogue.query_anakon import anakon_aggregate_field_terms
 
 logger = logging.getLogger(__name__)
 

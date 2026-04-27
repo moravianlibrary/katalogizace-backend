@@ -17,8 +17,8 @@ from app.workflows.workflow_services import WorkflowServices
 
 from app.workflows.books.tasks.assign_bib_info.helpers.image_helpers import download_images, get_images_for_extraction
 from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import extract_bib_info
-from app.workflows.books.tasks.assign_bib_info.helpers.MARC_helpers import assign_fields
-from app.workflows.books.tasks.assign_bib_info.helpers.people_fields import assign_name_roles
+from app.MARC.assignment.assign import assign_fields
+from app.MARC.people_f100_700.people import assign_name_roles
 from app.workflows.books.tasks.assign_bib_info.prompt import get_extraction_prompt
 from app.workflows.books.workflow_helpers import _parse_workflow_context
 

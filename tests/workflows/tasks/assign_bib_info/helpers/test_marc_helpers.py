@@ -20,7 +20,18 @@ from app.schemas.workflow.provenance import Stage, Step, StepKind
 from app.schemas.workflow.title_normalization import TitleNormalization
 from app.MARC.country_code_f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
 from app.MARC.series_f490_830 import series as series_module
-from app.workflows.books.tasks.assign_bib_info.helpers import MARC_helpers as mh
+from app.MARC import helpers as marc_helpers_module
+from app.MARC.assignment import assign as assignment_module
+from app.MARC.cataloging_source_f040 import source as source_module
+from app.MARC.content_media_carrier_f336_337_338 import types as types_module
+from app.MARC.control_fields import control as control_module
+from app.MARC.country_code_f044 import field as country_field_module
+from app.MARC.edition_f250 import edition as edition_module
+from app.MARC.language_f041_546 import language as language_module
+from app.MARC.physical_description_f300 import physical as physical_module
+from app.MARC.publication_f264 import publication as publication_module
+from app.MARC.standard_identifiers_f020 import isbn as isbn_module
+from app.MARC.title_f245 import title as title_module
 
 
 def _person(name: str, lemmatized: str, roles: list[Role]) -> ResponsiblePerson:
@@ -46,37 +57,37 @@ def _field(tag: str) -> MARCDataField:
 
 
 def test_assign_f003_control_number_identifier() -> None:
-    field = mh.assign_f003_control_number_identifier("CZ-TEST")
+    field = control_module.assign_f003_control_number_identifier("CZ-TEST")
     assert field.MARC_code == "003"
     assert field.value == "CZ-TEST"
     assert field.stage == Stage.DRAFT
 
 
 def test_assign_f005_current_date_time_shape() -> None:
-    field = mh.assign_f005_current_date_time()
+    field = control_module.assign_f005_current_date_time()
     assert field.MARC_code == "005"
     assert len(field.value) == 16
     assert field.value[14] == "."
 
 
 def test_create_isbn_field() -> None:
-    field = mh.create_isbn_field(" 9788020012345 ")
+    field = isbn_module.create_isbn_field(" 9788020012345 ")
     assert field.MARC_code == "020"
     assert field.candidates[0].MARC_representation.subfields[0].value == "9788020012345"
 
 
 def test_assign_f020_isbn_returns_none_without_isbn() -> None:
-    assert mh.assign_f020_isbn(connection=object(), isbn=None) is None
+    assert isbn_module.assign_f020_isbn(connection=object(), isbn=None) is None
 
 
 def test_assign_f020_isbn_returns_none_for_invalid_isbn(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "validate_isbn", lambda conn, isbn: False)
-    assert mh.assign_f020_isbn(connection=object(), isbn="bad") is None
+    monkeypatch.setattr(isbn_module, "validate_isbn", lambda conn, isbn: False)
+    assert isbn_module.assign_f020_isbn(connection=object(), isbn="bad") is None
 
 
 def test_assign_f020_isbn_returns_field_for_valid_isbn(monkeypatch) -> None:
-    monkeypatch.setattr(mh, "validate_isbn", lambda conn, isbn: True)
-    field = mh.assign_f020_isbn(connection=object(), isbn="9788020012345")
+    monkeypatch.setattr(isbn_module, "validate_isbn", lambda conn, isbn: True)
+    field = isbn_module.assign_f020_isbn(connection=object(), isbn="9788020012345")
     assert field is not None
     assert field.MARC_code == "020"
 
@@ -93,7 +104,7 @@ async def test_assign_f008_control_field_uses_country_code_assignment() -> None:
         places_of_publishing=["V Praze"],
         illustrators=["Someone"],
     )
-    field = await mh.assign_f008_control_field(
+    field = await control_module.assign_f008_control_field(
         extracted_bib_data=extracted,
         country_codes_assignment=country_codes_assignment,
     )
@@ -105,7 +116,7 @@ async def test_assign_f008_control_field_uses_country_code_assignment() -> None:
 
 
 def test_assign_f040_cataloging_source() -> None:
-    field = mh.assign_f040_cataloging_source(" BOA001 ")
+    field = source_module.assign_f040_cataloging_source(" BOA001 ")
     assert field is not None
     assert field.MARC_code == "040"
     values = [sub.value for sub in field.candidates[0].MARC_representation.subfields]
@@ -113,11 +124,11 @@ def test_assign_f040_cataloging_source() -> None:
 
 
 def test_assign_f041_language_returns_none_without_translated_from() -> None:
-    assert mh.assign_f041_language("cze", None) is None
+    assert language_module.assign_f041_language("cze", None) is None
 
 
 def test_assign_f041_language_with_translation() -> None:
-    field = mh.assign_f041_language(" CZE ", " ENG ")
+    field = language_module.assign_f041_language(" CZE ", " ENG ")
     assert field is not None
     assert field.MARC_code == "041"
     subfields = field.candidates[0].MARC_representation.subfields
@@ -126,7 +137,7 @@ def test_assign_f041_language_with_translation() -> None:
 
 @pytest.mark.asyncio
 async def test_assign_f044_country_code_for_multiple_countries() -> None:
-    field = await mh.assign_f044_country_code(
+    field = await country_field_module.assign_f044_country_code(
         country_code_assignments=[
             CountryCodeAssignment(place="Praha", marc_code="xr "),
             CountryCodeAssignment(place="Paris", marc_code="fr "),
@@ -143,7 +154,7 @@ async def test_assign_f044_country_code_for_multiple_countries() -> None:
 
 @pytest.mark.asyncio
 async def test_assign_f044_country_code_returns_none_for_single_country() -> None:
-    field = await mh.assign_f044_country_code(
+    field = await country_field_module.assign_f044_country_code(
         country_code_assignments=[CountryCodeAssignment(place="Praha", marc_code="xr ")],
     )
 
@@ -151,7 +162,7 @@ async def test_assign_f044_country_code_returns_none_for_single_country() -> Non
 
 
 def test_f245_title_responsibility_statement_builds_contributors() -> None:
-    subfield = mh.f245_title_responsibility_statement(
+    subfield = title_module.f245_title_responsibility_statement(
         [
             _person("a", "Author One", [Role.AUTHOR]),
             _person("b", "Editor One", [Role.EDITOR]),
@@ -175,13 +186,13 @@ def test_apply_f245_punctuation_rules() -> None:
         MARCSubfield(code="c", value="author"),
     ]
 
-    mh._apply_f245_punctuation(subfields)
+    title_module._apply_f245_punctuation(subfields)
 
     assert [s.value for s in subfields] == ["The title :", "subtitle /", "author"]
 
 
 def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None:
-    field = mh.assign_f245_title(
+    field = title_module.assign_f245_title(
         title="The Title",
         subtitle="subtitle",
         authors_responsibility_statement=None,
@@ -205,21 +216,21 @@ def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None
 
 
 def test_count_non_ordering_characters() -> None:
-    assert mh.count_non_ordering_characters("The book") == "4"
-    assert mh.count_non_ordering_characters("L'histoire") == "2"
-    assert mh.count_non_ordering_characters("Kniha") == "0"
+    assert marc_helpers_module.count_non_ordering_characters("The book") == "4"
+    assert marc_helpers_module.count_non_ordering_characters("L'histoire") == "2"
+    assert marc_helpers_module.count_non_ordering_characters("Kniha") == "0"
 
 
 def test_assign_f250_edition() -> None:
-    assert mh.assign_f250_edition(None) is None
-    field = mh.assign_f250_edition(" 2. vydání ")
+    assert edition_module.assign_f250_edition(None) is None
+    field = edition_module.assign_f250_edition(" 2. vydání ")
     assert field is not None
     assert field.MARC_code == "250"
     assert field.candidates[0].MARC_representation.subfields[0].value == "2. vydání"
 
 
 def test_f264_publisher_steps_include_normalization_step() -> None:
-    steps = mh.f264_publisher_steps(
+    steps = publication_module.f264_publisher_steps(
         places_of_publishing=["Praha"],
         publishers=["Nakladatele"],
         normalized_publishers=["Nakladatel"],
@@ -233,7 +244,7 @@ def test_f264_publisher_steps_include_normalization_step() -> None:
 
 def test_assign_f264_publisher_returns_none_when_all_inputs_missing() -> None:
     assert (
-        mh.assign_f264_publisher(
+        publication_module.assign_f264_publisher(
             places_of_publishing=None,
             publishers=None,
             year_of_publishing=None,
@@ -245,10 +256,10 @@ def test_assign_f264_publisher_returns_none_when_all_inputs_missing() -> None:
 
 def test_assign_f264_publisher_with_udpipe_normalization(monkeypatch) -> None:
     monkeypatch.setattr(
-        mh, "normalize_name_udpipe", lambda name, service_url: "Nakladatel"
+        publication_module, "normalize_name_udpipe", lambda name, service_url: "Nakladatel"
     )
 
-    field = mh.assign_f264_publisher(
+    field = publication_module.assign_f264_publisher(
         places_of_publishing=["Praha", "Brno"],
         publishers=["Nakladatele"],
         year_of_publishing=2020,
@@ -277,7 +288,7 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
         width=14.0,
     )
 
-    field = await mh.assign_f300_physical_description(
+    field = await physical_module.assign_f300_physical_description(
         physical_description=physical,
         page_types=[],
         illustrated=True,
@@ -307,7 +318,7 @@ async def test_assign_f300_physical_description_adds_warnings_when_values_missin
         width=14.0,
     )
 
-    field = await mh.assign_f300_physical_description(
+    field = await physical_module.assign_f300_physical_description(
         physical_description=physical,
         page_types=[],
         illustrated=False,
@@ -320,9 +331,9 @@ async def test_assign_f300_physical_description_adds_warnings_when_values_missin
 
 
 def test_assign_f336_f337_f338_defaults() -> None:
-    assert mh.assign_f336_content_type().MARC_code == "336"
-    assert mh.assign_f337_media_type().MARC_code == "337"
-    assert mh.assign_f338_carrier_type().MARC_code == "338"
+    assert types_module.assign_f336_content_type().MARC_code == "336"
+    assert types_module.assign_f337_media_type().MARC_code == "337"
+    assert types_module.assign_f338_carrier_type().MARC_code == "338"
 
 
 def test_assign_series_builds_f490_and_f830(monkeypatch) -> None:
@@ -364,13 +375,13 @@ def test_assign_series_builds_f490_and_f830(monkeypatch) -> None:
 
 def test_is_role_present() -> None:
     people = [_person("A", "A", [Role.AUTHOR])]
-    assert mh.is_role_present(people, Role.AUTHOR) is True
-    assert mh.is_role_present(people, Role.EDITOR) is False
+    assert assignment_module.is_role_present(people, Role.AUTHOR) is True
+    assert assignment_module.is_role_present(people, Role.EDITOR) is False
 
 
 def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "normalize_title_llm",
         lambda title, subtitle, original_title, original_subtitle, llm_client, model, language_hint: TitleNormalization(
             title="Normalized",
@@ -388,7 +399,7 @@ def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
         ),
     )
 
-    steps = mh.normalize_title(
+    steps = assignment_module.normalize_title(
         workflow_ctx, llm_client=object(), text_model="text-model"
     )
 
@@ -433,53 +444,53 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         ]
     )
 
-    monkeypatch.setattr(mh, "process_people", process_people_mock)
-    monkeypatch.setattr(mh, "normalize_title", normalize_title_mock)
+    monkeypatch.setattr(assignment_module, "process_people", process_people_mock)
+    monkeypatch.setattr(assignment_module, "normalize_title", normalize_title_mock)
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "assign_f003_control_number_identifier",
         lambda code: MARCControlField(MARC_code="003", value=code, stage=Stage.DRAFT),
     )
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "assign_f005_current_date_time",
         lambda: MARCControlField(
             MARC_code="005", value="20260323000000.0", stage=Stage.DRAFT
         ),
     )
-    monkeypatch.setattr(mh, "assign_f008_control_field", assign_f008_mock)
+    monkeypatch.setattr(assignment_module, "assign_f008_control_field", assign_f008_mock)
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "assign_country_codes",
         lambda places, llm_client, model: country_codes_assignment,
     )
-    monkeypatch.setattr(mh, "assign_f020_isbn", lambda conn, isbn: _field("020"))
+    monkeypatch.setattr(assignment_module, "assign_f020_isbn", lambda conn, isbn: _field("020"))
     monkeypatch.setattr(
-        mh, "assign_f040_cataloging_source", lambda sigla: _field("040")
+        assignment_module, "assign_f040_cataloging_source", lambda sigla: _field("040")
     )
     monkeypatch.setattr(
-        mh, "assign_f041_language", lambda language, translated_from: _field("041")
+        assignment_module, "assign_f041_language", lambda language, translated_from: _field("041")
     )
-    monkeypatch.setattr(mh, "assign_f044_country_code", assign_f044_mock)
+    monkeypatch.setattr(assignment_module, "assign_f044_country_code", assign_f044_mock)
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "assign_f245_title",
         lambda *args, **kwargs: _field("245"),
     )
-    monkeypatch.setattr(mh, "assign_f250_edition", lambda edition: _field("250"))
+    monkeypatch.setattr(assignment_module, "assign_f250_edition", lambda edition: _field("250"))
     monkeypatch.setattr(
-        mh,
+        assignment_module,
         "assign_f264_publisher",
         lambda *args, **kwargs: _field("264"),
     )
-    monkeypatch.setattr(mh, "assign_f336_content_type", lambda: _field("336"))
-    monkeypatch.setattr(mh, "assign_f337_media_type", lambda: _field("337"))
-    monkeypatch.setattr(mh, "assign_f338_carrier_type", lambda: _field("338"))
+    monkeypatch.setattr(assignment_module, "assign_f336_content_type", lambda: _field("336"))
+    monkeypatch.setattr(assignment_module, "assign_f337_media_type", lambda: _field("337"))
+    monkeypatch.setattr(assignment_module, "assign_f338_carrier_type", lambda: _field("338"))
     monkeypatch.setattr(
-        mh, "assign_series", lambda *args, **kwargs: (_field("490"), _field("830"))
+        assignment_module, "assign_series", lambda *args, **kwargs: (_field("490"), _field("830"))
     )
 
-    await mh.assign_fields(
+    await assignment_module.assign_fields(
         workflow_ctx=workflow_ctx,
         SKC_connection=object(),
         library_config=SimpleNamespace(sigla="SIG", MARC_organization_code="ORG"),

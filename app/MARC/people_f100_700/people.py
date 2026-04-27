@@ -1,19 +1,15 @@
-from app.workflows.workflow_services import LLMAdapter
 import logging
 from typing import Callable, Optional
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
-from app.schemas.MARC.fields import (
-    MARCDataField,
-    MARCSubfield,
-    MARCFieldValue,
-    MARCFieldCandidate,
-)
-from app.schemas.workflow.context import WorkflowContext
+
+from app.schemas.MARC.fields import MARCDataField, MARCFieldCandidate, MARCFieldValue, MARCSubfield
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.provenance import Step, StepKind, Stage
+from app.utils import _default_normalizer
 from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import lemmatize_name_llm
 from app.workflows.helpers import NameConverter
-from app.utils import _default_normalizer
+from app.workflows.workflow_services import LLMAdapter
 
 logger = logging.getLogger(__name__)
 

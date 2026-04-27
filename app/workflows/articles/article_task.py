@@ -21,14 +21,15 @@ from app.object_storage.S3Client import S3Client
 from app.schemas.book import BookRecord
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
-from app.workflows.books.tasks.assign_bib_info.helpers.MARC_helpers import (
+from app.MARC.content_media_carrier_f336_337_338.types import (
     assign_f336_content_type,
     assign_f337_media_type,
     assign_f338_carrier_type,
-    assign_f500_note,
+)
+from app.MARC.genre_f655.genre import assign_f655_genre
+from app.MARC.notes_f500_520.notes import assign_f500_note, assign_f520_resume
+from app.MARC.physical_description_f300.physical import (
     assign_f300_illustrated,
-    assign_f520_resume,
-    assign_f655_genre,
 )
 from app.workflows.books.tasks.postprocessing.render import (
     render_MARC_json_candidates,
@@ -43,10 +44,10 @@ from app.schemas.MARC.records import ExistingMARCRecord, ExistingMARCRecordDataF
 from openai.types.chat import (
     ChatCompletionMessageParam,
 )
-from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
+from app.catalogue.query_records_caslin import (
     search_for_existing_records,
 )
-from app.workflows.books.tasks.query_catalogues.query_AUT import (
+from app.catalogue.query_AUT import (
     search_for_geographical_term_AUT,
     search_for_person_AUT,
 )
