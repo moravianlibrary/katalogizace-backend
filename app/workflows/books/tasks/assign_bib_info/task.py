@@ -1,3 +1,4 @@
+from app.catalogue.search import run_record_search, SearchCatalogue
 import asyncio
 import logging
 from datetime import timedelta
@@ -141,9 +142,26 @@ async def transliteration_processing(
     workflow_ctx: WorkflowContext, services: WorkflowServices
 ):
     # Save the non-transliterated MARC view so users can compare both versions.
-    await _store_non_transliterated_record(workflow_ctx, services)
     if not _transliteration_supported(workflow_ctx):
         return
+
+    await _store_non_transliterated_record(workflow_ctx, services)
+    
+    found_non_transliterated_records = await run_record_search(workflow_ctx, services, [SearchCatalogue.RSL01])
+    if found_non_transliterated_records:
+        try:
+            async with services.db_session_scope() as db_services:
+                await db_services.book_service.update_existing_records(
+                    workflow_ctx.book_id, found_non_transliterated_records, append_records=True
+                )
+        except Exception as e:
+            logger.error(
+                "Failed to persist existing records for book %s: %s",
+                workflow_ctx.book_id,
+                e,
+                exc_info=True,
+            )
+            raise
 
     workflow_ctx.raw_extracted_bibliography = transliterate_record(
         workflow_ctx.raw_extracted_bibliography

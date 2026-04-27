@@ -102,6 +102,8 @@ class WorkflowServices:
         """Get ANL connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "ANL")
 
+    def get_RSL_connection(self):
+        return self.connection_pool.get_connection("aleph.rsl.ru", 9909, "rsl01")
 
     def get_MZK01_connection(self):
         """Get MZK01 connection from pool"""

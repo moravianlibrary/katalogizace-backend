@@ -1,7 +1,10 @@
-from app.schemas.workflow.title_normalization import TitleNormalization
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from enum import Enum
 from typing import cast
+
+from app.schemas.workflow.title_normalization import TitleNormalization
+from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.catalogues.authority import Role, ResponsiblePerson
 from app.schemas.workflow.context import WorkflowContext
 from app.workflows.workflow_services import WorkflowServices
@@ -28,6 +31,29 @@ class SearchData:
     title: str | None
     year: int | None
     isbn: str | None
+
+
+class SearchCatalogue(str, Enum):
+    MZK01 = "MZK01"
+    MZK03 = "MZK03"
+    SKC = "SKC"
+    LOC = "LOC"
+    RSL01 = "RSL01"
+    DNB = "DNB"
+    SUDOC = "SUDOC"
+
+
+
+CatalogueSearchFn = Callable[
+    [WorkflowServices, SearchData], Awaitable[list[ExistingMARCRecord]]
+]
+
+
+@dataclass(frozen=True)
+class CatalogueSearchSpec:
+    name: SearchCatalogue
+    search: CatalogueSearchFn
+
 
 async def search_with_timeout(search_func, timeout: int = 60):
     loop = asyncio.get_event_loop()
@@ -56,138 +82,252 @@ def get_title_for_search(
     return None
 
 
+async def search_skc_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year, isbn = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+        search_data.isbn,
+    )
+
+    def search_skc():
+        with services.get_SKC_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, isbn, source="SKC"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_skc,
+            max_retries=3,
+            operation_name=f"SKC search for '{title}'",
+        ),
+        timeout=30,
+    )
+
+
+async def search_mzk01_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year, isbn = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+        search_data.isbn,
+    )
+
+    def search_mzk01():
+        with services.get_MZK01_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, isbn, source="MZK01"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_mzk01,
+            max_retries=3,
+            operation_name=f"MZK01 search for '{title}'",
+        ),
+        timeout=30,
+    )
+
+
+async def search_mzk03_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year, isbn = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+        search_data.isbn,
+    )
+
+    def search_mzk03():
+        with services.get_MZK03_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, isbn, source="MZK03"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_mzk03,
+            max_retries=3,
+            operation_name=f"MZK03 search for '{title}'",
+        ),
+        timeout=30,
+    )
+
+
+async def search_loc_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+    )
+
+    def search_loc():
+        with services.get_LOC_connection() as conn:
+            return search_for_existing_records_LOC(
+                conn, title, authors, year, source="Library of Congress"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_loc,
+            max_retries=3,
+            operation_name=f"LOC search for '{title}'",
+        ),
+        timeout=30,
+    )
+
+
+async def search_rsl_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+    )
+
+    def search_rsl():
+        with services.get_RSL_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, source="RSL01"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_rsl,
+            max_retries=3,
+            operation_name=f"RSL01 search for {title}",
+        )
+    )
+
+
+async def search_dnb_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    # DNB uses SRU.
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_DNB(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+        ),
+        timeout=30,
+    )
+
+
+async def search_sudoc_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+    )
+
+    def search_sudoc():
+        with services.get_SUDOC_connection() as conn:
+            return search_for_existing_records_SUDOC(
+                conn, title, authors, year, source="SUDOC"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_sudoc,
+            max_retries=3,
+            operation_name=f"SUDOC search for '{title}'",
+        ),
+        timeout=30,
+    )
+
+
+CATALOGUE_SEARCH_SPECS: dict[SearchCatalogue, CatalogueSearchSpec] = {
+    SearchCatalogue.MZK01: CatalogueSearchSpec(
+        SearchCatalogue.MZK01, search_mzk01_async
+    ),
+    SearchCatalogue.MZK03: CatalogueSearchSpec(
+        SearchCatalogue.MZK03, search_mzk03_async
+    ),
+    SearchCatalogue.SKC: CatalogueSearchSpec(SearchCatalogue.SKC, search_skc_async),
+    SearchCatalogue.LOC: CatalogueSearchSpec(SearchCatalogue.LOC, search_loc_async),
+    SearchCatalogue.RSL01: CatalogueSearchSpec(SearchCatalogue.RSL01, search_rsl_async),
+    SearchCatalogue.DNB: CatalogueSearchSpec(SearchCatalogue.DNB, search_dnb_async),
+    SearchCatalogue.SUDOC: CatalogueSearchSpec(
+        SearchCatalogue.SUDOC, search_sudoc_async
+    ),
+}
+
+DEFAULT_SEARCH_CATALOGUES = (
+    SearchCatalogue.MZK01,
+    SearchCatalogue.MZK03,
+    SearchCatalogue.SKC,
+    SearchCatalogue.LOC,
+    SearchCatalogue.RSL01,
+    SearchCatalogue.DNB,
+    SearchCatalogue.SUDOC,
+)
+
+
+def _resolve_catalogue_search_specs(
+    catalogues: Iterable[SearchCatalogue],
+) -> list[CatalogueSearchSpec]:
+    return [
+        CATALOGUE_SEARCH_SPECS[SearchCatalogue(catalogue)] for catalogue in catalogues
+    ]
+
+
 async def search_multiple_catalogues(
     services: WorkflowServices,
-    search_data: SearchData 
+    search_data: SearchData,
+    catalogues: Iterable[SearchCatalogue] = DEFAULT_SEARCH_CATALOGUES,
 ) -> list[ExistingMARCRecord]:
     """
-    Search for existing records across multiple library catalogs concurrently.
+    Search for existing records across selected library catalogs concurrently.
 
     Args:
         services: WorkflowServices instance with Z39.50 connections
-        title: Book title to search for
-        authors: List of author names
-        year: Year of publication
-        isbn: ISBN number
+        search_data: Normalized bibliographic data to search by
+        catalogues: Catalogue identifiers to search. Defaults to all supported catalogues.
 
     Returns:
-        List of all matching records from all catalogs
+        List of all matching records from all searched catalogues
     """
     all_existing_records: list[ExistingMARCRecord] = []
-    title, authors, year, isbn = search_data.title, search_data.author_names, search_data.year, search_data.isbn
-
-    async def search_skc_async():
-        def search_skc():
-            with services.get_SKC_connection() as conn:
-                return search_for_existing_records(
-                    conn, title, authors, year, isbn, source="SKC"
-                )
-
-        return await search_with_timeout(
-            lambda: services.with_z3950_retry(
-                search_skc,
-                max_retries=3,
-                operation_name=f"SKC search for '{title}'",
-            ),
-            timeout=30,
-        )
-
-    async def search_MZK01_async():
-        def search_MZK01():
-            with services.get_MZK01_connection() as conn:
-                return search_for_existing_records(
-                    conn, title, authors, year, isbn, source="MZK01"
-                )
-
-        return await search_with_timeout(
-            lambda: services.with_z3950_retry(
-                search_MZK01,
-                max_retries=3,
-                operation_name=f"MZK01 search for '{title}'",
-            ),
-            timeout=30,
-        )
-
-    async def search_MZK03_async():
-        def search_MZK03():
-            with services.get_MZK03_connection() as conn:
-                return search_for_existing_records(
-                    conn, title, authors, year, isbn, source="MZK03"
-                )
-
-        return await search_with_timeout(
-            lambda: services.with_z3950_retry(
-                search_MZK03,
-                max_retries=3,
-                operation_name=f"MZK03 search for '{title}'",
-            ),
-            timeout=30,
-        )
-
-    async def search_loc_async():
-        def search_loc():
-            with services.get_LOC_connection() as conn:
-                return search_for_existing_records_LOC(
-                    conn, title, authors, year, source="Library of Congress"
-                )
-
-        return await search_with_timeout(
-            lambda: services.with_z3950_retry(
-                search_loc,
-                max_retries=3,
-                operation_name=f"LOC search for '{title}'",
-            ),
-            timeout=30,
-        )
-
-    async def search_dnb_async():
-        # DNB uses SRU
-        return await search_with_timeout(
-            lambda: search_for_existing_records_all_DNB(title, authors, year),
-            timeout=30,
-        )
-
-    async def search_sudoc_async():
-        def search_sudoc():
-            with services.get_SUDOC_connection() as conn:
-                return search_for_existing_records_SUDOC(
-                    conn, title, authors, year, source="SUDOC"
-                )
-
-        return await search_with_timeout(
-            lambda: services.with_z3950_retry(
-                search_sudoc,
-                max_retries=3,
-                operation_name=f"SUDOC search for '{title}'",
-            ),
-            timeout=30,
-        )
+    search_specs = _resolve_catalogue_search_specs(catalogues)
 
     results = await asyncio.gather(
-        search_MZK01_async(),
-        search_MZK03_async(),
-        search_skc_async(),
-        search_loc_async(),
-        search_dnb_async(),
-        search_sudoc_async(),
+        *(spec.search(services, search_data) for spec in search_specs),
         return_exceptions=True,
     )
 
-    catalog_names = ["MZK01", "MZK03", "SKC", "LOC", "DNB", "SUDOC"]
-    for catalog_name, records in zip(catalog_names, results):
+    for spec, records in zip(search_specs, results):
         if isinstance(records, Exception):
-            logger.error(f"Error searching {catalog_name}: {records}", exc_info=records)
+            logger.error(
+                f"Error searching {spec.name.value}: {records}", exc_info=records
+            )
         elif isinstance(records, list) and records:
             records_list = cast(list[ExistingMARCRecord], records)
-            logger.info(f"Found {len(records_list)} records in {catalog_name}")
+            logger.info(f"Found {len(records_list)} records in {spec.name.value}")
             all_existing_records.extend(records_list)
 
     logger.info(
         f"Found {len(all_existing_records)} total existing book records across all catalogs"
     )
     return all_existing_records
-
-
 
 def get_info_for_search(
     normalized_title_info: TitleNormalization | None,
@@ -215,6 +355,7 @@ def get_info_for_search(
 async def run_record_search(
     workflow_ctx: WorkflowContext,
     services: WorkflowServices,
+    catalogues: Iterable[SearchCatalogue] = DEFAULT_SEARCH_CATALOGUES,
 ) -> list[ExistingMARCRecord]:
     search_data = get_info_for_search(
         workflow_ctx.normalized_title_info,
@@ -227,7 +368,7 @@ async def run_record_search(
     )
     existing_records: list[ExistingMARCRecord] = []
     try:
-        existing_records = await search_multiple_catalogues(services, search_data)
+        existing_records = await search_multiple_catalogues(services, search_data, catalogues=catalogues)
         if len(existing_records) == 0:
             search_title = workflow_ctx.raw_extracted_bibliography.title
             search_subtitle = workflow_ctx.raw_extracted_bibliography.subtitle
@@ -252,7 +393,7 @@ async def run_record_search(
                     isbn=search_data.isbn,
                 )
                 existing_records = await search_multiple_catalogues(
-                    services, search_data_without_subtitle
+                    services, search_data_without_subtitle, catalogues=catalogues
                 )
     except Exception as e:
         logger.error(
