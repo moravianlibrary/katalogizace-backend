@@ -17,7 +17,7 @@ from app.catalogue.query_SUDOC import (
 )
 from app.catalogue.query_records_caslin import search_for_existing_records
 from app.catalogue.query_LOC import search_for_existing_records_LOC
-from app.catalogue.query_DNB import search_for_existing_records_all_DNB
+from app.catalogue.query_SRU import search_for_existing_records_all_SRU
 
 
 LEV_MIN = 0.65
@@ -40,7 +40,10 @@ class SearchCatalogue(str, Enum):
     LOC = "LOC"
     RSL01 = "RSL01"
     DNB = "DNB"
+    BL = "BL" # British Library
+    MIT = "MIT"
     SUDOC = "SUDOC"
+    MOKKA = "MOKKA"
 
 
 
@@ -213,6 +216,31 @@ async def search_rsl_async(
         )
     )
 
+async def search_mokka_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+    )
+
+    def search_mokka():
+        with services.get_MOKKA_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, source="Hungarian Common Catalogue (MOKKA)"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_mokka,
+            max_retries=3,
+            operation_name=f"MOKKA search for {title}",
+        )
+    )
+
+
 
 async def search_dnb_async(
     services: WorkflowServices,
@@ -220,13 +248,63 @@ async def search_dnb_async(
 ) -> list[ExistingMARCRecord]:
     # DNB uses SRU.
     return await search_with_timeout(
-        lambda: search_for_existing_records_all_DNB(
+        lambda: search_for_existing_records_all_SRU(
             search_data.title,
             search_data.author_names,
             search_data.year,
+            source="DNB",
+            base_url="https://services.dnb.de/sru/dnb"
         ),
         timeout=30,
     )
+
+async def search_british_library_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    # British Library exposes Alma SRU with Alma indexes and marcxml records.
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="British Library Integrated Catalogue",
+            base_url="https://eu06.alma.exlibrisgroup.com/view/sru/44BL_MAIN",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+async def search_MIT_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    # MIT exposes Alma SRU with Alma indexes and marcxml records.
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="MIT",
+            base_url="https://mit.alma.exlibrisgroup.com/view/sru/01MIT_INST",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+
+
+
 
 
 async def search_sudoc_async(
@@ -266,9 +344,12 @@ CATALOGUE_SEARCH_SPECS: dict[SearchCatalogue, CatalogueSearchSpec] = {
     SearchCatalogue.LOC: CatalogueSearchSpec(SearchCatalogue.LOC, search_loc_async),
     SearchCatalogue.RSL01: CatalogueSearchSpec(SearchCatalogue.RSL01, search_rsl_async),
     SearchCatalogue.DNB: CatalogueSearchSpec(SearchCatalogue.DNB, search_dnb_async),
+    SearchCatalogue.BL: CatalogueSearchSpec(SearchCatalogue.BL, search_british_library_async),
+    SearchCatalogue.MIT: CatalogueSearchSpec(SearchCatalogue.MIT, search_MIT_async),
     SearchCatalogue.SUDOC: CatalogueSearchSpec(
         SearchCatalogue.SUDOC, search_sudoc_async
     ),
+    SearchCatalogue.MOKKA: CatalogueSearchSpec(SearchCatalogue.MOKKA, search_mokka_async)
 }
 
 DEFAULT_SEARCH_CATALOGUES = (
@@ -278,7 +359,10 @@ DEFAULT_SEARCH_CATALOGUES = (
     SearchCatalogue.LOC,
     SearchCatalogue.RSL01,
     SearchCatalogue.DNB,
+    SearchCatalogue.BL,
+    SearchCatalogue.MIT,
     SearchCatalogue.SUDOC,
+    SearchCatalogue.MOKKA,
 )
 
 

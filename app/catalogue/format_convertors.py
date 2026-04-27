@@ -212,8 +212,6 @@ def convert_MARCxml_to_existing_record_model(
         "data_fields": data_fields,
     }
 
-    if quality_assessment:
-        rec["quality_assessment"] = quality_assessment.score
-
     existing_record = ExistingMARCRecord.model_validate(rec)
+    existing_record.quality_assessment = quality_assessment.score if quality_assessment is not None else None
     return existing_record

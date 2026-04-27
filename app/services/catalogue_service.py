@@ -19,8 +19,8 @@ from app.catalogue.query_AUT import (
     search_aut_by_id,
     search_for_person_AUT_paginated,
 )
-from app.catalogue.query_DNB import (
-    search_for_existing_records_DNB_paginated,
+from app.catalogue.query_SRU import (
+    search_for_existing_records_SRU_paginated,
 )
 from app.catalogue.query_LOC import (
     search_for_existing_records_LOC_paginated,
@@ -95,7 +95,7 @@ _BIBLIOGRAPHIC_SEARCH_HANDLERS: dict[
     BibliographicProvider.LOC: ("LOC", search_for_existing_records_LOC_paginated, True),
     BibliographicProvider.DNB: (
         "DNB",
-        search_for_existing_records_DNB_paginated,
+        search_for_existing_records_SRU_paginated,
         False,  # DNB does not use z39.50 but SRU
     ),
     BibliographicProvider.SUDOC: (

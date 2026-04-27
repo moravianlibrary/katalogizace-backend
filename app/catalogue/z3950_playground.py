@@ -11,8 +11,8 @@ RecordDict = Dict[str, Any]
 
 
 
-conn = zoom.Connection("z3950.gbv.de/gvk", 210)
-conn.databaseName = "gvk"
+conn = zoom.Connection("z3950.mokka.hu", 2210)
+conn.databaseName = "MOKKA"
 
 from app.catalogue.z39_50_helpers import (
     configure_utf8_connection,

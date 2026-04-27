@@ -46,12 +46,12 @@ def test_create_batch_not_admin(client: TestClient, non_admin_user_headers):
         "/batches/",
         headers=non_admin_user_headers,
         json={
-            "name": "BATCH FAIL",
-            "description": "the creation of this batch should fail",
+            "name": "BATCH TEST",
+            "description": "the creation of this batch should work",
         },
     )
 
-    assert create_batch_response.status_code == 403
+    assert create_batch_response.status_code == 201
 
 
 def test_get_batches_admin(

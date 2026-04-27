@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.domain.enums.batch import BatchState
+from app.domain.enums.sort import SortOrder, TimestampSortField
 from app.domain.enums.user import UserPermission, UserRole
 from app.exceptions import BatchCreationError, BatchNotFoundError
 from app.schemas.batch import BatchCreate, BatchUpdate
@@ -205,6 +206,8 @@ async def test_get_batches_paginated_builds_permissions_and_pagination_flags_for
         is_admin=True,
         search_query=None,
         batch_state=None,
+        sort_by=TimestampSortField.MODIFIED_AT,
+        sort_order=SortOrder.DESC,
     )
     membership_repo.get_user_batches_permissions.assert_awaited_once_with(
         15,

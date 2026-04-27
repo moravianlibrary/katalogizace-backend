@@ -8,6 +8,7 @@ from botocore.exceptions import ClientError
 from starlette.datastructures import UploadFile
 
 from app.domain.enums.image import PageType
+from app.domain.enums.sort import SortOrder, TimestampSortField
 from app.domain.enums.workflow import ProcessState, RecordState
 from app.exceptions import (
     BatchNotFoundError,
@@ -142,6 +143,8 @@ async def test_get_books_paginated_returns_book_infos_and_pagination_flags(
         process_state=ProcessState.CREATED,
         record_state=RecordState.NEW,
         search_query=None,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.DESC,
     )
 
 

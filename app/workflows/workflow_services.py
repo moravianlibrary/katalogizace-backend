@@ -90,6 +90,10 @@ class WorkflowServices:
         """Close shared resources"""
         self.connection_pool.close_all()
 
+    def get_MOKKA_connection(self):
+        """GET MOKKA (Hungarian Common Catalogue) connection from the pool"""
+        return self.connection_pool.get_connection("z3950.mokka.hu", 2210, "MOKKA")
+
     def get_AUT_connection(self):
         """Get AUT connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "AUT")

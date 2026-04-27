@@ -8,6 +8,7 @@ import pytest
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
+from app.domain.enums.sort import SortOrder, TimestampSortField
 from app.domain.enums.user import UserRole
 from app.domain.enums.workflow import ProcessState, RecordState
 from app.exceptions import ImageIDNotFoundInBook, ImageTooLargeError
@@ -177,6 +178,8 @@ def test_list_books_uses_filters_and_returns_paginated_data(mocked_book_router):
         record_state=RecordState.NEW,
         batch_id=7,
         search_query=None,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.DESC,
     )
 
 
