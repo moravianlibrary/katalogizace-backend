@@ -5,7 +5,7 @@ from fastapi.security import (
     HTTPBearer,
     OAuth2PasswordBearer,
 )
-from app.workflows.books.tasks.query_catalogues.z39_50_helpers import (
+from app.catalogue.z39_50_helpers import (
     configure_utf8_connection,
 )
 from PyZ3950.zoom import Connection

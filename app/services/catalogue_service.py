@@ -14,31 +14,31 @@ from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
 
 from app.schemas.MARC.records import ExistingMARCRecord
-from app.workflows.books.tasks.query_catalogues.query_AUT import (
+from app.catalogue.query_AUT import (
     filter_people_records_100_a,
     search_aut_by_id,
     search_for_person_AUT_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_DNB import (
+from app.catalogue.query_DNB import (
     search_for_existing_records_DNB_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_LOC import (
+from app.catalogue.query_LOC import (
     search_for_existing_records_LOC_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_NKC import (
+from app.catalogue.query_NKC import (
     search_for_existing_records_NKC_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_aleph_common import (
+from app.catalogue.query_aleph_common import (
     search_by_record_id,
 )
-from app.workflows.books.tasks.query_catalogues.query_records_caslin import (
+from app.catalogue.query_records_caslin import (
     search_by_SYS,
     search_for_existing_records_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_SUDOC import (
+from app.catalogue.query_SUDOC import (
     search_for_existing_records_SUDOC_paginated,
 )
-from app.workflows.books.tasks.query_catalogues.query_anakon import (
+from app.catalogue.query_anakon import (
     AnakonRequestError,
     anakon_search_autocomplete,
     anakon_search_dictionary_autocomplete,
