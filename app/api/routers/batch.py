@@ -35,7 +35,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 @router.post(
     "/",
     response_model=BatchInfo,
-    dependencies=[Depends(require_role(UserRole.ADMIN))],
+    dependencies=[Depends(require_role(UserRole.USER))],
     status_code=status.HTTP_201_CREATED,
 )
 
