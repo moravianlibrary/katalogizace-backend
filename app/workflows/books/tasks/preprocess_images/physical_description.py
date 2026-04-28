@@ -1,7 +1,7 @@
+from app.workflows.workflow_services import LLMAdapter
 from app.schemas.workflow.image import BookImage
 from app.utils import encode_image
 from PIL import Image
-from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam
 from app.schemas.workflow.physical_description import (
     PhysicalDescription,
@@ -47,7 +47,7 @@ def extract_physical_description(
     page_types: list[BookImage],
     classification_image_ids: list[int],
     fiducial_image: Image.Image | None,
-    llm_client: LLMClient,
+    llm_client: LLMAdapter,
     model: str,
 ) -> tuple[PhysicalDescription, Image.Image | None]:
     last_numbered_page = get_last_numbered_page_name(page_types)

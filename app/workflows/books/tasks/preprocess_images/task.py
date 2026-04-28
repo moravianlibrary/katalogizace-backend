@@ -299,7 +299,7 @@ def create_workflow_context(
         images=book_image_types,
         physical_description=physical_description,
         raw_extracted_bibliography=BibliographyRecord(),
-        fields=dict(),
+        data_fields=dict(),
     )
 
 
