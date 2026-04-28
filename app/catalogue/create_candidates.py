@@ -415,7 +415,9 @@ def add_person_candidates(
     )
     # Step 5: Filter candidates
     filtered_candidates = filter_candidates(
-        inverted_person_name, extracted_bib_data.year_of_publishing, all_candidates
+        inverted_person_name,
+        extracted_bib_data.first_year_of_publishing(),
+        all_candidates,
     )
     logger.info(f"Total AUT candidates after filtering: {len(filtered_candidates)}")
 

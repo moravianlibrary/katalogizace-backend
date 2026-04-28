@@ -13,7 +13,11 @@ from app.schemas.MARC.fields import (
 )
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.catalogues.anakon import AggregationItem
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.domain.bibliography_extraction import (
+    BibliographyRecord,
+    PublishingGroup,
+    PublishingInfo,
+)
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Stage, Step, StepKind
@@ -100,8 +104,12 @@ async def test_assign_f008_control_field_uses_country_code_assignment() -> None:
 
     extracted = BibliographyRecord(
         language="CZE",
-        year_of_publishing=2024,
-        places_of_publishing=["V Praze"],
+        publishing_info=[
+            PublishingInfo(
+                groups=[PublishingGroup(places_of_publishing=["V Praze"])],
+                year_of_publishing="2024",
+            )
+        ],
         illustrators=["Someone"],
     )
     field = await control_module.assign_f008_control_field(
@@ -229,50 +237,130 @@ def test_assign_f250_edition() -> None:
     assert field.candidates[0].MARC_representation.subfields[0].value == "2. vydání"
 
 
-def test_f264_publisher_steps_include_normalization_step() -> None:
+def test_f264_publisher_steps_include_extraction_and_assignment_steps() -> None:
     steps = publication_module.f264_publisher_steps(
-        places_of_publishing=["Praha"],
-        publishers=["Nakladatele"],
-        normalized_publishers=["Nakladatel"],
-        year_of_publishing=2020,
+        PublishingInfo(
+            groups=[
+                PublishingGroup(
+                    places_of_publishing=["Praha"],
+                    publisher_names=["Nakladatele"],
+                )
+            ],
+            year_of_publishing="2020",
+        )
     )
     kinds = [s.kind for s in steps]
     assert StepKind.EXTRACTION in kinds
-    assert StepKind.NORMALIZATION in kinds
     assert StepKind.ASSIGNMENT in kinds
 
 
-def test_assign_f264_publisher_returns_none_when_all_inputs_missing() -> None:
-    assert (
-        publication_module.assign_f264_publisher(
-            places_of_publishing=None,
-            publishers=None,
-            year_of_publishing=None,
-            udpipe_service_url="http://udpipe",
-        )
-        is None
+def test_assign_f264_publisher_returns_empty_list_when_all_inputs_missing() -> None:
+    assert publication_module.assign_f264_publisher(
+        publishing_info=[],
+    ) == []
+
+
+def test_assign_f264_publisher_returns_repeatable_fields() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[PublishingGroup(places_of_publishing=["Praha"])],
+                year_of_publishing="2020",
+            ),
+            PublishingInfo(
+                groups=[PublishingGroup(places_of_publishing=["Brno"])],
+                year_of_publishing="2021",
+            ),
+        ],
     )
 
+    assert len(fields) == 2
+    assert [
+        [(s.code, s.value) for s in field.candidates[0].MARC_representation.subfields]
+        for field in fields
+    ] == [
+        [("a", "Praha :"), ("c", "2020")],
+        [("a", "Brno :"), ("c", "2021")],
+    ]
 
-def test_assign_f264_publisher_with_udpipe_normalization(monkeypatch) -> None:
-    monkeypatch.setattr(
-        publication_module, "normalize_name_udpipe", lambda name, service_url: "Nakladatel"
+
+def test_assign_f264_publisher_uses_extracted_publisher_text() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[
+                    PublishingGroup(
+                        places_of_publishing=["Praha"],
+                        publisher_names=["Nakladatele"],
+                    )
+                ],
+                year_of_publishing="2020",
+            )
+        ],
     )
 
-    field = publication_module.assign_f264_publisher(
-        places_of_publishing=["Praha", "Brno"],
-        publishers=["Nakladatele"],
-        year_of_publishing=2020,
-        udpipe_service_url="http://udpipe",
-    )
-
-    assert field is not None
+    assert len(fields) == 1
+    field = fields[0]
     subfields = field.candidates[0].MARC_representation.subfields
     assert [(s.code, s.value) for s in subfields] == [
-        ("a", "Praha ;"),
-        ("a", "Brno :"),
-        ("b", "Nakladatel,"),
+        ("a", "Praha :"),
+        ("b", "Nakladatele,"),
         ("c", "2020"),
+    ]
+
+
+def test_assign_f264_publisher_groups_multiple_places_for_single_publisher(
+) -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[
+                    PublishingGroup(
+                        places_of_publishing=["Kassel", "Praha"],
+                        publisher_names=["Bärenreiter"],
+                    )
+                ],
+                year_of_publishing="2001",
+            )
+        ],
+    )
+
+    subfields = fields[0].candidates[0].MARC_representation.subfields
+    assert [(s.code, s.value) for s in subfields] == [
+        ("a", "Kassel ;"),
+        ("a", "Praha :"),
+        ("b", "Bärenreiter,"),
+        ("c", "2001"),
+    ]
+
+
+def test_assign_f264_publisher_groups_multiple_places_and_publishers() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[
+                    PublishingGroup(
+                        places_of_publishing=["Bratislava"],
+                        publisher_names=["Smena"],
+                    ),
+                    PublishingGroup(
+                        places_of_publishing=["[Praha]"],
+                        publisher_names=["Mladá fronta", "Naše vojsko"],
+                    ),
+                ],
+                year_of_publishing="1988",
+            )
+        ],
+    )
+
+    subfields = fields[0].candidates[0].MARC_representation.subfields
+    assert [(s.code, s.value) for s in subfields] == [
+        ("a", "Bratislava :"),
+        ("b", "Smena ;"),
+        ("a", "[Praha] :"),
+        ("b", "Mladá fronta :"),
+        ("b", "Naše vojsko,"),
+        ("c", "1988"),
     ]
 
 
@@ -416,7 +504,14 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
         raw_extracted_bibliography=BibliographyRecord(
             title="T",
             language="cze",
-            places_of_publishing=["Praha", "Paris"],
+            publishing_info=[
+                PublishingInfo(
+                    groups=[
+                        PublishingGroup(places_of_publishing=["Praha"]),
+                        PublishingGroup(places_of_publishing=["Paris"]),
+                    ]
+                )
+            ],
             series="Edice",
         ),
     )
@@ -481,7 +576,7 @@ async def test_assign_fields_wires_individual_helpers(monkeypatch) -> None:
     monkeypatch.setattr(
         assignment_module,
         "assign_f264_publisher",
-        lambda *args, **kwargs: _field("264"),
+        lambda *args, **kwargs: [_field("264")],
     )
     monkeypatch.setattr(assignment_module, "assign_f336_content_type", lambda: _field("336"))
     monkeypatch.setattr(assignment_module, "assign_f337_media_type", lambda: _field("337"))

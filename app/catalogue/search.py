@@ -431,7 +431,7 @@ def get_info_for_search(
         search_title = normalized_title_info.title
         search_subtitle = normalized_title_info.subtitle
     title = get_title_for_search(search_title, search_subtitle, extracted_bib_data)
-    year = extracted_bib_data.year_of_publishing
+    year = extracted_bib_data.first_year_of_publishing()
     isbn = extracted_bib_data.isbn
 
     return SearchData(authors_names, title, year, isbn)

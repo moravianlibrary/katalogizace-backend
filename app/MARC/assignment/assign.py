@@ -93,7 +93,9 @@ async def assign_fields(
     extracted_bibliography_data = workflow_ctx.raw_extracted_bibliography
     steps_title_normalization = normalize_title(workflow_ctx, llm_client, text_model)
 
-    country_codes_assignment = assign_country_codes(extracted_bibliography_data.places_of_publishing, llm_client, text_model)
+    country_codes_assignment = assign_country_codes(
+        extracted_bibliography_data.publishing_places(), llm_client, text_model
+    )
 
     f003 = assign_f003_control_number_identifier(library_config.MARC_organization_code)
     if f003 is not None:
@@ -153,16 +155,11 @@ async def assign_fields(
     if f250 is not None:
         workflow_ctx.data_fields.setdefault("250", []).append(f250)
 
-    f264 = assign_f264_publisher(
-        extracted_bibliography_data.places_of_publishing,
-        extracted_bibliography_data.publishers,
-        extracted_bibliography_data.year_of_publishing,
-        udpipe_service_url,
-        llm_client,
-        text_model,
+    f264_fields = assign_f264_publisher(
+        extracted_bibliography_data.publishing_info,
     )
-    if f264 is not None:
-        workflow_ctx.data_fields.setdefault("264", []).append(f264)
+    if f264_fields:
+        workflow_ctx.data_fields.setdefault("264", []).extend(f264_fields)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
     page_types = [image.page_type for image in workflow_ctx.images if image.page_type is not None]

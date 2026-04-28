@@ -106,7 +106,7 @@ async def _apply_extracted_bibliography(
             input.book_id,
             extracted_bibliography_data.title,
             extracted_bibliography_data.authors,
-            extracted_bibliography_data.year_of_publishing,
+            extracted_bibliography_data.first_year_of_publishing(),
         )
         await _assign_people_and_fields(
             workflow_ctx,

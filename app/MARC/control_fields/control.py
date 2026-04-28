@@ -72,12 +72,11 @@ async def assign_f008_control_field(
     if extracted_bib_data.illustrators:
         illustrations = "a"
 
+    year_of_publishing = extracted_bib_data.first_year_of_publishing()
     field_008 = MARC008Field(
         date_type="s",
         date_entered=datetime.now().strftime("%y%m%d"),
-        date1=str(extracted_bib_data.year_of_publishing)
-        if extracted_bib_data.year_of_publishing
-        else None,
+        date1=str(year_of_publishing) if year_of_publishing else None,
         place_of_publication=place_code,
         illustrations=illustrations,
         target_audience=" ",

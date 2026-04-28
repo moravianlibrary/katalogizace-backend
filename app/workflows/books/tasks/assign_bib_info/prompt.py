@@ -1,4 +1,3 @@
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
 
 
 def get_extraction_prompt() -> str:
@@ -9,22 +8,24 @@ def get_extraction_prompt() -> str:
     3. **original title**: The original title of the book if it is a translation
     4. **original subtitle**: The original subtitle of the book if it is a translation
     5. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Remove prefixes like "by" or "written by" or "von" (unless they are essential part of the name).
-    6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, prepositions (keep e.g "written by", "von", or "by") etc. exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not add other contributors such as illustrators or translators as they will be added separately.
-    7. **places of publishing**: City names only (not full address) exactly as they appear (including prepositions if present, e.g. "V Praze"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York". 
-    8. **year of publishing**: Four-digit year only (e.g., 1971, not "©1971" or "c1971")
-    9. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
-    10. **series**: The book series.
-    11. **volume**: The volume number if the book is part of a multi-volume work or series.
-    12. **publishers**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work.
-    13. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
-    14. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
-    15. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
-    16. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    17. **language**: The language of the book. Use ISO 639 three-letter lowercase abbreviation.
-    18. **translated_from**: The original language of the book. Only applicable if the book is translated.
-    19. **isbn**: ISBN identifier if present.
-    20. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
-    21. **script system**: The writing system (alphabet) used in the work. Needed for the decision if the record needs to be transliterated to latin system.
+    6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, translators, editors etc. with prepositions (keep e.g "written by", "translated by", "von", or "by") exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not include publishing information. Separate multiple responsibility roles with semicolon.
+    7. **publishing_info**: Publication statement object(s). Each object becomes one MARC 264 field and should contain:
+        - **groups**: One or more place/publisher groups. Use one group when multiple places share the same publisher, e.g. "Kassel ; Praha : Bärenreiter". Use multiple groups when different places have different publishers, e.g. "Bratislava : Smena ; [Praha] : Mladá fronta".
+            - **places_of_publishing**: City name(s) only (not full address) exactly as they appear (including prepositions or brackets if present, e.g. "V Praze", "[Praha]"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York".
+            - **publisher_names**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work. Use "[nakladatel není známý]" if the publisher is explicitly unknown.
+        - **year_of_publishing**: Publication date string as it should appear in MARC 264$c, preserving brackets, ranges, uncertainty, or source wording when present (e.g. "1971", "[2002]", "1961-1992", "[2001 nebo 2002]", "2018/2019").
+    8. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
+    9. **series**: The book series.
+    10. **volume**: The volume number if the book is part of a multi-volume work or series.
+    11. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
+    12. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
+    13. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
+    14. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
+    15. **language**: The language of the book. Use ISO 639 three-letter lowercase abbreviation.
+    16. **translated_from**: The original language of the book. Only applicable if the book is translated.
+    17. **isbn**: ISBN identifier if present.
+    18. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
+    19. **script system**: The writing system (alphabet) used in the work. Needed for the decision if the record needs to be transliterated to latin system.
 
     A single person can have multiple roles.
 
@@ -36,52 +37,44 @@ def get_extraction_prompt() -> str:
 
     Ensure your response follows this schema.
 
-    If the given information is not present in the image, assign null value to that field. 
+    If a scalar field is not present in the image, assign null value to that field.
+    If a list field has no values, assign an empty list [].
+    If no publication statement is present, assign [] to publishing_info.
 
     Do not include any explanations or additional text outside of the JSON structure
     example of output structure:
     {{
         "title": "O LITERÁRNÍ VÝCHOVĚ",
         "subtitle": "(sborník statí)",
-        "original title": null,
-        "original subtitle": null,
+        "original_title": null,
+        "original_subtitle": null,
         "authors": ["John Doe"],
-        "responsibility_statement": "napsal John Doe",
-        "places_of_publishing": ["V Brně"],
-        "year_of_publishing": 1971,
+        "responsibility_statement": "napsal John Doe ; ilustrovala Magdaléna Nováková",
         "edition": "druhé přepracované vydání",
         "series": null,
         "volume": null,
-        "publishers": ["Československý vydavatelský dům"],
-        "translators": null,
+        "publishing_info": [
+            {{
+                "groups": [
+                    {{
+                        "places_of_publishing": ["V Brně"],
+                        "publisher_names": ["Československý vydavatelský dům"]
+                    }}
+                ],
+                "year_of_publishing": "1971"
+            }}
+        ],
+        "translators": [],
         "illustrators": ["Magdaléna Nováková"],
-        "editors": null,
+        "editors": [],
         "compilers": ["Lubomír Novák"],
+        "number_of_pages": null,
         "language": "cze",
         "translated_from": "eng",
         "isbn": null,
         "printing_style": null,
-        "script_system": ScriptSystem.LATIN
+        "script_system": "latin"
 
     }}
-    """
-    return prompt
-
-
-def get_cleaning_prompt(extracted_bibliography: BibliographyRecord) -> str:
-    prompt = f"""
-    Clean up the given bibliography record extracted from book title page so that it can be turned into MARC record later.
-    
-    rules: 
-    - Everything should be in nominative case e.g. authors: ["Jindřicha Nováka"] becomes authors: ["Jindřich Novák"]
-    - Fix spelling mistakes in names.
-    - Keep the casing.
-    - There should not be any prefixes or roles in front of the names (such as "translated by"). 
-    - The places of publishing should be kept as they are.
-
-    return the processed record in the same json format as it is on the input, following this schema, do not include any other text:
-
-    
-    {extracted_bibliography.model_dump_json(indent=2)}
     """
     return prompt
