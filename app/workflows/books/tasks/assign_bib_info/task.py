@@ -36,15 +36,13 @@ async def _resolve_images_for_extraction(
         for img in workflow_ctx.images
         if img.page_type in EXTRACTION_PAGE_TYPES
     ]
-    if images_for_extraction:
-        return images_for_extraction
+    if not images_for_extraction:
+        images_for_extraction = [
+            f"{input.book_id}/processed/{img.image_id}.jpg"
+            for img in workflow_ctx.images
+        ]
+    return images_for_extraction
 
-    return await asyncio.to_thread(
-        services.storage.list_book_images,
-        input.images_bucket,
-        input.book_id,
-        "processed",
-    )
 
 
 async def _extract_raw_bibliography(
@@ -195,6 +193,8 @@ def register(workflow, services: WorkflowServices, parents=None):
         images_for_extraction = await _resolve_images_for_extraction(
             input, workflow_ctx, services
         )
+        if not images_for_extraction:
+            raise FileNotFoundError("No images available for extraction! Failing the workflow")
         logger.info(
             "Found %d processed images for book %s",
             len(images_for_extraction),
