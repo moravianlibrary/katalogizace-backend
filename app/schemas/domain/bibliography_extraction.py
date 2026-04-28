@@ -28,24 +28,11 @@ class PublishingGroup(BaseModel):
     places_of_publishing: list[str] = Field(default_factory=list)
     publisher_names: list[str] = Field(default_factory=list)
 
-    @field_validator("places_of_publishing", "publisher_names", mode="before")
-    @classmethod
-    def none_to_empty_list(cls, value: object) -> object:
-        if value is None:
-            return []
-        return value
 
 
 class PublishingInfo(BaseModel):
     groups: list[PublishingGroup] = Field(default_factory=list)
     year_of_publishing: str | None = None
-
-    @field_validator("groups", mode="before")
-    @classmethod
-    def none_to_empty_list(cls, value: object) -> object:
-        if value is None:
-            return []
-        return value
 
 
 class BibliographyRecord(BaseModel):

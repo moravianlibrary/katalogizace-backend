@@ -9,70 +9,18 @@ from app.schemas.workflow.title_normalization import TitleNormalization
 
 
 def f245_title_responsibility_statement(
-    responsible_persons: list[ResponsiblePerson],
-    authors_responsibility_statement: str | None
-) -> Optional[MARCSubfield]:
+    authors_responsibility_statement: str
+) -> MARCSubfield:
     """
-    Constructs the subfield $c (responsibility statement) for the MARC 245 field based on the list of responsible persons and their roles.
+    Constructs the subfield $c (responsibility statement) for the MARC 245 field.
 
     Args:
-        responsible_persons: List of ResponsiblePerson objects representing the people responsible for the work and their roles.
+        authors_responsibility_statement
     Returns:
-        Optional[MARCSubfield]: A MARCSubfield object for $c with the constructed responsibility statement, or None if there are no responsible persons.
+        MARCSubfield: A MARCSubfield object for $c with the constructed responsibility statement
     """
-    responsibility_parts = []
 
-    if authors_responsibility_statement is not None:
-        responsibility_parts.append(authors_responsibility_statement)
-    else:
-        authors_names = [
-            person.lemmatized_name
-            for person in responsible_persons
-            if Role.AUTHOR in person.roles
-        ]
-        authors_str = ", ".join(authors_names)
-        if authors_str:
-            responsibility_parts.append(authors_str)
-
-    other_contributors = []
-    editors_names = [
-        person.lemmatized_name
-        for person in responsible_persons
-        if Role.EDITOR in person.roles
-    ]
-    editors_str = ", ".join(editors_names)
-    if editors_str:
-        other_contributors.append(
-            f"editor {editors_str}"
-            if len(editors_names) == 1
-            else f"editoři {editors_str}"
-        )
-
-    translators_names = [
-        person.lemmatized_name
-        for person in responsible_persons
-        if Role.TRANSLATOR in person.roles
-    ]
-    translators_str = ", ".join(translators_names)
-    if translators_str:
-        other_contributors.append(f"překlad {translators_str}")
-
-    illustrators_names = [
-        person.lemmatized_name
-        for person in responsible_persons
-        if Role.ILLUSTRATOR in person.roles
-    ]
-    illustrators_str = ", ".join(illustrators_names)
-    if illustrators_str:
-        other_contributors.append(f"ilustrace {illustrators_str}")
-
-    if other_contributors:
-        responsibility_parts.extend(other_contributors)
-
-    if responsibility_parts:
-        responsibility_statement = " ; ".join(responsibility_parts)
-        return MARCSubfield(code="c", value=responsibility_statement)
-    return None
+    return MARCSubfield(code="c", value=authors_responsibility_statement)
 
 
 def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
@@ -212,11 +160,10 @@ def assign_f245_title(
     steps.extend(steps_title_normalization)
     steps.append(step_assignment)
 
-    responsibility_statement_subfield = f245_title_responsibility_statement(
-        responsible_persons,
-        authors_responsibility_statement
-    )
-    if responsibility_statement_subfield:
+    if authors_responsibility_statement:
+        responsibility_statement_subfield = f245_title_responsibility_statement(
+            authors_responsibility_statement
+        )
         subfields.append(responsibility_statement_subfield)
 
     _apply_f245_punctuation(subfields)

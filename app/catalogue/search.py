@@ -466,19 +466,19 @@ async def run_record_search(
                 workflow_ctx.raw_extracted_bibliography,
                 use_subtitle=False,
             )
-            if title_without_subtitle and title_without_subtitle != search_data.title:
-                logger.info(
-                    f"No records found, retrying search without subtitle: title='{title_without_subtitle}' and year"
-                )
-                search_data_without_subtitle = SearchData(
-                    author_names=search_data.author_names,
-                    title=title_without_subtitle,
-                    year=None,
-                    isbn=search_data.isbn,
-                )
-                existing_records = await search_multiple_catalogues(
-                    services, search_data_without_subtitle, catalogues=catalogues
-                )
+            logger.info(
+                f"No records found, retrying search without subtitle: title='{title_without_subtitle}' and year"
+            )
+            search_data_without_subtitle = SearchData(
+                author_names=search_data.author_names,
+                title=title_without_subtitle,
+                year=None,
+                isbn=search_data.isbn,
+            )
+            print(search_data_without_subtitle)
+            existing_records = await search_multiple_catalogues(
+                services, search_data_without_subtitle, catalogues=catalogues
+            )
     except Exception as e:
         logger.error(
             "Catalogue search failed for book %s: %s",

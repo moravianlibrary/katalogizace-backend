@@ -5,8 +5,8 @@ def get_extraction_prompt() -> str:
 
     1. **title**: Extract the complete main title, preserving original capitalization and punctuation. 
     2. **subtitle**: Any secondary title
-    3. **original title**: The original title of the book if it is a translation
-    4. **original subtitle**: The original subtitle of the book if it is a translation
+    3. **original title**: The original title of the book if it is a translation. Include only if the original title is present in the images, do not translate yourself.
+    4. **original subtitle**: The original subtitle of the book if it is a translation. Include only if the original subtitle is present in the images, do not translate yourself.
     5. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Remove prefixes like "by" or "written by" or "von" (unless they are essential part of the name).
     6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, translators, editors etc. with prepositions (keep e.g "written by", "translated by", "von", or "by") exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not include publishing information. Separate multiple responsibility roles with semicolon.
     7. **publishing_info**: Publication statement object(s). Each object becomes one MARC 264 field and should contain:
