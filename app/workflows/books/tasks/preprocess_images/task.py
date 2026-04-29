@@ -13,7 +13,7 @@ from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
 from app.schemas.workflow.image import BookImage, BookImagesClassificationList
 from app.domain.enums.workflow import ProcessState
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.workflows.workflow_services import WorkflowServices
 from app.core.settings import get_common_settings
 
@@ -122,7 +122,7 @@ def parse_image_id(key: str, book_id: int) -> int | None:
 
 def build_fallback_page_types(processed_count: int) -> BookImagesClassificationList:
     return BookImagesClassificationList(
-        image_classification=["Unknown"] * processed_count
+        image_classification=[[ImageCategory.UNKNOWN] for _ in range(processed_count)]
     )
 
 
@@ -164,10 +164,10 @@ async def load_preprocess_setup(
 ) -> PreprocessSetup:
     db_images = await db_services.image_service.get_images_by_book_id(book_id, False)
     db_fiducial_images = [
-        img for img in db_images if img.page_type == PageType.FIDUCIAL
+        img for img in db_images if ImageCategory.FIDUCIAL in img.page_categories
     ]
     db_non_fiducial_images = [
-        img for img in db_images if img.page_type != PageType.FIDUCIAL
+        img for img in db_images if ImageCategory.FIDUCIAL not in img.page_categories
     ]
     db_non_fiducial_by_id = {img.image_id: img for img in db_non_fiducial_images}
 
@@ -270,7 +270,7 @@ async def persist_annotated_fiducial(
         return
 
     annotated_image = await db_services.image_service.create_book_image(
-        book_id, PageType.FIDUCIAL
+        book_id, [ImageCategory.FIDUCIAL]
     )
     await upload_fiducial_image(
         annotated_fiducial,
@@ -315,7 +315,7 @@ async def persist_book_updates(
     images_data = [
         (
             page_type_data.image_id,
-            str(page_type_data.page_type) if page_type_data.page_type else None,
+            [category.value for category in page_type_data.page_categories],
         )
         for page_type_data in book_image_types
     ]

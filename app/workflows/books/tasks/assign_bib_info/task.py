@@ -22,10 +22,15 @@ from app.MARC.assignment.assign import assign_fields
 from app.MARC.people_f100_700.people import assign_name_roles
 from app.workflows.books.tasks.assign_bib_info.prompt import get_extraction_prompt
 from app.workflows.books.workflow_helpers import _parse_workflow_context
+from app.domain.enums.image import ImageCategory
 
 logger = logging.getLogger(__name__)
 
-EXTRACTION_PAGE_TYPES = {"Impressum", "TitlePage", "Unknown"}
+EXTRACTION_PAGE_TYPES = {
+    ImageCategory.IMPRESSUM,
+    ImageCategory.TITLE_PAGE,
+    ImageCategory.UNKNOWN,
+}
 
 
 async def _resolve_images_for_extraction(
@@ -34,7 +39,7 @@ async def _resolve_images_for_extraction(
     images_for_extraction = [
         f"{input.book_id}/processed/{img.image_id}.jpg"
         for img in workflow_ctx.images
-        if img.page_type in EXTRACTION_PAGE_TYPES
+        if any(category in EXTRACTION_PAGE_TYPES for category in img.page_categories)
     ]
     if not images_for_extraction:
         images_for_extraction = [

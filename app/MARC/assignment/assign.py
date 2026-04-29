@@ -21,7 +21,6 @@ from app.schemas.workflow.provenance import Stage, Step, StepKind
 from app.services.book_service import BookService
 from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import normalize_title_llm
 from app.workflows.workflow_services import LLMAdapter
-
 logger = logging.getLogger(__name__)
 
 
@@ -162,11 +161,15 @@ async def assign_fields(
         workflow_ctx.data_fields.setdefault("264", []).extend(f264_fields)
 
     illustrated = is_role_present(workflow_ctx.responsible_persons, Role.ILLUSTRATOR)
-    page_types = [image.page_type for image in workflow_ctx.images if image.page_type is not None]
+    page_categories = [
+        category
+        for image in workflow_ctx.images
+        for category in image.page_categories
+    ]
     if workflow_ctx.physical_description is not None:
         f300 = await assign_f300_physical_description(
             workflow_ctx.physical_description,
-            page_types,
+            page_categories,
             illustrated,
             book_service,
             workflow_ctx.book_id,

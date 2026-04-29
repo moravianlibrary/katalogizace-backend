@@ -46,7 +46,7 @@ class BookRecordInfo(BaseModel):
         images = [
             BookImage(
                 image_id=img.id,
-                page_type=img.page_type,
+                page_categories=img.page_categories,
             )
             for img in (book.images or [])
         ]
@@ -81,7 +81,7 @@ class BookRecord(BookRecordInfo):
         images = [
             BookImage(
                 image_id=img.id,
-                page_type=img.page_type,
+                page_categories=img.page_categories,
             )
             for img in (book.images or [])
         ]

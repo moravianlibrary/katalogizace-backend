@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.services.image_service import ImageService
 
 
@@ -17,8 +17,8 @@ def service(repo: AsyncMock) -> ImageService:
     return ImageService(image_repository=repo)
 
 
-def make_image(*, image_id: int, page_type: PageType | None) -> SimpleNamespace:
-    return SimpleNamespace(id=image_id, page_type=page_type)
+def make_image(*, image_id: int, page_categories: list[ImageCategory]) -> SimpleNamespace:
+    return SimpleNamespace(id=image_id, page_categories=page_categories)
 
 
 @pytest.mark.asyncio
@@ -26,15 +26,18 @@ async def test_get_images_by_book_id_uses_default_filter_and_maps_results(
     service: ImageService, repo: AsyncMock
 ) -> None:
     repo.get_images_by_book_id.return_value = [
-        make_image(image_id=1, page_type=PageType.TITLE_PAGE),
-        make_image(image_id=2, page_type=None),
+        make_image(image_id=1, page_categories=[ImageCategory.TITLE_PAGE]),
+        make_image(image_id=2, page_categories=[]),
     ]
 
     images = await service.get_images_by_book_id(11)
 
     repo.get_images_by_book_id.assert_awaited_once_with(11, True)
     assert [img.image_id for img in images] == [1, 2]
-    assert [img.page_type for img in images] == [PageType.TITLE_PAGE, None]
+    assert [img.page_categories for img in images] == [
+        [ImageCategory.TITLE_PAGE],
+        [],
+    ]
 
 
 @pytest.mark.asyncio
@@ -65,14 +68,14 @@ async def test_get_image_by_id_maps_repository_entity(
 ) -> None:
     repo.get_image_by_id.return_value = make_image(
         image_id=15,
-        page_type=PageType.UNKNOWN,
+        page_categories=[ImageCategory.UNKNOWN],
     )
 
     image = await service.get_image_by_id(15)
 
     assert image is not None
     assert image.image_id == 15
-    assert image.page_type == PageType.UNKNOWN
+    assert image.page_categories == [ImageCategory.UNKNOWN]
 
 
 @pytest.mark.asyncio
@@ -80,15 +83,15 @@ async def test_get_fiducial_image_by_book_id_returns_first_match(
     service: ImageService, repo: AsyncMock
 ) -> None:
     repo.get_fiducial_image_by_book_id.return_value = [
-        make_image(image_id=10, page_type=PageType.FIDUCIAL),
-        make_image(image_id=11, page_type=PageType.FIDUCIAL),
+        make_image(image_id=10, page_categories=[ImageCategory.FIDUCIAL]),
+        make_image(image_id=11, page_categories=[ImageCategory.FIDUCIAL]),
     ]
 
     image = await service.get_fiducial_image_by_book_id(20)
 
     assert image is not None
     assert image.image_id == 10
-    assert image.page_type == PageType.FIDUCIAL
+    assert image.page_categories == [ImageCategory.FIDUCIAL]
 
 
 @pytest.mark.asyncio
@@ -103,41 +106,41 @@ async def test_get_fiducial_image_by_book_id_returns_none_when_no_match(
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_returns_none_without_repository_call(
+async def test_update_image_categories_returns_none_without_repository_call(
     service: ImageService, repo: AsyncMock
 ) -> None:
-    updated = await service.update_image_page_type(12, None)
+    updated = await service.update_image_categories(12, None)
 
     assert updated is None
-    repo.update_image_page_type.assert_not_awaited()
+    repo.update_image_categories.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_returns_none_when_repository_missing(
+async def test_update_image_categories_returns_none_when_repository_missing(
     service: ImageService, repo: AsyncMock
 ) -> None:
-    repo.update_image_page_type.return_value = None
+    repo.update_image_categories.return_value = None
 
-    updated = await service.update_image_page_type(12, PageType.END_PAGE)
+    updated = await service.update_image_categories(12, [ImageCategory.END_PAGE])
 
     assert updated is None
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_maps_updated_image(
+async def test_update_image_categories_maps_updated_image(
     service: ImageService, repo: AsyncMock
 ) -> None:
-    repo.update_image_page_type.return_value = make_image(
+    repo.update_image_categories.return_value = make_image(
         image_id=12,
-        page_type=PageType.END_PAGE,
+        page_categories=[ImageCategory.END_PAGE],
     )
 
-    updated = await service.update_image_page_type(12, PageType.END_PAGE)
+    updated = await service.update_image_categories(12, [ImageCategory.END_PAGE])
 
     assert updated is not None
     assert updated.image_id == 12
-    assert updated.page_type == PageType.END_PAGE
-    repo.update_image_page_type.assert_awaited_once_with(12, PageType.END_PAGE)
+    assert updated.page_categories == [ImageCategory.END_PAGE]
+    repo.update_image_categories.assert_awaited_once_with(12, [ImageCategory.END_PAGE])
 
 
 @pytest.mark.asyncio
@@ -147,24 +150,27 @@ async def test_update_book_images_classification_short_circuits_empty_input(
     updated = await service.update_book_images_classification(7, [])
 
     assert updated == []
-    repo.update_image_page_type_batch.assert_not_awaited()
+    repo.update_image_categories_batch.assert_not_awaited()
 
 
 @pytest.mark.asyncio
 async def test_update_book_images_classification_maps_batch_update_results(
     service: ImageService, repo: AsyncMock
 ) -> None:
-    repo.update_image_page_type_batch.return_value = [
-        make_image(image_id=1, page_type=PageType.TITLE_PAGE),
-        make_image(image_id=2, page_type=None),
+    repo.update_image_categories_batch.return_value = [
+        make_image(image_id=1, page_categories=[ImageCategory.TITLE_PAGE]),
+        make_image(image_id=2, page_categories=[]),
     ]
 
-    payload = [(1, PageType.TITLE_PAGE.value), (2, None)]
+    payload = [(1, [ImageCategory.TITLE_PAGE.value]), (2, [])]
     updated = await service.update_book_images_classification(7, payload)
 
-    repo.update_image_page_type_batch.assert_awaited_once_with(7, payload)
+    repo.update_image_categories_batch.assert_awaited_once_with(7, payload)
     assert [img.image_id for img in updated] == [1, 2]
-    assert [img.page_type for img in updated] == [PageType.TITLE_PAGE, None]
+    assert [img.page_categories for img in updated] == [
+        [ImageCategory.TITLE_PAGE],
+        [],
+    ]
 
 
 @pytest.mark.asyncio
@@ -173,14 +179,14 @@ async def test_create_book_image_maps_repository_response(
 ) -> None:
     repo.create_book_image.return_value = make_image(
         image_id=51,
-        page_type=PageType.FIDUCIAL,
+        page_categories=[ImageCategory.FIDUCIAL],
     )
 
-    created = await service.create_book_image(9, PageType.FIDUCIAL)
+    created = await service.create_book_image(9, [ImageCategory.FIDUCIAL])
 
-    repo.create_book_image.assert_awaited_once_with(9, PageType.FIDUCIAL)
+    repo.create_book_image.assert_awaited_once_with(9, [ImageCategory.FIDUCIAL])
     assert created.image_id == 51
-    assert created.page_type == PageType.FIDUCIAL
+    assert created.page_categories == [ImageCategory.FIDUCIAL]
 
 
 @pytest.mark.asyncio
@@ -188,15 +194,15 @@ async def test_create_book_images_maps_repository_response(
     service: ImageService, repo: AsyncMock
 ) -> None:
     repo.create_book_images.return_value = [
-        make_image(image_id=60, page_type=None),
-        make_image(image_id=61, page_type=None),
+        make_image(image_id=60, page_categories=[]),
+        make_image(image_id=61, page_categories=[]),
     ]
 
     created = await service.create_book_images(9, 2)
 
     repo.create_book_images.assert_awaited_once_with(9, 2)
     assert [img.image_id for img in created] == [60, 61]
-    assert [img.page_type for img in created] == [None, None]
+    assert [img.page_categories for img in created] == [[], []]
 
 
 @pytest.mark.asyncio

@@ -12,7 +12,7 @@ from app.schemas.workflow.provenance import Step
 from PIL import Image, ImageOps
 from PIL import UnidentifiedImageError
 from app.domain.enums.workflow import ProcessState, RecordState
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
     BookUploadResponse,
@@ -246,8 +246,12 @@ class BookService:
                 self._prepare_image_for_upload, content
             )
             
-            page_type = PageType.FIDUCIAL if is_fiducial else PageType.UNKNOWN
-            new_image = await image_service.create_book_image(book.book_id, page_type)
+            page_categories = (
+                [ImageCategory.FIDUCIAL] if is_fiducial else [ImageCategory.UNKNOWN]
+            )
+            new_image = await image_service.create_book_image(
+                book.book_id, page_categories
+            )
 
             logger.info(
                 f"Uploading image {filename} to object storage as {new_image.image_id}"
@@ -522,7 +526,7 @@ class BookService:
         prefix = "raw"
         if thumbnail:
             prefix = "thumbnails"
-        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
+        elif ImageCategory.FIDUCIAL in image.page_categories:
             prefix = "fiducial"
 
         key = f"{book_id}/{prefix}/{image_id}.jpg"
@@ -563,7 +567,7 @@ class BookService:
         prefix = "raw"
         if thumbnail:
             prefix = "thumbnails"
-        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
+        elif ImageCategory.FIDUCIAL in image.page_categories:
             prefix = "fiducial"
 
         key = f"{book_id}/{prefix}/{image_id}.jpg"

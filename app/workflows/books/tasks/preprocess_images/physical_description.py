@@ -1,4 +1,3 @@
-from app.workflows.workflow_services import LLMAdapter
 from app.schemas.workflow.image import BookImage
 from app.utils import encode_image
 from PIL import Image
@@ -10,7 +9,11 @@ from app.schemas.workflow.physical_description import (
 from typing import cast
 
 from app.workflows.books.tasks.preprocess_images.measure_book_size import measure_size
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.workflows.workflow_services import LLMAdapter
 
 prompt_extent = """
 You are a bibliographic expert helping to digitize books. You will receive an image of the last numbered page of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 
@@ -37,7 +40,7 @@ respond in JSON format containing the physical_description (containing "last_pag
 
 def get_last_numbered_page_name(page_types: list[BookImage]) -> int | None:
     for page in page_types:
-        if page.page_type == PageType.END_PAGE:
+        if ImageCategory.END_PAGE in page.page_categories:
             return page.image_id
     return None
 
@@ -47,7 +50,7 @@ def extract_physical_description(
     page_types: list[BookImage],
     classification_image_ids: list[int],
     fiducial_image: Image.Image | None,
-    llm_client: LLMAdapter,
+    llm_client: "LLMAdapter",
     model: str,
 ) -> tuple[PhysicalDescription, Image.Image | None]:
     last_numbered_page = get_last_numbered_page_name(page_types)

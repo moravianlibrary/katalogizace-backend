@@ -3,7 +3,7 @@ from app.repositories.image_repository import ImageRepository
 from fastapi import Depends
 from app.schemas.workflow.image import BookImage
 
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 
 
 class ImageService:
@@ -21,7 +21,7 @@ class ImageService:
         images = [
             BookImage(
                 image_id=image.id,
-                page_type=image.page_type,
+                page_categories=image.page_categories,
             )
             for image in images
         ]
@@ -32,51 +32,62 @@ class ImageService:
         if not image_db:
             return None
 
-        return BookImage(image_id=image_db.id, page_type=image_db.page_type)
+        return BookImage(
+            image_id=image_db.id,
+            page_categories=image_db.page_categories,
+        )
 
     async def get_fiducial_image_by_book_id(self, book_id: int) -> BookImage | None:
         images = await self.image_repository.get_fiducial_image_by_book_id(book_id)
         if images:
             image = images[0]
-            return BookImage(image_id=image.id, page_type=image.page_type)
+            return BookImage(
+                image_id=image.id,
+                page_categories=image.page_categories,
+            )
         return None
 
-    async def update_image_page_type(
-        self, image_id: int, page_type: PageType | None
+    async def update_image_categories(
+        self, image_id: int, page_categories: list[ImageCategory] | None
     ) -> BookImage | None:
-        if page_type is None:
+        if page_categories is None:
             return None
-        updated_image = await self.image_repository.update_image_page_type(
-            image_id, page_type
+        updated_image = await self.image_repository.update_image_categories(
+            image_id, page_categories
         )
         if not updated_image:
             return None
         return BookImage(
             image_id=updated_image.id,
-            page_type=updated_image.page_type,
+            page_categories=updated_image.page_categories,
         )
 
     async def update_book_images_classification(
-        self, book_id: int, images_data: list[tuple[int, str | None]]
+        self, book_id: int, images_data: list[tuple[int, list[str]]]
     ) -> list[BookImage]:
-        """Update page type classifications for existing images"""
+        """Update page category classifications for existing images."""
         if not images_data:
             return []
 
-        db_images = await self.image_repository.update_image_page_type_batch(
+        db_images = await self.image_repository.update_image_categories_batch(
             book_id, images_data
         )
         return [
             BookImage(
                 image_id=img.id,
-                page_type=img.page_type,
+                page_categories=img.page_categories,
             )
             for img in db_images
         ]
 
-    async def create_book_image(self, book_id: int, page_type: PageType | None) -> BookImage:
-        db_image = await self.image_repository.create_book_image(book_id, page_type)
-        return BookImage(image_id=db_image.id, page_type=db_image.page_type)
+    async def create_book_image(
+        self, book_id: int, page_categories: list[ImageCategory] | None
+    ) -> BookImage:
+        db_image = await self.image_repository.create_book_image(book_id, page_categories)
+        return BookImage(
+            image_id=db_image.id,
+            page_categories=db_image.page_categories,
+        )
 
     async def create_book_images(self, book_id: int, count: int) -> list[BookImage]:
         """
@@ -85,7 +96,7 @@ class ImageService:
         """
         db_images = await self.image_repository.create_book_images(book_id, count)
         return [
-            BookImage(image_id=image.id, page_type=image.page_type)
+            BookImage(image_id=image.id, page_categories=image.page_categories)
             for image in db_images
         ]
 

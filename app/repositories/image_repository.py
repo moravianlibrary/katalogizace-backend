@@ -4,7 +4,7 @@ from app.core.dependencies import get_db
 from app.models.image import Image
 from typing import Optional
 
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 
 
 class ImageRepository:
@@ -15,10 +15,14 @@ class ImageRepository:
         self, book_id: int, exclude_fiducial: bool
     ) -> list[Image]:
         query = select(Image).where(Image.book_id == book_id)
-        if exclude_fiducial:
-            query = query.where(Image.page_type.is_distinct_from(PageType.FIDUCIAL))
         result = await self.db.execute(query)
         images = result.scalars().all()
+        if exclude_fiducial:
+            images = [
+                image
+                for image in images
+                if ImageCategory.FIDUCIAL.value not in (image.page_categories or [])
+            ]
         return images
 
     async def get_image_by_id(self, image_id: int) -> Image | None:
@@ -26,51 +30,54 @@ class ImageRepository:
         return image
 
     async def get_fiducial_image_by_book_id(self, book_id: int) -> list[Image]:
-        query = (
-            select(Image)
-            .where(Image.book_id == book_id)
-            .where(Image.page_type == PageType.FIDUCIAL)
-        )
+        query = select(Image).where(Image.book_id == book_id)
 
         result = await self.db.execute(query)
-        images = result.scalars().all()
+        images = [
+            image
+            for image in result.scalars().all()
+            if ImageCategory.FIDUCIAL.value in (image.page_categories or [])
+        ]
         return images
 
-    async def update_image_page_type(
-        self, image_id: int, page_type: PageType | None
+    async def update_image_categories(
+        self, image_id: int, page_categories: list[ImageCategory] | None
     ) -> Image | None:
         image = await self.db.get(Image, image_id)
         if not image:
             return None
 
-        image.page_type = page_type.value if page_type else None
+        image.page_categories = [category.value for category in (page_categories or [])]
         await self.db.commit()
         await self.db.refresh(image)
         return image
 
-    async def update_image_page_type_batch(
-        self, book_id: int, images_data: list[tuple[int, Optional[str]]]
+    async def update_image_categories_batch(
+        self, book_id: int, images_data: list[tuple[int, list[str]]]
     ):
         """
-        Update page types for multiple images of a book.
+        Update page categories for multiple images of a book.
 
         Args:
             book_id: The ID of the book
-            images_data: List of tuples (image_id, page_type) where page_type is a string or None
+            images_data: List of tuples (image_id, page_categories).
         """
-        for image_id, page_type in images_data:
+        for image_id, page_categories in images_data:
             image = await self.db.get(Image, image_id)
             if image and image.book_id == book_id:
-                image.page_type = page_type
+                image.page_categories = page_categories
 
         await self.db.commit()
 
         return await self.get_images_by_book_id(book_id, False)
 
-    async def create_book_image(self, book_id: int, page_type: PageType | None) -> Image:
-        image = Image(book_id=book_id)
-
-        image.page_type = page_type 
+    async def create_book_image(
+        self, book_id: int, page_categories: list[ImageCategory] | None
+    ) -> Image:
+        image = Image(
+            book_id=book_id,
+            page_categories=[category.value for category in (page_categories or [])],
+        )
 
         self.db.add(image)
         await self.db.flush()
@@ -92,7 +99,7 @@ class ImageRepository:
 
         new_images = []
         for _ in range(count):
-            image = Image(book_id=book_id, page_type=None)
+            image = Image(book_id=book_id, page_categories=[])
             self.db.add(image)
             new_images.append(image)
 

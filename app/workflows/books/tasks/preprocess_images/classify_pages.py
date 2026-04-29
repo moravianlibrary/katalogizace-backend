@@ -1,23 +1,23 @@
 from app.utils import encode_image
 from PIL import Image
-from app.schemas.protocols import LLMClient
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionContentPartParam
-from typing import cast
+from typing import TYPE_CHECKING
 from app.schemas.workflow.image import (
     BookImagesClassificationLLMList,
     BookImagesClassificationList,
     BookImage,
 )
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from .image_utils import pil_image_to_opencv, detect_apriltag
 import cv2
 
-# TODO: add Index classification - nejdriv si ale musim rozmyslet, jak udelat, aby mohla mit stranka vice kategorii, protoze index je obcas zaroven posledni cislovana stranka.
-# - Index - page list of words or phrases ('headings') and associated pointers ('locators') to where useful material relating to that heading can be found
-prompt_classification = """
-You are a bibliographic expert helping to digitize books. You will receive a few images from a single book. The images generally correspond to: Front Cover, Title Page, Impressum, Table of Contents, and the Last Numbered Page—but they may be in mixed order or some may be missing.
+if TYPE_CHECKING:
+    from app.workflows.workflow_services import LLMAdapter
 
-Your task is to analyze the images and extract specific bibliographic data into a JSON format.
+prompt_classification = """
+You are a bibliographic expert helping to digitize books. You will receive a few images from a single book. The images generally correspond to: Front Cover, Title Page, Impressum, Map, Table of Contents, and the Last Numbered Page—but they may be in mixed order or some may be missing.
+
+Your task is to analyze the images and extract specific bibliographic data into a JSON format. 
 
 possible page types:
 - BookCover - the front cover of the book
@@ -25,8 +25,11 @@ possible page types:
 - Impressum - mandatory statement of the ownership and authorship of a document.
 - TableofContents - the page listing the chapters or sections of the book
 - Map - page contains a map as an attachment of the book.
+- Index - a list of words or phrases ('headings') and associated pointers ('locators') to where useful material relating to that heading can be found in a document or collection of documents.
+- FrontCover, BackCover
 - EndPage - the last numbered page of the book
 
+Each page can be assigned multiple categories. E.g. Table of Contents can also be the last numbered page or there can be a map in the table of contents.
 
 Step 1: Analyze each image and determine its type (e.g., "BookCover", "TitlePage", "Impressum", "Map", "TableofContents", "EndPage").
 Step 2: Respond with a JSON object containing the classification of each image in the order they were provided.
@@ -34,7 +37,7 @@ Step 2: Respond with a JSON object containing the classification of each image i
 respond in JSON format containing "image_classification" field (list of identified image types in order of input).:
     example:
     {{
-        "image_classification": ["FrontPage", "Impressum", "TableofContents", "Cover", "Index", "EndPage"]
+        "image_classification": [["FrontPage"], ["Impressum"], ["TableofContents"], ["FrontCover"], ["Index", "EndPage"]]
     }}
 
 
@@ -56,7 +59,7 @@ def find_img_with_fiducial_mark(images: list[Image.Image]) -> int | None:
 
 
 def classify_images(
-    images: list[Image.Image], llm_client: LLMClient, model: str
+    images: list[Image.Image], llm_client: "LLMAdapter", model: str
 ) -> BookImagesClassificationList:
     base64_imgs = [encode_image(image) for image in images]
 
@@ -84,10 +87,9 @@ def classify_images(
             response_format=BookImagesClassificationLLMList,
             temperature=0.1,
         )
-        result_obj = cast(BookImagesClassificationList, result_obj)
     except Exception:
         raise
-    return result_obj
+    return BookImagesClassificationList.model_validate(result_obj.model_dump())
 
 
 def assign_page_types(
@@ -95,12 +97,16 @@ def assign_page_types(
     classification: BookImagesClassificationList,
 ) -> list[BookImage]:
     page_types = []
-    for img_id, page_type_str in zip(
+    for img_id, categories in zip(
         page_images_names, classification.image_classification
     ):
-        # Convert string to PageType enum
-        page_type_enum = PageType(page_type_str) if page_type_str else None
-        page_type = BookImage(image_id=img_id, page_type=page_type_enum)
+        page_type = BookImage(
+            image_id=img_id,
+            page_categories=[
+                category if isinstance(category, ImageCategory) else ImageCategory(category)
+                for category in categories
+            ],
+        )
         page_types.append(page_type)
 
     return page_types

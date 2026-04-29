@@ -1,7 +1,7 @@
 from enum import Enum
 
 
-class PageType(str, Enum):
+class ImageCategory(str, Enum):
     TITLE_PAGE = "TitlePage"
     TABLE_OF_CONTENTS = "TableOfContents"
     FRONT_COVER = "FrontCover"
@@ -11,4 +11,5 @@ class PageType(str, Enum):
     FIDUCIAL = "Fiducial"
     MAP = "Map"
     ARTICLE = "Article"
+    INDEX = "Index"
     UNKNOWN = "Unknown"

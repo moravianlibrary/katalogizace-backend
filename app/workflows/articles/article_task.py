@@ -39,7 +39,7 @@ from app.workflows.books.tasks.preprocess_images.image_utils import create_thumb
 from app.workflows.workflow_services import WorkflowServices, LLMAdapter
 from app.core.settings import get_common_settings
 from app.domain.enums.workflow import ProcessState
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.schemas.MARC.records import ExistingMARCRecord, ExistingMARCRecordDataField
 from openai.types.chat import (
     ChatCompletionMessageParam,
@@ -116,8 +116,10 @@ async def upload_images(
             page = doc.load_page(page_num)
             pix = page.get_pixmap(matrix=matrix, alpha=False)
             image_bytes = pix.tobytes("jpeg")
-            page_type = PageType.TITLE_PAGE if page_num == 0 else PageType.ARTICLE
-            image_id = await image_service.create_book_image(article_id, page_type)
+            page_type = (
+                ImageCategory.TITLE_PAGE if page_num == 0 else ImageCategory.ARTICLE
+            )
+            image_id = await image_service.create_book_image(article_id, [page_type])
 
             await asyncio.to_thread(
                 book_service.s3_storage_client.upload_image,

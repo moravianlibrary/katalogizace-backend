@@ -5,7 +5,7 @@ from app.models.batch import Batch
 from app.models.book import Book
 from app.models.image import Image
 from app.models.user import User
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.repositories.image_repository import ImageRepository
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
@@ -47,9 +47,12 @@ def create_book(*, label: str) -> Book:
         return book
 
 
-def create_image(*, book_id: int, page_type: PageType | None = None) -> Image:
+def create_image(*, book_id: int, page_categories: list[ImageCategory] | None = None) -> Image:
     with TestingSessionLocal() as session:
-        image = Image(book_id=book_id, page_type=page_type)
+        image = Image(
+            book_id=book_id,
+            page_categories=[category.value for category in (page_categories or [])],
+        )
         session.add(image)
         session.commit()
         session.refresh(image)
@@ -61,9 +64,9 @@ async def test_get_images_by_book_id_respects_fiducial_filter(
     image_repository: ImageRepository,
 ):
     book = create_book(label="filter")
-    non_fiducial = create_image(book_id=book.id, page_type=PageType.TITLE_PAGE)
-    unknown = create_image(book_id=book.id, page_type=PageType.UNKNOWN)
-    fiducial = create_image(book_id=book.id, page_type=PageType.FIDUCIAL)
+    non_fiducial = create_image(book_id=book.id, page_categories=[ImageCategory.TITLE_PAGE])
+    unknown = create_image(book_id=book.id, page_categories=[ImageCategory.UNKNOWN])
+    fiducial = create_image(book_id=book.id, page_categories=[ImageCategory.FIDUCIAL])
 
     all_images = await image_repository.get_images_by_book_id(book.id, exclude_fiducial=False)
     without_fiducial = await image_repository.get_images_by_book_id(
@@ -75,16 +78,16 @@ async def test_get_images_by_book_id_respects_fiducial_filter(
         unknown.id,
         fiducial.id,
     }
-    assert {image.page_type for image in without_fiducial} == {
-        PageType.TITLE_PAGE,
-        PageType.UNKNOWN,
+    assert {tuple(image.page_categories) for image in without_fiducial} == {
+        (ImageCategory.TITLE_PAGE.value,),
+        (ImageCategory.UNKNOWN.value,),
     }
 
 
 @pytest.mark.asyncio
 async def test_get_image_by_id_returns_entity_and_none(image_repository: ImageRepository):
     book = create_book(label="get-image")
-    image = create_image(book_id=book.id, page_type=PageType.UNKNOWN)
+    image = create_image(book_id=book.id, page_categories=[ImageCategory.UNKNOWN])
 
     fetched = await image_repository.get_image_by_id(image.id)
     missing = await image_repository.get_image_by_id(999999)
@@ -99,79 +102,79 @@ async def test_get_fiducial_image_by_book_id_returns_only_fiducials(
     image_repository: ImageRepository,
 ):
     book = create_book(label="fiducials")
-    fiducial = create_image(book_id=book.id, page_type=PageType.FIDUCIAL)
-    create_image(book_id=book.id, page_type=PageType.TITLE_PAGE)
+    fiducial = create_image(book_id=book.id, page_categories=[ImageCategory.FIDUCIAL])
+    create_image(book_id=book.id, page_categories=[ImageCategory.TITLE_PAGE])
 
     fiducials = await image_repository.get_fiducial_image_by_book_id(book.id)
 
     assert len(fiducials) == 1
     assert fiducials[0].id == fiducial.id
-    assert fiducials[0].page_type == PageType.FIDUCIAL
+    assert fiducials[0].page_categories == [ImageCategory.FIDUCIAL.value]
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_updates_and_can_clear(image_repository: ImageRepository):
+async def test_update_image_categories_updates_and_can_clear(image_repository: ImageRepository):
     book = create_book(label="update-single")
-    image = create_image(book_id=book.id, page_type=None)
+    image = create_image(book_id=book.id, page_categories=[])
 
-    updated = await image_repository.update_image_page_type(image.id, PageType.END_PAGE)
+    updated = await image_repository.update_image_categories(image.id, [ImageCategory.END_PAGE])
     assert updated is not None
-    assert updated.page_type == PageType.END_PAGE
+    assert updated.page_categories == [ImageCategory.END_PAGE.value]
 
-    cleared = await image_repository.update_image_page_type(image.id, None)
+    cleared = await image_repository.update_image_categories(image.id, None)
     assert cleared is not None
-    assert cleared.page_type is None
+    assert cleared.page_categories == []
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_returns_none_for_missing_image(
+async def test_update_image_categories_returns_none_for_missing_image(
     image_repository: ImageRepository,
 ):
-    updated = await image_repository.update_image_page_type(999999, PageType.END_PAGE)
+    updated = await image_repository.update_image_categories(999999, [ImageCategory.END_PAGE])
     assert updated is None
 
 
 @pytest.mark.asyncio
-async def test_update_image_page_type_batch_updates_only_target_book(
+async def test_update_image_categories_batch_updates_only_target_book(
     image_repository: ImageRepository,
 ):
     book_a = create_book(label="batch-a")
     book_b = create_book(label="batch-b")
 
-    a1 = create_image(book_id=book_a.id, page_type=None)
-    a2 = create_image(book_id=book_a.id, page_type=PageType.UNKNOWN)
-    b1 = create_image(book_id=book_b.id, page_type=PageType.UNKNOWN)
+    a1 = create_image(book_id=book_a.id, page_categories=[])
+    a2 = create_image(book_id=book_a.id, page_categories=[ImageCategory.UNKNOWN])
+    b1 = create_image(book_id=book_b.id, page_categories=[ImageCategory.UNKNOWN])
 
-    updated_images = await image_repository.update_image_page_type_batch(
+    updated_images = await image_repository.update_image_categories_batch(
         book_a.id,
         [
-            (a1.id, PageType.TITLE_PAGE.value),
-            (a2.id, None),
-            (b1.id, PageType.FIDUCIAL.value),
-            (999999, PageType.BACK_COVER.value),
+            (a1.id, [ImageCategory.TITLE_PAGE.value]),
+            (a2.id, []),
+            (b1.id, [ImageCategory.FIDUCIAL.value]),
+            (999999, [ImageCategory.BACK_COVER.value]),
         ],
     )
 
     by_id = {image.id: image for image in updated_images}
-    assert by_id[a1.id].page_type == PageType.TITLE_PAGE
-    assert by_id[a2.id].page_type is None
+    assert by_id[a1.id].page_categories == [ImageCategory.TITLE_PAGE.value]
+    assert by_id[a2.id].page_categories == []
 
     b1_fresh = await image_repository.get_image_by_id(b1.id)
     assert b1_fresh is not None
-    assert b1_fresh.page_type == PageType.UNKNOWN
+    assert b1_fresh.page_categories == [ImageCategory.UNKNOWN.value]
 
 
 @pytest.mark.asyncio
-async def test_create_book_image_sets_expected_page_type(image_repository: ImageRepository):
+async def test_create_book_image_sets_expected_page_categories(image_repository: ImageRepository):
     book = create_book(label="create-one")
 
-    fiducial = await image_repository.create_book_image(book.id, PageType.FIDUCIAL)
+    fiducial = await image_repository.create_book_image(book.id, [ImageCategory.FIDUCIAL])
     normal = await image_repository.create_book_image(book.id, None)
 
     assert fiducial.id is not None
-    assert fiducial.page_type == PageType.FIDUCIAL
+    assert fiducial.page_categories == [ImageCategory.FIDUCIAL.value]
     assert normal.id is not None
-    assert normal.page_type is None
+    assert normal.page_categories == []
 
 
 @pytest.mark.asyncio
@@ -182,7 +185,7 @@ async def test_create_book_images_creates_requested_count(image_repository: Imag
 
     assert len(images) == 3
     assert all(image.id is not None for image in images)
-    assert all(image.page_type is None for image in images)
+    assert all(image.page_categories == [] for image in images)
 
 
 @pytest.mark.asyncio
@@ -204,7 +207,7 @@ async def test_delete_image_deletes_existing_and_handles_missing(
     image_repository: ImageRepository,
 ):
     book = create_book(label="delete")
-    image = create_image(book_id=book.id, page_type=PageType.UNKNOWN)
+    image = create_image(book_id=book.id, page_categories=[ImageCategory.UNKNOWN])
 
     deleted = await image_repository.delete_image(image.id)
     missing_delete = await image_repository.delete_image(999999)

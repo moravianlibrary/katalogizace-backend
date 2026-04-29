@@ -7,7 +7,7 @@ import pytest
 from botocore.exceptions import ClientError
 from starlette.datastructures import UploadFile
 
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.domain.enums.sort import SortOrder, TimestampSortField
 from app.domain.enums.workflow import ProcessState, RecordState
 from app.exceptions import (
@@ -478,7 +478,7 @@ async def test_delete_book_image_raises_when_image_does_not_belong_to_book(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=53,
-        images=[SimpleNamespace(id=10, page_type=None)],
+        images=[SimpleNamespace(id=10, page_categories=[])],
     )
 
     with pytest.raises(ImageIDNotFoundInBook):
@@ -494,7 +494,7 @@ async def test_delete_book_image_deletes_when_image_belongs_to_book(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=54,
-        images=[SimpleNamespace(id=11, page_type=None)],
+        images=[SimpleNamespace(id=11, page_categories=[])],
     )
     image_service.delete_book_image.return_value = True
 
@@ -546,11 +546,11 @@ async def test_get_book_image_uses_fiducial_prefix_for_fiducial_pages(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=71,
-        images=[SimpleNamespace(id=9, page_type=PageType.FIDUCIAL.value)],
+        images=[SimpleNamespace(id=9, page_categories=[ImageCategory.FIDUCIAL])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=9,
-        page_type=PageType.FIDUCIAL.value,
+        page_categories=[ImageCategory.FIDUCIAL],
     )
     s3_client.download_file.return_value = b"jpeg-bytes"
 
@@ -566,7 +566,7 @@ async def test_get_book_image_raises_when_image_lookup_fails(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=72,
-        images=[SimpleNamespace(id=99, page_type=None)],
+        images=[SimpleNamespace(id=99, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = None
 
@@ -580,11 +580,11 @@ async def test_get_book_image_raises_not_found_when_storage_returns_none(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=720,
-        images=[SimpleNamespace(id=99, page_type=None)],
+        images=[SimpleNamespace(id=99, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=99,
-        page_type=None,
+        page_categories=[],
     )
     s3_client.download_file.return_value = None
 
@@ -598,11 +598,11 @@ async def test_get_book_image_raises_download_error_for_storage_client_errors(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=721,
-        images=[SimpleNamespace(id=7, page_type=None)],
+        images=[SimpleNamespace(id=7, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=7,
-        page_type=None,
+        page_categories=[],
     )
     s3_client.download_file.side_effect = ClientError(
         error_response={"Error": {"Code": "AccessDenied", "Message": "denied"}},
@@ -619,11 +619,11 @@ async def test_get_book_image_raises_download_error_for_unexpected_storage_failu
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=722,
-        images=[SimpleNamespace(id=8, page_type=None)],
+        images=[SimpleNamespace(id=8, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=8,
-        page_type=None,
+        page_categories=[],
     )
     s3_client.download_file.side_effect = RuntimeError("network down")
 
@@ -637,7 +637,7 @@ async def test_get_book_image_raises_when_image_not_in_requested_book(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=73,
-        images=[SimpleNamespace(id=8, page_type=None)],
+        images=[SimpleNamespace(id=8, page_categories=[])],
     )
 
     with pytest.raises(ImageIDNotFoundInBook):
@@ -661,7 +661,7 @@ async def test_get_book_image_url_raises_when_image_not_in_requested_book(
     )
     repo.get_book_by_id.return_value = make_book(
         book_id=74,
-        images=[SimpleNamespace(id=5, page_type=None)],
+        images=[SimpleNamespace(id=5, page_categories=[])],
     )
 
     with pytest.raises(ImageIDNotFoundInBook):
@@ -686,11 +686,11 @@ async def test_get_book_image_url_returns_url_and_expiration_seconds(
     )
     repo.get_book_by_id.return_value = make_book(
         book_id=75,
-        images=[SimpleNamespace(id=5, page_type=None)],
+        images=[SimpleNamespace(id=5, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=5,
-        page_type=None,
+        page_categories=[],
     )
 
     response = await service.get_book_image_url(
@@ -708,11 +708,11 @@ async def test_get_book_image_url_raises_when_presign_client_missing(
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=76,
-        images=[SimpleNamespace(id=5, page_type=None)],
+        images=[SimpleNamespace(id=5, page_categories=[])],
     )
     image_service.get_image_by_id.return_value = SimpleNamespace(
         image_id=5,
-        page_type=None,
+        page_categories=[],
     )
 
     with pytest.raises(ImageDownloadError, match="Presign S3 client is not configured"):

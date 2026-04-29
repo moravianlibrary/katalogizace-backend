@@ -1,6 +1,6 @@
 import math
 
-from app.domain.enums.image import PageType
+from app.domain.enums.image import ImageCategory
 from app.schemas.MARC.fields import MARCDataField, MARCFieldCandidate, MARCFieldValue, MARCSubfield
 from app.schemas.workflow.physical_description import PhysicalDescription
 from app.schemas.workflow.provenance import Step, StepKind, Stage
@@ -40,7 +40,7 @@ def assign_f300_illustrated() -> MARCDataField:
 
 async def assign_f300_physical_description(
     physical_description: PhysicalDescription,
-    page_types: list[PageType],
+    page_types: list[ImageCategory],
     illustrated: bool,
     book_service: BookService,
     book_id: int,
@@ -50,7 +50,7 @@ async def assign_f300_physical_description(
 
     Args:
         physical_description: The extracted physical description data for the book
-        page_types: The list of page types. Can be used to assign $e - doprovodny material
+        page_types: The list of page categories. Can be used to assign $e - doprovodny material
         illustrated: Boolean indicating if the book has illustrations
         book_service: The service for managing book data and warnings
         book_id: The ID of the book for which the field is being assigned
@@ -95,7 +95,7 @@ async def assign_f300_physical_description(
         )
         b_value="ilustrace"
 
-    has_map = PageType.MAP in page_types
+    has_map = ImageCategory.MAP in page_types
     if has_map:
         steps.append(
             Step(
