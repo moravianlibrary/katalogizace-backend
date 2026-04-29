@@ -12,3 +12,8 @@ class UserPermission(str, Enum):
     DELETE = "delete"
     EXPORT = "export"
     EDIT = "edit"
+
+
+class UserView(str, Enum):
+    BASIC = "basic"
+    DETAIL = "detail"

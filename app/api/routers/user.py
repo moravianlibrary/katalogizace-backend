@@ -1,3 +1,4 @@
+from app.domain.enums.user import UserView
 from app.domain.enums import UserRole
 from app.api.authz import require_role
 import logging
@@ -62,7 +63,7 @@ async def register_user(
 
 @router.get(
     "/",
-    response_model=list[UserDetail],
+    response_model=list[UserDetail] | list[UserInfo],
     dependencies=[Depends(require_role(UserRole.ADMIN))],
 )
 @limiter.limit("1000/minute")
@@ -70,11 +71,28 @@ async def list_users(
     request: Request,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
-    batch_id: Annotated[int | None, Query(description="Filter by batch ID")] = None,
+    batch_id: Annotated[
+        int | None,
+        Query(description="Filter by batch ID. Only valid when view='detail'."),
+    ] = None,
+    view: Annotated[
+    UserView,
+    Query(
+        description="Choose the level of information to return. The detailed view includes user permissions."
+    ),
+] = UserView.BASIC
 ):
     """
     List all users. Only accessible by admin users.
     """
+    if batch_id is not None and view != UserView.DETAIL:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="batch_id can only be used when view='detail'.",
+        )
+
+    if view == view.BASIC:
+        return await user_service.get_all_users()
     return await user_service.get_users_with_permissions(batch_id)
 
 
