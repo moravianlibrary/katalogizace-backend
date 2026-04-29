@@ -9,8 +9,20 @@ from app.schemas.workflow.image import BookImage
 from typing import Annotated
 from app.schemas.batch import BatchDetailWithPermissions
 
+from typing import Dict, Literal
+from pydantic import HttpUrl
+
 ########## BOOK RESPONSES #########
 
+class PresignedPostUploadResponse(BaseModel):
+    method: Literal["POST"] = "POST"
+    upload_url: HttpUrl
+    fields: Dict[str, str] = Field(
+        description="Form fields that must be sent unchanged in multipart/form-data"
+    )
+    image_id: int
+    object_key: str
+    expires_in_seconds: int
 
 class BookStatusResponse(BookRecordInfo):
     """Response model for book status queries."""
@@ -157,3 +169,6 @@ class BatchPermissionDeleteResponse(BaseModel):
     """Response model for deleting members from batches"""
 
     num_permissions_deleted: int
+
+
+

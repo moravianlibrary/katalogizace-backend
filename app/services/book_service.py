@@ -73,8 +73,8 @@ class BookService:
         s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
         image_service: Annotated[ImageService, Depends(ImageService)],
         presign_s3_storage_client: Annotated[
-            PresignS3Client | None, Depends(get_presign_s3_client)
-        ] = None,
+            PresignS3Client, Depends(get_presign_s3_client)
+        ],
     ):
         self.book_repository = book_repository
         self.image_service = image_service
@@ -203,13 +203,37 @@ class BookService:
 
         return BookRecord.from_orm_model(new_book)
 
+
+    async def upload_book_image_presigned(
+        self,
+        book_id: int,
+        image_service: ImageService,
+        db,
+    ):
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            new_image = await image_service.create_book_image(
+                book.book_id, [ImageCategory.UNKNOWN]
+            )
+            img_key=f"{book_id}/raw/{new_image.image_id}.jpg"
+            url = self.presign_s3_storage_client.post_signed_url(img_key)
+        except Exception:
+            await db.rollback()
+            raise ImageUploadError(filename="", reason="Image DB record could not be created")
+        return url
+
+
+
+
     async def upload_book_image(
         self,
         book_id: int,
         image_file: UploadFile,
         image_service: ImageService,
         db,
-        crop: bool = True,
         auto_commit: bool = True,
     ) -> BookImageUploadResponse:
         book = await self.get_book_by_id(book_id)
@@ -563,13 +587,14 @@ class BookService:
 
         key = f"{book_id}/{prefix}/{image_id}.jpg"
 
-        if self.presign_s3_storage_client is None:
-            raise ImageDownloadError(
-                book_id, key, "Presign S3 client is not configured"
-            )
 
         url = self.presign_s3_storage_client.get_signed_url(key, expiration_seconds)
+        if url is None:
+            raise ImageDownloadError(
+                book_id, key, "Could not get a url to the image"
+            )
         return BookImageUrlResponse(url=url, expiration_seconds=expiration_seconds)
+
 
     async def get_book_warnings(self, book_id: int) -> list[str]:
         book = await self.get_book_by_id(book_id)

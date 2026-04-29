@@ -1,7 +1,7 @@
 import boto3
 import logging
 from botocore.client import Config
-
+from botocore.exceptions import ClientError
 logger = logging.getLogger(__name__)
 
 class PresignS3Client:
@@ -17,9 +17,24 @@ class PresignS3Client:
         )
         self.bucket_name = bucket_name
 
-    def get_signed_url(self, key: str, ttl_seconds: int = 10000) -> str:
-        return self.client.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": self.bucket_name, "Key": key},
+    def get_signed_url(self, key: str, ttl_seconds: int = 10000) -> str | None:
+        try:
+            response = self.client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.bucket_name, "Key": key},
+                ExpiresIn=ttl_seconds,
+            )
+        except ClientError as e:
+            logging.error(e)
+            return None
+
+        return response
+
+
+    def post_signed_url(self, key: str, ttl_seconds: int = 300):
+        return self.client.generate_presigned_post(
+            Bucket=self.bucket_name,
+            Key=key,
             ExpiresIn=ttl_seconds,
         )
+

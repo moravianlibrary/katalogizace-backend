@@ -30,7 +30,7 @@ from app.schemas.api.responses import (
     BookStatusResponse,
     BookUploadResponse,
     CandidateProvenanceResponse,
-    BookResultResponse, BookImageUrlResponse,
+    BookResultResponse, BookImageUrlResponse, PresignedPostUploadResponse,
 )
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
@@ -159,6 +159,28 @@ async def upload_book_image(
     """
     return await book_service.upload_book_image(book_id, image_file, image_service, db)
 
+
+@router.post(
+    "/{book_id}/image/presign-upload",
+    response_model=PresignedPostUploadResponse,
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
+    ],
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_book_image_presigned(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    book_id: Annotated[int, Path(description="The ID of the book")],
+    book_service: Annotated[BookService, Depends(BookService)],
+    image_service: Annotated[ImageService, Depends(ImageService)],
+    db=Depends(get_db),
+):
+    return await book_service.upload_book_image_presigned(book_id, image_service, db)
 
 @router.delete(
     "/{book_id}/{image_id}",
