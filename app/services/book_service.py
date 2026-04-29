@@ -212,6 +212,7 @@ class BookService:
         image_file: UploadFile,
         image_service: ImageService,
         db,
+        crop: bool = True,
         auto_commit: bool = True,
     ) -> BookImageUploadResponse:
         book = await self.get_book_by_id(book_id)
@@ -243,7 +244,7 @@ class BookService:
                     max_size=common_settings.max_image_upload_bytes,
                 )
             image_stream, is_fiducial = await asyncio.to_thread(
-                self._prepare_image_for_upload, content
+                self._prepare_image_for_upload, content, crop
             )
             
             page_categories = (
@@ -294,7 +295,7 @@ class BookService:
                 raise ImageUploadError(filename, str(e))
             raise e
 
-    def _prepare_image_for_upload(self, content: bytes) -> tuple[io.BytesIO, bool]:
+    def _prepare_image_for_upload(self, content: bytes, crop: bool = True) -> tuple[io.BytesIO, bool]:
         image_stream = io.BytesIO(content)
         pil_image = Image.open(image_stream)
         pil_image.load()
@@ -302,7 +303,7 @@ class BookService:
         is_fiducial = contains_fiducial_mark(pil_image)
 
         output_stream = io.BytesIO()
-        if not is_fiducial:
+        if not is_fiducial and crop:
             crop_to_roi(pil_image).save(output_stream, format="JPEG")
         else:
             pil_image.save(output_stream, format="JPEG")

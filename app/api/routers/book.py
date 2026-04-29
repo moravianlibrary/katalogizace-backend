@@ -153,11 +153,12 @@ async def upload_book_image(
     book_id: Annotated[int, Path(description="The ID of the book")],
     image_file: UploadFile,
     db=Depends(get_db),
+    crop: Annotated[bool, Query(description="Whether to crop the image")] = False,
 ):
     """
     Upload a single image for an existing book record.
     """
-    return await book_service.upload_book_image(book_id, image_file, image_service, db)
+    return await book_service.upload_book_image(book_id, image_file, image_service, db, crop=crop)
 
 
 @router.delete(
@@ -237,6 +238,7 @@ async def upload_book_images(
     image_files: list[UploadFile],
     batch_id: Annotated[int, Query(description="Batch ID")],
     db: Annotated[AsyncSession, Depends(get_db)],
+    crop: Annotated[bool, Query(description="Whether to crop the image")] = False,
 ):
     if len(image_files) > MAX_IMAGES_PER_UPLOAD_REQUEST:
         raise HTTPException(
@@ -257,7 +259,7 @@ async def upload_book_images(
 
         for file in image_files:
             uploaded = await book_service.upload_book_image(
-                book.book_id, file, image_service, db, auto_commit=False
+                book.book_id, file, image_service, db, auto_commit=False, crop=crop
             )
             uploaded_image_ids.append(uploaded.image_id)
         await db.commit()
