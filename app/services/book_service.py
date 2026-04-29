@@ -1,3 +1,4 @@
+from pathlib import Path
 from app.domain.enums.sort import TimestampSortField, SortOrder
 from typing import Annotated, Optional
 import asyncio
@@ -221,7 +222,9 @@ class BookService:
             )
             img_key=f"{book_id}/raw/{new_image.image_id}.jpg"
             url_response = self.presign_s3_storage_client.post_signed_url(img_key, ttl_seconds=ttl_seconds)
-        except Exception:
+            await image_service.commit_images()
+        except Exception as e:
+            logger.debug(e)
             await db.rollback()
             raise ImageUploadError(filename="", reason="Image DB record could not be created")
         return PresignedPostUploadResponse(
@@ -355,11 +358,18 @@ class BookService:
         if not book:
             raise BookNotFoundError(book_id)
 
+        images_in_storage_ids = [
+            int(Path(img).stem) for img in self.s3_storage_client.list_book_images(book.images_bucket, book.book_id, "raw")
+        ]
+
+        for image in book.images:
+            if image.image_id not in images_in_storage_ids:
+                await self.image_service.delete_book_image(image.image_id)
+        
         if (
-            self.s3_storage_client.list_book_images(
+            not self.s3_storage_client.list_book_images(
                 book.images_bucket, book.book_id, "raw"
             )
-            == []
         ):
             raise BookNoImagesError(book.book_id, book.images_bucket)
 
