@@ -109,14 +109,7 @@ async def assign_fields(
         extracted_bibliography_data,
         country_codes_assignment,
     )
-    if f008 is not None:
-        f008_rendered = f008.build_008_string()
-        f008_field = MARCControlField(
-            MARC_code="008",
-            stage=Stage.DRAFT,
-            value=f008_rendered,
-        )
-        workflow_ctx.control_fields.setdefault("008", []).append(f008_field)
+
 
     f020 = assign_f020_isbn(SKC_connection, extracted_bibliography_data.isbn)
     if f020 is not None:
@@ -213,6 +206,15 @@ async def assign_fields(
     f546 = assign_546_language_note_retro(extracted_bibliography_data.printing_style)
     if f546 is not None:
         workflow_ctx.data_fields.setdefault("546", []).append(f546)
+
+    if f008 is not None:
+        f008_rendered = f008.build_008_string()
+        f008_field = MARCControlField(
+            MARC_code="008",
+            stage=Stage.DRAFT,
+            value=f008_rendered,
+        )
+        workflow_ctx.control_fields.setdefault("008", []).append(f008_field)
 
     assigned_fields = [k for k, v in workflow_ctx.data_fields.items() if v]
     logger.info(
