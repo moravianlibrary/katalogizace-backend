@@ -117,9 +117,9 @@ async def test_update_image_categories_updates_and_can_clear(image_repository: I
     book = create_book(label="update-single")
     image = create_image(book_id=book.id, page_categories=[])
 
-    updated = await image_repository.update_image_categories(image.id, [ImageCategory.END_PAGE])
+    updated = await image_repository.update_image_categories(image.id, [ImageCategory.LAST_PAGE_ARABIC])
     assert updated is not None
-    assert updated.page_categories == [ImageCategory.END_PAGE.value]
+    assert updated.page_categories == [ImageCategory.LAST_PAGE_ARABIC.value]
 
     cleared = await image_repository.update_image_categories(image.id, None)
     assert cleared is not None
@@ -130,7 +130,7 @@ async def test_update_image_categories_updates_and_can_clear(image_repository: I
 async def test_update_image_categories_returns_none_for_missing_image(
     image_repository: ImageRepository,
 ):
-    updated = await image_repository.update_image_categories(999999, [ImageCategory.END_PAGE])
+    updated = await image_repository.update_image_categories(999999, [ImageCategory.LAST_PAGE_ARABIC])
     assert updated is None
 
 

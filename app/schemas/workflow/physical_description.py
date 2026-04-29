@@ -1,26 +1,16 @@
-from typing import Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 
 class PhysicalDescriptionLLM(BaseModel):
-    last_page_number: int | None = Field(
+    last_page_number_arabic: int | None = Field(
         ...,
-        description="The page number extracted from the last numbered page.",
+        description="The page number extracted from the last (arabic) numbered page. E.g. 398",
     )
-    pagination_type: Literal["arabic", "roman", "mixed"] | None = Field(
+    last_page_number_roman: str | None = Field(
         ...,
-        description="The type of pagination used on the last numbered page.",
+        description="The page number (string) extracted from the last roman numbered page. E.g. XXXIV"
     )
 
-    @field_validator("pagination_type", mode="before")
-    @classmethod
-    def normalize_pagination_type(cls, value: object) -> object:
-        if isinstance(value, str):
-            cleaned = value.strip().lower()
-            if cleaned in {"", "null", "none"}:
-                return None
-            return cleaned
-        return value
 
 
 class PhysicalDescription(PhysicalDescriptionLLM):

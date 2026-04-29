@@ -27,7 +27,8 @@ possible page types:
 - Map - page contains a map as an attachment of the book.
 - Index - a list of words or phrases ('headings') and associated pointers ('locators') to where useful material relating to that heading can be found in a document or collection of documents.
 - FrontCover, BackCover
-- EndPage - the last numbered page of the book
+- LastPageArabic - the last arabic-numbered page of the book
+- LastPageRoman - that last roman-numbered page of the book
 
 Each page can be assigned multiple categories. E.g. Table of Contents can also be the last numbered page or there can be a map in the table of contents.
 
@@ -37,7 +38,7 @@ Step 2: Respond with a JSON object containing the classification of each image i
 respond in JSON format containing "image_classification" field (list of identified image types in order of input).:
     example:
     {{
-        "image_classification": [["FrontPage"], ["Impressum"], ["TableofContents"], ["FrontCover"], ["Index", "EndPage"]]
+        "image_classification": [["FrontPage"], ["Impressum"], ["LastPageRoman", "TableofContents"], ["FrontCover"], ["Index", "LastPageArabic"]]
     }}
 
 

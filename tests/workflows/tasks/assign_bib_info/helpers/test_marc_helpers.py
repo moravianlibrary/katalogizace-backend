@@ -354,8 +354,8 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
 ):
     book_service = AsyncMock()
     physical = PhysicalDescription(
-        last_page_number=120,
-        pagination_type="arabic",
+        last_page_number_arabic=120,
+        last_page_number_roman="VII",
         height=20.1,
         width=14.0,
     )
@@ -371,7 +371,7 @@ async def test_assign_f300_physical_description_assigns_subfields_and_warnings()
     assert field is not None
     subfields = field.candidates[0].MARC_representation.subfields
     assert [(s.code, s.value) for s in subfields] == [
-        ("a", "120 stran :"),
+        ("a", "VII, 120 stran :"),
         ("b", "ilustrace ;"),
         ("c", "21 cm"),
     ]
@@ -384,8 +384,8 @@ async def test_assign_f300_physical_description_adds_warnings_when_values_missin
 ):
     book_service = AsyncMock()
     physical = PhysicalDescription(
-        last_page_number=None,
-        pagination_type=None,
+        last_page_number_arabic=None,
+        last_page_number_roman=None,
         height=None,
         width=14.0,
     )

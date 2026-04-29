@@ -16,21 +16,26 @@ if TYPE_CHECKING:
     from app.workflows.workflow_services import LLMAdapter
 
 prompt_extent = """
-You are a bibliographic expert helping to digitize books. You will receive an image of the last numbered page of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 
-
+You are a bibliographic expert helping to digitize books. You will receive images of the last numbered pages (roman and arabic numbering) of a book. Your task is to analyze the image and extract specific bibliographic data into a JSON format. 
 
 Step 1: Extract the page number from that page.
     - Look for a number in the headers (corners) or footers (center/corners).
     - Ignore numbers inside the body text.
     - If the last page is an Index or Bibliography, that counts as the last page.
-    - Convert Roman numerals (e.g., "cxx") to integers if found, but prefer Arabic numerals if present on the main pagination sequence.
 
-respond in JSON format containing the physical_description (containing "last_page_number", and "pagination_type").
-    example:
+respond in JSON format containing the physical_description.
+    examples:
     {{
         "physical_description": {{
-            "last_page_number": 342,
-            "pagination_type": "arabic" 
+            "last_page_number_arabic": 342,
+            "last_page_number_roman": "VII"
+        }},
+    }}
+    or
+    {{
+        "physical_description": {{
+            "last_page_number_arabic": 152,
+            "last_page_number_roman": null
         }},
     }}
 
@@ -38,11 +43,14 @@ respond in JSON format containing the physical_description (containing "last_pag
 """
 
 
-def get_last_numbered_page_name(page_types: list[BookImage]) -> int | None:
+def get_last_numbered_page_names(page_types: list[BookImage]) -> list[int]:
+    image_ids = []
     for page in page_types:
-        if ImageCategory.END_PAGE in page.page_categories:
-            return page.image_id
-    return None
+        if ImageCategory.LAST_PAGE_ARABIC in page.page_categories:
+            image_ids.append(page.image_id)
+        elif ImageCategory.LAST_PAGE_ROMAN in page.page_categories:
+            image_ids.append(page.image_id)
+    return image_ids
 
 
 def extract_physical_description(
@@ -53,22 +61,25 @@ def extract_physical_description(
     llm_client: "LLMAdapter",
     model: str,
 ) -> tuple[PhysicalDescription, Image.Image | None]:
-    last_numbered_page = get_last_numbered_page_name(page_types)
-    last_page_number = None
-    pagination_type = None
-    if last_numbered_page is not None:
-        last_numbered_page_index = classification_image_ids.index(last_numbered_page)
-        last_page_image = non_fiducial_images[last_numbered_page_index]
+    last_numbered_pages = get_last_numbered_page_names(page_types)
+    if last_numbered_pages:
+        last_numbered_page_indices = [classification_image_ids.index(last_numbered_page) for last_numbered_page in last_numbered_pages]
+        last_page_images = [non_fiducial_images[idx] for idx in last_numbered_page_indices]
 
-        base64_img = encode_image(last_page_image)
+        base64_imgs = [encode_image(last_page_image) for last_page_image in last_page_images]
 
         content = [
-            {"type": "text", "text": prompt_extent},
+            {"type": "text", "text": prompt_extent}
+        ]
+        imgs_msgs = [
             {
                 "type": "image_url",
                 "image_url": {"url": f"data:image/jpeg;base64,{base64_img}"},
-            },
+            }
+            for base64_img in base64_imgs
         ]
+
+        content.extend(imgs_msgs)
 
         messages: list[ChatCompletionMessageParam] = [
             {
@@ -83,8 +94,6 @@ def extract_physical_description(
             temperature=0.1,
         )
         llm_result = cast(PhysicalDescriptionLLM, result_obj)
-        last_page_number = llm_result.last_page_number
-        pagination_type = llm_result.pagination_type
     width_cm: float | None = None
     height_cm: float | None = None
     annotated_img = None
@@ -96,8 +105,8 @@ def extract_physical_description(
             height_cm = measured_height_cm
     # Convert PhysicalDescriptionLLM to PhysicalDescription
     return PhysicalDescription(
-        last_page_number=last_page_number,
-        pagination_type=pagination_type,
+        last_page_number_arabic=llm_result.last_page_number_arabic,
+        last_page_number_roman=llm_result.last_page_number_roman,
         height=height_cm,
         width=width_cm,
     ), annotated_img

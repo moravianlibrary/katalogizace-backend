@@ -64,20 +64,33 @@ async def assign_f300_physical_description(
     subfield_a = None
     subfield_b = None
     subfield_c = None
-    if physical_description.pagination_type and physical_description.last_page_number:
+
+    roman_page_number = (
+        physical_description.last_page_number_roman.strip()
+        if physical_description.last_page_number_roman
+        else None
+    )
+    arabic_page_number = physical_description.last_page_number_arabic
+
+    if arabic_page_number is not None or roman_page_number:
+        if roman_page_number and arabic_page_number is not None:
+            page_count_value = f"{roman_page_number}, {arabic_page_number} stran"
+        elif arabic_page_number is not None:
+            page_count_value = f"{arabic_page_number} stran"
+        else:
+            page_count_value = f"{roman_page_number} stran"
+
         step_extraction = Step(
             kind=StepKind.EXTRACTION,
-            description=f"Fyzický popis: počet stran '{physical_description.last_page_number}', číslování: {physical_description.pagination_type}, extrahován z fotografií pomocí vLLM.",
+            description=f"Fyzický popis: počet stran '{page_count_value}',  extrahován z fotografií pomocí vLLM.",
         )
 
         step_assignment = Step(
             kind=StepKind.ASSIGNMENT,
-            description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {physical_description.last_page_number}'.",
+            description=f"Přiřazení MARC pole 300 pro fyzický popis ' počet stran: {page_count_value}'.",
         )
         steps = [step_extraction, step_assignment]
-        subfield_a = MARCSubfield(
-            code="a", value=f"{physical_description.last_page_number} stran"
-        )
+        subfield_a = MARCSubfield(code="a", value=page_count_value)
     else:
         await book_service.add_book_warning(
             book_id,

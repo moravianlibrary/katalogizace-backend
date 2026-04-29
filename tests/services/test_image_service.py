@@ -121,7 +121,7 @@ async def test_update_image_categories_returns_none_when_repository_missing(
 ) -> None:
     repo.update_image_categories.return_value = None
 
-    updated = await service.update_image_categories(12, [ImageCategory.END_PAGE])
+    updated = await service.update_image_categories(12, [ImageCategory.LAST_PAGE_ARABIC])
 
     assert updated is None
 
@@ -132,15 +132,15 @@ async def test_update_image_categories_maps_updated_image(
 ) -> None:
     repo.update_image_categories.return_value = make_image(
         image_id=12,
-        page_categories=[ImageCategory.END_PAGE],
+        page_categories=[ImageCategory.LAST_PAGE_ARABIC],
     )
 
-    updated = await service.update_image_categories(12, [ImageCategory.END_PAGE])
+    updated = await service.update_image_categories(12, [ImageCategory.LAST_PAGE_ARABIC])
 
     assert updated is not None
     assert updated.image_id == 12
-    assert updated.page_categories == [ImageCategory.END_PAGE]
-    repo.update_image_categories.assert_awaited_once_with(12, [ImageCategory.END_PAGE])
+    assert updated.page_categories == [ImageCategory.LAST_PAGE_ARABIC]
+    repo.update_image_categories.assert_awaited_once_with(12, [ImageCategory.LAST_PAGE_ARABIC])
 
 
 @pytest.mark.asyncio
