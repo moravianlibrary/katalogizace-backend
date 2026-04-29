@@ -165,3 +165,46 @@ async def test_set_user_batch_permissions_returns_false_for_missing_entities(
         )
         is False
     )
+
+
+@pytest.mark.asyncio
+async def test_get_batch_permissions_returns_user_info_with_permissions(
+    batch_membership_repository: BatchMembershipRepository,
+    user_repository: UserRepository,
+):
+    user_a = await create_user(
+        user_repository,
+        email="member-a@test.com",
+        full_name="Member A",
+        role=UserRole.USER,
+    )
+    user_b = await create_user(
+        user_repository,
+        email="member-b@test.com",
+        full_name="Member B",
+        role=UserRole.ADMIN,
+    )
+    batch = create_batch(created_by=user_a.email)
+
+    await batch_membership_repository.set_user_batch_permissions(
+        user_a.id, batch.id, [UserPermission.READ, UserPermission.WRITE]
+    )
+    await batch_membership_repository.set_user_batch_permissions(
+        user_b.id, batch.id, [UserPermission.DELETE]
+    )
+
+    members = await batch_membership_repository.get_batch_permissions(batch)
+    members_by_id = {member.id: member for member in members}
+
+    assert set(members_by_id.keys()) == {user_a.id, user_b.id}
+    assert members_by_id[user_a.id].email == "member-a@test.com"
+    assert members_by_id[user_a.id].full_name == "Member A"
+    assert members_by_id[user_a.id].role == UserRole.USER
+    assert set(members_by_id[user_a.id].permissions) == {
+        UserPermission.READ,
+        UserPermission.WRITE,
+    }
+    assert members_by_id[user_b.id].email == "member-b@test.com"
+    assert members_by_id[user_b.id].full_name == "Member B"
+    assert members_by_id[user_b.id].role == UserRole.ADMIN
+    assert members_by_id[user_b.id].permissions == [UserPermission.DELETE]

@@ -402,8 +402,20 @@ async def test_get_batch_members_returns_membership_permissions(
 ) -> None:
     batch = make_batch(batch_id=9)
     expected = [
-        UserBatchPermissions(user_id=1, permissions=[UserPermission.READ]),
-        UserBatchPermissions(user_id=2, permissions=[UserPermission.WRITE]),
+        UserBatchPermissions(
+            id=1,
+            email="u1@test.com",
+            full_name="User One",
+            role=UserRole.USER,
+            permissions=[UserPermission.READ],
+        ),
+        UserBatchPermissions(
+            id=2,
+            email="u2@test.com",
+            full_name="User Two",
+            role=UserRole.USER,
+            permissions=[UserPermission.WRITE],
+        ),
     ]
     batch_repo.get_batch_by_id.return_value = batch
     membership_repo.get_batch_permissions.return_value = expected

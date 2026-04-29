@@ -94,8 +94,7 @@ class UserDelete(BaseModel):
     email: str
 
 
-class UserBatchPermissions(BaseModel):
-    user_id: int
+class UserBatchPermissions(UserInfo):
     permissions: list[UserPermission]
 
 

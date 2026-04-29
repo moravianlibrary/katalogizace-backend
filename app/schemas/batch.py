@@ -28,9 +28,10 @@ class BatchDetailWithBooks(BatchDetail):
     book_ids: list[int] = Field(default_factory=list)
 
 
-class BatchUpdate(BatchInfo):
+class BatchCreate(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class BatchUpdate(BatchCreate):
     state: BatchState
-
-
-class BatchCreate(BatchInfo):
-    pass

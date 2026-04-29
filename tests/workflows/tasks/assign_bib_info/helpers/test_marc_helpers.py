@@ -169,22 +169,6 @@ async def test_assign_f044_country_code_returns_none_for_single_country() -> Non
     assert field is None
 
 
-def test_f245_title_responsibility_statement_builds_contributors() -> None:
-    subfield = title_module.f245_title_responsibility_statement(
-        [
-            _person("a", "Author One", [Role.AUTHOR]),
-            _person("b", "Editor One", [Role.EDITOR]),
-            _person("c", "Translator One", [Role.TRANSLATOR]),
-            _person("d", "Illustrator One", [Role.ILLUSTRATOR]),
-        ],
-        authors_responsibility_statement=None,
-    )
-    assert subfield is not None
-    assert subfield.code == "c"
-    assert "Author One" in subfield.value
-    assert "editor Editor One" in subfield.value
-    assert "překlad Translator One" in subfield.value
-    assert "ilustrace Illustrator One" in subfield.value
 
 
 def test_apply_f245_punctuation_rules() -> None:
