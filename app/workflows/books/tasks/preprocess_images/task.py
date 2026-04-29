@@ -8,16 +8,16 @@ from typing import Any
 from hatchet_sdk import Context
 from PIL import Image
 
-from app.schemas.book import BookRecord
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
-from app.schemas.workflow.context import WorkflowContext
+from app.schemas.workflow.context import WorkflowContext, BookWorkflowInput
 from app.schemas.workflow.image import BookImage, BookImagesClassificationList
 from app.domain.enums.workflow import ProcessState
 from app.domain.enums.image import ImageCategory
 from app.workflows.workflow_services import WorkflowServices
 from app.core.settings import get_common_settings
 
-from .classify_pages import assign_page_types, classify_images
+from .classify_pages import assign_page_types, classify_images, contains_fiducial_mark
+from .crop_to_roi import crop_to_roi
 from .image_utils import create_thumbnail, preprocess_image
 from .physical_description import extract_physical_description
 from .upload import upload_image_to_storage
@@ -28,9 +28,15 @@ common_settings = get_common_settings()
 
 @dataclass
 class PreprocessSetup:
-    db_fiducial_images: list[BookImage]
-    db_non_fiducial_by_id: dict[int, BookImage]
+    db_images_by_id: dict[int, BookImage]
     raw_image_names: list[str]
+
+
+@dataclass
+class ProcessedCollection:
+    processed_images: list[Image.Image]
+    classification_image_ids: list[int]
+    fiducial_image_ids: list[int]
     fiducial_image: Image.Image | None
 
 
@@ -89,27 +95,6 @@ async def upload_fiducial_image(
     )
 
 
-async def fetch_fiducial_image(
-    services: WorkflowServices, bucket_name: str, book_id: int
-) -> Image.Image | None:
-    fiducial_image_names = await asyncio.to_thread(
-        services.storage.list_book_images,
-        bucket_name,
-        book_id,
-        "fiducial",
-    )
-    fiducial_images = await asyncio.gather(
-        *[
-            asyncio.to_thread(services.storage.download_image, key)
-            for key in fiducial_image_names
-        ]
-    )
-
-    if fiducial_images:
-        return fiducial_images[0]
-    return None
-
-
 def parse_image_id(key: str, book_id: int) -> int | None:
     try:
         return int(Path(key).stem)
@@ -129,31 +114,47 @@ def build_fallback_page_types(processed_count: int) -> BookImagesClassificationL
 async def process_raw_image(
     key: str,
     book_id: int,
-    db_non_fiducial_by_id: dict[int, BookImage],
+    db_images_by_id: dict[int, BookImage],
     services: WorkflowServices,
     book_service: Any,
-) -> tuple[Image.Image, int] | None:
+    crop: bool,
+) -> tuple[Image.Image | None, int | None, bool]:
     image = await asyncio.to_thread(services.storage.download_image, key)
     if not image:
         logger.warning(f"Image {key} for book {book_id} is empty, skipping")
-        return None
+        return None, None, False
 
     image_id = parse_image_id(key, book_id)
     if image_id is None:
-        return None
+        return None, None, False
 
-    if image_id not in db_non_fiducial_by_id:
+    if image_id not in db_images_by_id:
         logger.warning(
-            f"Raw image {key} (id={image_id}) has no matching DB non-fiducial image for book {book_id}, skipping"
+            f"Raw image {key} (id={image_id}) has no matching DB image for book {book_id}, skipping"
         )
-        return None
+        return None, None, False
 
-    processed_image = await asyncio.to_thread(preprocess_image, image)
+    is_fiducial = await asyncio.to_thread(contains_fiducial_mark, image)
+    if is_fiducial:
+        await asyncio.to_thread(
+            services.storage.move_book_image,
+            book_id,
+            str(image_id),
+            "raw",
+            "fiducial",
+        )
+        await upload_thumbnail(image, book_id, image_id, services, book_service)
+        return image, image_id, True
+
+    image_for_processing = (
+        await asyncio.to_thread(crop_to_roi, image) if crop else image
+    )
+    processed_image = await asyncio.to_thread(preprocess_image, image_for_processing)
     await upload_processed_image(
         processed_image, book_id, image_id, services, book_service
     )
     await upload_thumbnail(image, book_id, image_id, services, book_service)
-    return processed_image, image_id
+    return processed_image, image_id, False
 
 
 async def load_preprocess_setup(
@@ -163,16 +164,10 @@ async def load_preprocess_setup(
     db_services: Any,
 ) -> PreprocessSetup:
     db_images = await db_services.image_service.get_images_by_book_id(book_id, False)
-    db_fiducial_images = [
-        img for img in db_images if ImageCategory.FIDUCIAL in img.page_categories
-    ]
-    db_non_fiducial_images = [
-        img for img in db_images if ImageCategory.FIDUCIAL not in img.page_categories
-    ]
-    db_non_fiducial_by_id = {img.image_id: img for img in db_non_fiducial_images}
+    db_images_by_id = {img.image_id: img for img in db_images}
 
     logger.info(
-        f"Book {book_id} has {len(db_non_fiducial_images)} non-fiducial DB images"
+        f"Book {book_id} has {len(db_images)} DB images"
     )
 
     raw_image_names = await asyncio.to_thread(
@@ -181,61 +176,57 @@ async def load_preprocess_setup(
         book_id,
         "raw",
     )
-    fiducial_image = await fetch_fiducial_image(services, images_bucket_name, book_id)
 
     logger.info(f"Book {book_id} has {len(raw_image_names)} raw images")
 
     return PreprocessSetup(
-        db_fiducial_images=db_fiducial_images,
-        db_non_fiducial_by_id=db_non_fiducial_by_id,
+        db_images_by_id=db_images_by_id,
         raw_image_names=raw_image_names,
-        fiducial_image=fiducial_image,
-    )
-
-
-async def upload_fiducial_thumbnail_if_present(
-    book_id: int,
-    setup: PreprocessSetup,
-    services: WorkflowServices,
-    book_service: Any,
-) -> None:
-    if not (setup.db_fiducial_images and setup.fiducial_image):
-        return
-
-    await upload_thumbnail(
-        setup.fiducial_image,
-        book_id,
-        setup.db_fiducial_images[0].image_id,
-        services,
-        book_service,
     )
 
 
 async def collect_processed_images(
     book_id: int,
     raw_image_names: list[str],
-    db_non_fiducial_by_id: dict[int, BookImage],
+    db_images_by_id: dict[int, BookImage],
     services: WorkflowServices,
     book_service: Any,
-) -> tuple[list[Image.Image], list[int]]:
-    processed: list[Image.Image] = []
+    crop: bool,
+) -> ProcessedCollection:
+    processed_images: list[Image.Image] = []
     classification_image_ids: list[int] = []
+    fiducial_image_ids: list[int] = []
+    fiducial_image: Image.Image | None = None
 
     for key in raw_image_names:
-        processed_result = await process_raw_image(
+        processed_image, image_id, is_fiducial = await process_raw_image(
             key,
             book_id,
-            db_non_fiducial_by_id,
+            db_images_by_id,
             services,
             book_service,
+            crop,
         )
-        if not processed_result:
+        if image_id is None:
             continue
-        processed_img, image_id = processed_result
-        processed.append(processed_img)
+
+        if is_fiducial:
+            fiducial_image_ids.append(image_id)
+            if fiducial_image is None and processed_image is not None:
+                fiducial_image = processed_image
+            continue
+
+        if processed_image is None:
+            continue
+        processed_images.append(processed_image)
         classification_image_ids.append(image_id)
 
-    return processed, classification_image_ids
+    return ProcessedCollection(
+        processed_images=processed_images,
+        classification_image_ids=classification_image_ids,
+        fiducial_image_ids=fiducial_image_ids,
+        fiducial_image=fiducial_image,
+    )
 
 
 async def run_image_classification(
@@ -258,6 +249,17 @@ async def run_image_classification(
             classification_image_ids,
             build_fallback_page_types(len(processed)),
         )
+
+
+def merge_image_types(
+    classified_images: list[BookImage],
+    fiducial_image_ids: list[int],
+) -> list[BookImage]:
+    fiducial_images = [
+        BookImage(image_id=image_id, page_categories=[ImageCategory.FIDUCIAL])
+        for image_id in fiducial_image_ids
+    ]
+    return [*classified_images, *fiducial_images]
 
 
 async def persist_annotated_fiducial(
@@ -305,7 +307,7 @@ def create_workflow_context(
 
 async def persist_book_updates(
     book_id: int,
-    book_image_types: list[BookImage],
+    all_image_types: list[BookImage],
     db_services: Any,
 ) -> None:
     await db_services.book_service.update_book_process_state(
@@ -317,16 +319,17 @@ async def persist_book_updates(
             page_type_data.image_id,
             [category.value for category in page_type_data.page_categories],
         )
-        for page_type_data in book_image_types
+        for page_type_data in all_image_types
     ]
-    await db_services.image_service.update_book_images_classification(
-        book_id, images_data
-    )
+    if images_data:
+        await db_services.image_service.update_book_images_classification(
+            book_id, images_data
+        )
 
 
 def register(workflow, services: WorkflowServices):
     @workflow.task(execution_timeout=timedelta(minutes=4))
-    async def preprocess_images(input: BookRecord, ctx: Context) -> WorkflowContext:
+    async def preprocess_images(input: BookWorkflowInput, ctx: Context) -> WorkflowContext:
         """
         Task for preprocessing images of a book.
 
@@ -346,32 +349,30 @@ def register(workflow, services: WorkflowServices):
                 services,
                 db_services,
             )
-            await upload_fiducial_thumbnail_if_present(
-                input.book_id,
-                setup,
-                services,
-                db_services.book_service,
-            )
-            processed, classification_image_ids = await collect_processed_images(
+            processed_collection = await collect_processed_images(
                 input.book_id,
                 setup.raw_image_names,
-                setup.db_non_fiducial_by_id,
+                setup.db_images_by_id,
                 services,
                 db_services.book_service,
+                input.crop,
             )
-            book_image_types = await run_image_classification(
-                processed,
-                classification_image_ids,
+            non_fiducial_image_types = await run_image_classification(
+                processed_collection.processed_images,
+                processed_collection.classification_image_ids,
                 input.book_id,
                 services,
+            )
+            all_image_types = merge_image_types(
+                non_fiducial_image_types, processed_collection.fiducial_image_ids
             )
 
             physical_description, annotated_fiducial = await asyncio.to_thread(
                 extract_physical_description,
-                processed,
-                book_image_types,
-                classification_image_ids,
-                setup.fiducial_image,
+                processed_collection.processed_images,
+                non_fiducial_image_types,
+                processed_collection.classification_image_ids,
+                processed_collection.fiducial_image,
                 services.llm_api,
                 services.vision_model,
             )
@@ -384,16 +385,21 @@ def register(workflow, services: WorkflowServices):
 
             workflow_ctx = create_workflow_context(
                 input.book_id,
-                book_image_types,
+                non_fiducial_image_types,
                 physical_description,
             )
             await persist_book_updates(
                 input.book_id,
-                book_image_types,
+                all_image_types,
                 db_services,
             )
 
-        logger.info(f"Book {input.book_id} processed {len(processed)} images")
+        logger.info(
+            "Book %s processed %s non-fiducial images and %s fiducials",
+            input.book_id,
+            len(processed_collection.processed_images),
+            len(processed_collection.fiducial_image_ids),
+        )
         return workflow_ctx
 
     return preprocess_images

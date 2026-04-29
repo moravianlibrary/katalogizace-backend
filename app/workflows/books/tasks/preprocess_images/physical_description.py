@@ -62,8 +62,15 @@ def extract_physical_description(
     model: str,
 ) -> tuple[PhysicalDescription, Image.Image | None]:
     last_numbered_pages = get_last_numbered_page_names(page_types)
+    llm_result = PhysicalDescriptionLLM(
+        last_page_number_arabic=None,
+        last_page_number_roman=None,
+    )
     if last_numbered_pages:
-        last_numbered_page_indices = [classification_image_ids.index(last_numbered_page) for last_numbered_page in last_numbered_pages]
+        last_numbered_page_indices = [
+            classification_image_ids.index(last_numbered_page)
+            for last_numbered_page in last_numbered_pages
+        ]
         last_page_images = [non_fiducial_images[idx] for idx in last_numbered_page_indices]
 
         base64_imgs = [encode_image(last_page_image) for last_page_image in last_page_images]

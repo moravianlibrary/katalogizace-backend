@@ -8,8 +8,9 @@ from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
+from app.schemas.workflow.context import BookWorkflowInput
 from app.schemas.workflow.provenance import Step
-from PIL import Image, ImageOps
+from PIL import Image
 from PIL import UnidentifiedImageError
 from app.domain.enums.workflow import ProcessState, RecordState
 from app.domain.enums.image import ImageCategory
@@ -39,10 +40,6 @@ from app.exceptions import (
     BookDeletionError,
     ImageIDNotFoundInBook,
 )
-from app.workflows.books.tasks.preprocess_images.classify_pages import (
-    contains_fiducial_mark,
-)
-from app.workflows.books.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
@@ -243,15 +240,10 @@ class BookService:
                     size=len(content),
                     max_size=common_settings.max_image_upload_bytes,
                 )
-            image_stream, is_fiducial = await asyncio.to_thread(
-                self._prepare_image_for_upload, content, crop
-            )
-            
-            page_categories = (
-                [ImageCategory.FIDUCIAL] if is_fiducial else [ImageCategory.UNKNOWN]
-            )
+            image_stream = await asyncio.to_thread(self._prepare_image_for_upload, content)
+
             new_image = await image_service.create_book_image(
-                book.book_id, page_categories
+                book.book_id, [ImageCategory.UNKNOWN]
             )
 
             logger.info(
@@ -262,7 +254,7 @@ class BookService:
                 self.s3_storage_client.upload_image(
                     book.book_id,
                     str(new_image.image_id),
-                    "raw" if not is_fiducial else "fiducial",
+                    "raw",
                     image_stream,
                     len(content),
                 )
@@ -295,20 +287,16 @@ class BookService:
                 raise ImageUploadError(filename, str(e))
             raise e
 
-    def _prepare_image_for_upload(self, content: bytes, crop: bool = True) -> tuple[io.BytesIO, bool]:
+    def _prepare_image_for_upload(self, content: bytes) -> io.BytesIO:
         image_stream = io.BytesIO(content)
         pil_image = Image.open(image_stream)
         pil_image.load()
-        pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
-        is_fiducial = contains_fiducial_mark(pil_image)
+        pil_image = pil_image.convert("RGB")
 
         output_stream = io.BytesIO()
-        if not is_fiducial and crop:
-            crop_to_roi(pil_image).save(output_stream, format="JPEG")
-        else:
-            pil_image.save(output_stream, format="JPEG")
+        pil_image.save(output_stream, format="JPEG")
 
-        return output_stream, is_fiducial
+        return output_stream
 
     async def delete_book_image(
         self, book_id: int, image_id: int, image_service: ImageService
@@ -331,7 +319,7 @@ class BookService:
             book_id=book.book_id, image_id=image_id, deleted=deleted
         )
 
-    async def start_book_workflow(self, book_id: int) -> BookUploadResponse:
+    async def start_book_workflow(self, book_id: int, crop: bool = False) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -347,7 +335,8 @@ class BookService:
         from app.workflows.books.book_workflow import book_workflow
 
         try:
-            workflow_ref = book_workflow.run_no_wait(book)  # type: ignore
+            workflow_input = BookWorkflowInput(**book.model_dump(), crop=crop)
+            workflow_ref = book_workflow.run_no_wait(workflow_input)  # type: ignore
             book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
         except Exception as e:
@@ -373,7 +362,7 @@ class BookService:
             created_at=book.created_at,
         )
 
-    async def rerun_book_workflow(self, book_id: int) -> BookUploadResponse:
+    async def rerun_book_workflow(self, book_id: int, crop: bool = False) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -381,7 +370,8 @@ class BookService:
         from app.workflows.books.book_workflow import book_workflow
 
         try:
-            book_workflow_ref = book_workflow.run_no_wait(book)  # type: ignore
+            workflow_input = BookWorkflowInput(**book.model_dump(), crop=crop)
+            book_workflow_ref = book_workflow.run_no_wait(workflow_input)  # type: ignore
             book.hatchet_workflow_id = str(book_workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
             book.error_message = None

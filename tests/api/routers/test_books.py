@@ -208,7 +208,7 @@ def test_start_book_workflow_returns_accepted(mocked_book_router):
 
     assert response.status_code == 202
     assert response.json()["hatchet_workflow_id"] == "wf-123"
-    book_service.start_book_workflow.assert_awaited_once_with(9)
+    book_service.start_book_workflow.assert_awaited_once_with(9, crop=False)
 
 
 def test_delete_book_record_returns_success_message(mocked_book_router):
@@ -264,7 +264,7 @@ def test_upload_book_images_commits_transaction_on_success(mocked_book_router):
     assert book_service.upload_book_image.await_count == 2
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
-    book_service.start_book_workflow.assert_awaited_once_with(501)
+    book_service.start_book_workflow.assert_awaited_once_with(501, crop=False)
     book_service.s3_storage_client.delete_book_image.assert_not_called()
 
     first_upload_call = book_service.upload_book_image.await_args_list[0]

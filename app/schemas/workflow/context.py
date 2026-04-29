@@ -6,6 +6,7 @@ from app.schemas.MARC.fields import MARCDataField, MARC008Field, MARCControlFiel
 from app.schemas.catalogues.authority import ResponsiblePerson
 from app.schemas.workflow.image import BookImage
 from app.schemas.workflow.physical_description import PhysicalDescription
+from app.schemas.book import BookRecord
 
 
 class WorkflowContext(BaseModel):
@@ -36,3 +37,7 @@ class WorkflowContext(BaseModel):
                         f"MARC field {tag} is non-repeatable but has {len(field_list)} entries."
                     )
         return self
+
+
+class BookWorkflowInput(BookRecord):
+    crop: bool = False

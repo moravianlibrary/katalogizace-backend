@@ -171,6 +171,35 @@ class S3Client:
                 )
                 raise e
 
+    def move_book_image(
+        self,
+        book_id: int,
+        image_id: str,
+        source_prefix: str,
+        destination_prefix: str,
+    ):
+        source_key = f"{book_id}/{source_prefix}/{image_id}.jpg"
+        destination_key = f"{book_id}/{destination_prefix}/{image_id}.jpg"
+        copy_source = {"Bucket": self.bucket_name, "Key": source_key}
+        try:
+            self.client.copy_object(
+                Bucket=self.bucket_name,
+                CopySource=copy_source,
+                Key=destination_key,
+                ContentType="image/jpeg",
+                MetadataDirective="REPLACE",
+            )
+            self.client.delete_object(Bucket=self.bucket_name, Key=source_key)
+        except ClientError as e:
+            logger.error(
+                "Error moving image %s -> %s in bucket %s: %s",
+                source_key,
+                destination_key,
+                self.bucket_name,
+                e,
+            )
+            raise e
+
     def delete_book_images(self, book_id: int):
         prefix = f"{book_id}/"
         response = self.client.list_objects_v2(Bucket=self.bucket_name, Prefix=prefix)

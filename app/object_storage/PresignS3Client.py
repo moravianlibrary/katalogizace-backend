@@ -17,7 +17,7 @@ class PresignS3Client:
         )
         self.bucket_name = bucket_name
 
-    def get_signed_url(self, key: str, ttl_seconds: int = 1000) -> str:
+    def get_signed_url(self, key: str, ttl_seconds: int = 10000) -> str:
         return self.client.generate_presigned_url(
             "get_object",
             Params={"Bucket": self.bucket_name, "Key": key},

@@ -153,12 +153,11 @@ async def upload_book_image(
     book_id: Annotated[int, Path(description="The ID of the book")],
     image_file: UploadFile,
     db=Depends(get_db),
-    crop: Annotated[bool, Query(description="Whether to crop the image")] = False,
 ):
     """
     Upload a single image for an existing book record.
     """
-    return await book_service.upload_book_image(book_id, image_file, image_service, db, crop=crop)
+    return await book_service.upload_book_image(book_id, image_file, image_service, db)
 
 
 @router.delete(
@@ -209,11 +208,12 @@ async def start_book_workflow(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     book_id: Annotated[int, Path(description="The ID of the book")],
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
 ):
     """
     Start the digitization workflow for an existing book record.
     """
-    return await book_service.start_book_workflow(book_id)
+    return await book_service.start_book_workflow(book_id, crop=crop)
 
 
 @router.post(
@@ -238,7 +238,7 @@ async def upload_book_images(
     image_files: list[UploadFile],
     batch_id: Annotated[int, Query(description="Batch ID")],
     db: Annotated[AsyncSession, Depends(get_db)],
-    crop: Annotated[bool, Query(description="Whether to crop the image")] = False,
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
 ):
     if len(image_files) > MAX_IMAGES_PER_UPLOAD_REQUEST:
         raise HTTPException(
@@ -259,7 +259,7 @@ async def upload_book_images(
 
         for file in image_files:
             uploaded = await book_service.upload_book_image(
-                book.book_id, file, image_service, db, auto_commit=False, crop=crop
+                book.book_id, file, image_service, db, auto_commit=False
             )
             uploaded_image_ids.append(uploaded.image_id)
         await db.commit()
@@ -279,7 +279,7 @@ async def upload_book_images(
                     )
         raise
 
-    return await book_service.start_book_workflow(book_id)
+    return await book_service.start_book_workflow(book_id, crop=crop)
 
 
 @router.get(
@@ -377,6 +377,7 @@ async def rerun_book_workflow(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[int, Path(description="The ID of the book")],
     book_service: Annotated[BookService, Depends(BookService)],
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
 ):
     """
     Rerun the digitization workflow for a previously uploaded book.
@@ -386,7 +387,7 @@ async def rerun_book_workflow(
     Returns:
         BookUploadResponse with updated book information
     """
-    return await book_service.rerun_book_workflow(book_id)
+    return await book_service.rerun_book_workflow(book_id, crop=crop)
 
 
 @router.get(
