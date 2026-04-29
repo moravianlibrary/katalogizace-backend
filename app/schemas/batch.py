@@ -6,15 +6,13 @@ from app.domain.enums.batch import BatchState
 from app.domain.enums.user import UserPermission
 
 
-class BatchNameDescription(BaseModel):
-    name: str
-    description: str | None = None
-
-
 class BatchInfo(BaseModel):
     batch_id: int = Field(alias="id", serialization_alias="batch_id")
     name: str
     description: str | None = None
+
+
+class BatchDetail(BatchInfo):
     created_by: str  # user email
     state: BatchState = BatchState.CREATED
     created_at: datetime
@@ -22,17 +20,17 @@ class BatchInfo(BaseModel):
     num_books: int = 0
 
 
-class BatchInfoWithPermissions(BatchInfo):
+class BatchDetailWithPermissions(BatchDetail):
     permissions: list[UserPermission] = Field(default_factory=list)
 
 
-class BatchInfoWithBooks(BatchInfo):
+class BatchDetailWithBooks(BatchDetail):
     book_ids: list[int] = Field(default_factory=list)
 
 
-class BatchUpdate(BatchNameDescription):
+class BatchUpdate(BatchInfo):
     state: BatchState
 
 
-class BatchCreate(BatchNameDescription):
+class BatchCreate(BatchInfo):
     pass

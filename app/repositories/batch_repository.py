@@ -15,9 +15,14 @@ class BatchRepository:
     def __init__(self, db=Depends(get_db)):
         self.db = db
 
-    async def get_batch_by_id(self, batch_id: int) -> Optional[Batch]:
+    async def get_batch_by_id(self, batch_id: int) -> Batch | None:
         batch = await self.db.get(Batch, batch_id)
         return batch
+
+    async def get_all_batches(self) -> list[Batch]:
+        batches = (await self.db.execute(select(Batch))).scalars().all()
+        return batches
+
 
     async def create_batch(
         self,

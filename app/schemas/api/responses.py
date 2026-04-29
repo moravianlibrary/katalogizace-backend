@@ -7,7 +7,7 @@ from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.batch import BatchInfoWithPermissions
+from app.schemas.batch import BatchDetailWithPermissions
 
 ########## BOOK RESPONSES #########
 
@@ -124,7 +124,7 @@ class BookImageUrlResponse(BaseModel):
 class PaginatedBatchesResponse(BaseModel):
     """Response model for returning multiple batches."""
 
-    batches: list[BatchInfoWithPermissions] = Field(default_factory=list)
+    batches: list[BatchDetailWithPermissions] = Field(default_factory=list)
     total: int
     page: int
     page_size: int

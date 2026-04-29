@@ -6,10 +6,10 @@ from app.repositories.batch_membership_repository import BatchMembershipReposito
 from app.repositories.batch_repository import BatchRepository
 from app.schemas.batch import (
     BatchCreate,
-    BatchInfo,
-    BatchInfoWithPermissions,
-    BatchInfoWithBooks,
-    BatchUpdate,
+    BatchDetail,
+    BatchDetailWithPermissions,
+    BatchDetailWithBooks,
+    BatchUpdate, BatchInfo,
 )
 from typing import Annotated
 from app.exceptions import BatchCreationError, BatchNotFoundError
@@ -45,7 +45,7 @@ class BatchService:
         self.user_repository = user_repository
         self.batch_membership_repository = batch_membership_repository
 
-    async def create_batch(self, batch_data: BatchCreate, created_by: str, creator_id: int) -> BatchInfo:
+    async def create_batch(self, batch_data: BatchCreate, created_by: str, creator_id: int) -> BatchDetail:
         try:
             new_batch = await self.batch_repository.create_batch(
                 batch=batch_data,
@@ -56,7 +56,7 @@ class BatchService:
             if not new_batch:
                 raise BatchCreationError("Database insertion failed")
 
-            new_batch_info = BatchInfo.model_validate(new_batch, from_attributes=True)
+            new_batch_info = BatchDetail.model_validate(new_batch, from_attributes=True)
 
             success = await self.batch_membership_repository.set_user_batch_permissions(
                 creator_id,
@@ -75,11 +75,16 @@ class BatchService:
             await self.batch_repository.db.rollback()
             raise
 
-    async def get_batch_by_id(self, batch_id: int) -> BatchInfoWithBooks:
+    async def get_all_batches_info(self) -> list[BatchInfo]:
+        batches_db = await self.batch_repository.get_all_batches()
+        batch_infos = [BatchInfo.model_validate(batch, from_attributes=True) for batch in batches_db]
+        return batch_infos
+
+    async def get_batch_by_id(self, batch_id: int) -> BatchDetailWithBooks:
         batch = await self.batch_repository.get_batch_by_id(batch_id)
         if batch is None:
             raise BatchNotFoundError(batch_id)
-        batch_info = BatchInfoWithBooks.model_validate(batch, from_attributes=True)
+        batch_info = BatchDetailWithBooks.model_validate(batch, from_attributes=True)
         batch_info.num_books = len(batch_info.book_ids)
         return batch_info
 
@@ -94,7 +99,7 @@ class BatchService:
         batch_state: BatchState | None = None,
         sort_by: TimestampSortField = TimestampSortField.MODIFIED_AT,
         sort_order: SortOrder = SortOrder.DESC
-    ) -> tuple[list[BatchInfoWithPermissions], int, bool, bool]:
+    ) -> tuple[list[BatchDetailWithPermissions], int, bool, bool]:
 
         is_admin = role == UserRole.ADMIN
         batches, total_count = await self.batch_repository.get_batches_paginated(
@@ -114,9 +119,9 @@ class BatchService:
             )
         )
 
-        batch_infos: list[BatchInfoWithPermissions] = []
+        batch_infos: list[BatchDetailWithPermissions] = []
         for batch, num_books in batches:
-            batch_info_with_permissions = BatchInfoWithPermissions.model_validate(
+            batch_info_with_permissions = BatchDetailWithPermissions.model_validate(
                 batch, from_attributes=True
             )
             batch_info_with_permissions.num_books = int(num_books)
@@ -131,13 +136,13 @@ class BatchService:
 
     async def update_batch(
         self, batch_id: int, batch_update_data: BatchUpdate
-    ) -> BatchInfo | None:
+    ) -> BatchDetail | None:
         updated_batch = await self.batch_repository.update_batch(
             batch_id, batch_update_data
         )
         if not updated_batch:
             raise BatchNotFoundError(batch_id)
-        return BatchInfo.model_validate(updated_batch, from_attributes=True)
+        return BatchDetail.model_validate(updated_batch, from_attributes=True)
 
     async def delete_batch(
         self,
@@ -147,7 +152,7 @@ class BatchService:
 
         if not existing_batch:
             raise BatchNotFoundError(batch_id)
-        batch_with_books = BatchInfoWithBooks.model_validate(
+        batch_with_books = BatchDetailWithBooks.model_validate(
             existing_batch, from_attributes=True
         )
 

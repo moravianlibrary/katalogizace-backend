@@ -18,7 +18,7 @@ from app.schemas.user.user import (
     UserInfo,
     BatchPermissionRequest,
 )
-from app.schemas.batch import BatchInfo, BatchInfoWithBooks
+from app.schemas.batch import BatchDetail, BatchDetailWithBooks, BatchInfo
 from app.schemas.api.requests import CreateBatchRequest, UpdateBatchRequest
 from app.schemas.api.responses import (
     BatchPermissionAddResponse,
@@ -34,7 +34,7 @@ router = APIRouter(prefix="/batches", tags=["batches"])
 
 @router.post(
     "/",
-    response_model=BatchInfo,
+    response_model=BatchDetail,
     dependencies=[Depends(require_role(UserRole.USER))],
     status_code=status.HTTP_201_CREATED,
 )
@@ -98,10 +98,25 @@ async def get_batches_paginated(
         has_prev=has_prev,
     )
 
+@router.get(
+    "/info",
+    response_model=list[BatchInfo],
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
+)
+@limiter.limit("1000/minute")
+async def get_batch_info(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    batch_service: Annotated[BatchService, Depends(BatchService)],
+):
+    """
+    Retrieve lightweight batch list.
+    """
+    return await batch_service.get_all_batches_info()
 
 @router.get(
     "/{batch_id}",
-    response_model=BatchInfoWithBooks,
+    response_model=BatchDetailWithBooks,
     dependencies=[
         Depends(
             require_batch_permissions(
@@ -126,7 +141,7 @@ async def get_batch(
 
 @router.patch(
     "/{batch_id}",
-    response_model=BatchInfo,
+    response_model=BatchDetail,
     dependencies=[
         Depends(
             require_batch_permissions(
