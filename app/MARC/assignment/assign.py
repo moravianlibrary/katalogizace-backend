@@ -1,3 +1,5 @@
+from app.domain.enums import ImageCategory
+from app.MARC.index_f500_008.index import has_index, assign_f500_index
 import logging
 
 from app.MARC.content_media_carrier_f336_337_338.types import assign_f336_content_type, assign_f337_media_type, assign_f338_carrier_type
@@ -201,6 +203,12 @@ async def assign_fields(
         workflow_ctx.data_fields.setdefault("490", []).append(f490)
     if f830 is not None:
         workflow_ctx.data_fields.setdefault("830", []).append(f830)
+
+    image_categories: list[ImageCategory] = [category for image in workflow_ctx.images for category in image.page_categories]
+    if has_index(image_categories):
+        f500 = assign_f500_index()
+        workflow_ctx.data_fields.setdefault("500", []).append(f500)
+        f008.index = "1"
 
     f546 = assign_546_language_note_retro(extracted_bibliography_data.printing_style)
     if f546 is not None:
