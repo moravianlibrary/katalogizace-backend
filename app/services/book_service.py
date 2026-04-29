@@ -20,7 +20,7 @@ from app.schemas.api.responses import (
     BookImageUploadResponse,
     CandidateProvenanceResponse,
     BookResultResponse,
-    BookStatusResponse, BookImageUrlResponse,
+    BookStatusResponse, BookImageUrlResponse, PresignedPostUploadResponse,
 )
 from app.exceptions import (
     BookCreationError,
@@ -209,6 +209,7 @@ class BookService:
         book_id: int,
         image_service: ImageService,
         db,
+        ttl_seconds: int = 300
     ):
         book = await self.get_book_by_id(book_id)
         if not book:
@@ -219,11 +220,17 @@ class BookService:
                 book.book_id, [ImageCategory.UNKNOWN]
             )
             img_key=f"{book_id}/raw/{new_image.image_id}.jpg"
-            url = self.presign_s3_storage_client.post_signed_url(img_key)
+            url_response = self.presign_s3_storage_client.post_signed_url(img_key, ttl_seconds=ttl_seconds)
         except Exception:
             await db.rollback()
             raise ImageUploadError(filename="", reason="Image DB record could not be created")
-        return url
+        return PresignedPostUploadResponse(
+            upload_url=url_response.get("url"),
+            image_id = new_image.image_id,
+            object_key=img_key,
+            fields=url_response.get("fields"),
+            expires_in_seconds=ttl_seconds
+        )
 
 
 
