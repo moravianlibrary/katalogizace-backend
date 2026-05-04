@@ -49,7 +49,7 @@ seaweedfs:
       pathType: Prefix
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
-        nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+        nginx.ingress.kubernetes.io/proxy-body-size: "50m"
       tls:
         - hosts:
             - ai-katalogizace-s3.service.trinera.cloud
