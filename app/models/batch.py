@@ -40,8 +40,8 @@ class Batch(Base):
         lazy="selectin",
         order_by=_batch_books_order_by,
     )
-    created_by: Mapped[str] = mapped_column(
-        String(255), ForeignKey("users.email", ondelete="SET NULL")
+    created_by: Mapped[str | None] = mapped_column(
+        String(255), ForeignKey("users.email", ondelete="SET NULL"), nullable=True
     )
 
     user_permission_links: Mapped[list["BatchUserPermission"]] = relationship(

@@ -304,9 +304,6 @@ async def search_MIT_async(
 
 
 
-
-
-
 async def search_sudoc_async(
     services: WorkflowServices,
     search_data: SearchData,

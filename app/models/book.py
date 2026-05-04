@@ -34,8 +34,8 @@ class Book(Base):
         default=RecordState.NEW,
         server_default=RecordState.NEW.value,
     )
-    created_by: Mapped[str] = mapped_column(
-        String(255), ForeignKey("users.email", ondelete="SET NULL")
+    created_by: Mapped[str | None] = mapped_column(
+        String(255), ForeignKey("users.email", ondelete="SET NULL"), nullable=True
     )
     images: Mapped[list["Image"]] = relationship(
         back_populates="book", cascade="all, delete-orphan", lazy="selectin"
