@@ -1,11 +1,24 @@
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
+import string
+import secrets
 
 from app.core.settings import get_api_auth_settings
 
 password_hash = PasswordHash.recommended()
 
+
+def create_random_password(length: int = 20) -> str:
+    """Generate a secure random password.
+
+    Args:
+        length (int): Length of the generated password. Default is 20.
+    Returns:
+        str: The generated password.
+    """
+    alphabet = string.ascii_letters + string.digits + "!#$^&*"
+    return "".join(secrets.choice(alphabet) for _ in range(length))
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)

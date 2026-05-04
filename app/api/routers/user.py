@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from app.schemas.user.user import (
     UserCreate,
-    UserInfo,
+    UserInfo, UserInfoWithPasswd,
 )
 from app.services.user_service import UserService
 from app.schemas.api.authz import Token
@@ -48,7 +48,7 @@ async def me(
     return await user_service.get_user_detail(current_user)
 
 
-@router.post("/register", response_model=UserInfo)
+@router.post("/register", response_model=UserInfoWithPasswd)
 @limiter.limit("15/minute")
 async def register_user(
     request: Request,

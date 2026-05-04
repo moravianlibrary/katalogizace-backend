@@ -9,7 +9,7 @@ from app.schemas.user.user import (
     UserInDB,
     UserUpdate,
     UserInfoUpdate,
-    UserBatchPermissionsResponse, UserDetail, UserBatchPermissionsItem,
+    UserBatchPermissionsResponse, UserDetail, UserBatchPermissionsItem, UserInfoWithPasswd,
 )
 from app.domain.enums.user import UserPermission, UserRole
 
@@ -21,7 +21,7 @@ from app.exceptions import (
     UserCreationError,
 )
 from datetime import timedelta
-from app.core.auth import create_access_token, verify_password, get_password_hash
+from app.core.auth import create_access_token, verify_password, get_password_hash, create_random_password
 from app.core.settings import get_api_auth_settings
 
 auth_settings = get_api_auth_settings()
@@ -107,13 +107,14 @@ class UserService:
         )
         return Token(access_token=access_token, token_type="bearer")
 
-    async def register_user(self, user_in: UserCreate) -> UserInfo:
+    async def register_user(self, user_in: UserCreate) -> UserInfoWithPasswd:
         """Register a new user with validation and a default role/permissions."""
         existing_user = await self.get_user_by_email(user_in.email)
         if existing_user:
             raise UserAlreadyExistsError(user_in.email)
 
-        hashed_password = get_password_hash(user_in.password)
+        user_password = create_random_password()
+        hashed_password = get_password_hash(user_password)
         user_db = UserCreateInDB(
             email=user_in.email,
             full_name=user_in.full_name,
@@ -126,7 +127,7 @@ class UserService:
         if not created_user:
             raise UserCreationError(user_in.email)
 
-        return created_user
+        return UserInfoWithPasswd(**created_user.model_dump(), password=user_password)
 
     async def get_users_with_permissions(self, batch_id: int | None) -> list[UserDetail]:
         user_permission_list = await self.batch_membership_repository.get_users_with_permissions(batch_id)

@@ -9,14 +9,19 @@ PASSWORD_MIN_LENGTH = 4
 FULL_NAME_MIN_LENGTH = 2
 
 
+class UserBatchPermissionsItem(BaseModel):
+    batch_id: int
+    batch_name: str
+    description: str | None = None
+    permissions: list[UserPermission]
+
+
 class UserCreate(BaseModel):
     email: EmailStr
-    password: Annotated[
-        str, StringConstraints(min_length=PASSWORD_MIN_LENGTH, strip_whitespace=True)
-    ]
     full_name: Annotated[
         str, StringConstraints(min_length=FULL_NAME_MIN_LENGTH, strip_whitespace=True)
     ]
+    permissions: list[UserBatchPermissionsItem] = Field(default_factory=list)
     @field_validator("email")
     def validate_email(cls, v: str) -> str:
         pattern = r"^[^@]+@[^@]+\.[^@]+$"
@@ -32,6 +37,11 @@ class UserInfo(BaseModel):
     role: UserRole = Field(default=UserRole.USER)
 
 
+# only used during the registration, where we return the generated password to the user
+class UserInfoWithPasswd(UserInfo):
+    password: str
+
+
 class BatchPermissionUpdate(BaseModel):
     batch_id: int
     permissions: list[UserPermission]
@@ -43,11 +53,6 @@ class BatchPermissionRequest(BaseModel):
 
 
 
-class UserBatchPermissionsItem(BaseModel):
-    batch_id: int
-    batch_name: str
-    description: str | None = None
-    permissions: list[UserPermission]
 
 
 class UserDetail(BaseModel):
