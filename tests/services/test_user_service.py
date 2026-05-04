@@ -64,7 +64,6 @@ async def test_register_user_raises_when_email_exists(
         await service.register_user(
             UserCreate(
                 email="dup@test.com",
-                password="secret123",
                 full_name="Duplicated User",
             )
         )
@@ -83,7 +82,6 @@ async def test_register_user_hashes_password_assigns_default_role_only(
         user = await service.register_user(
             UserCreate(
                 email="new@test.com",
-                password="secret123",
                 full_name="Brand New",
             )
         )

@@ -197,6 +197,13 @@ class UserCreationError(Exception):
         super().__init__(f"Failed to create user with email {email}")
 
 
+class PasswordResetError(Exception):
+    """Raised when the password reset fails."""
+
+    def __init__(self, user_id: int):
+        self.user_id = user_id
+        super().__init__(f"Resetting password for user with ID: {user_id} FAILED")
+
 class BatchCreationError(Exception):
     """Raised when batch creation fails."""
 

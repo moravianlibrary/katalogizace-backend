@@ -32,6 +32,16 @@ class UserRepository:
         await self.db.refresh(db_user)
         return db_user
 
+    async def update_user_password(self, user_id: int, hashed_password: str) -> bool:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return False
+        
+        user.hashed_password = hashed_password
+        await self.db.commit()
+        await self.db.refresh(user)
+        return True
+
     async def update_user_info(
         self, user_id: int, user_info_update: UserInfoUpdate
     ) -> User | None:

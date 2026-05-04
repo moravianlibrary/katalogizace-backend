@@ -31,6 +31,7 @@ from app.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
     UserCreationError,
+    PasswordResetError,
 )
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
@@ -218,6 +219,14 @@ async def user_login_error_handler(request: Request, exc: UserLoginError):
 
 @app.exception_handler(UserCreationError)
 async def user_creation_error_handler(request: Request, exc: UserCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(PasswordResetError)
+async def password_reset_error_handler(request: Request, exc: PasswordResetError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": str(exc)},

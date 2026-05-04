@@ -129,6 +129,18 @@ class UserService:
 
         return UserInfoWithPasswd(**created_user.model_dump(), password=user_password)
 
+    async def reset_user_password(self, user_id: int) -> UserInfoWithPasswd:
+        existing_user = await self.get_user_by_id(user_id)
+        new_password = create_random_password()
+        hashed_password = get_password_hash(new_password)
+
+        updated = await self.user_repository.update_user_password(user_id, hashed_password)
+        if not updated:
+            raise UserNotFoundError(user_id)
+        return UserInfoWithPasswd(**existing_user.model_dump(), password=new_password)
+
+
+
     async def get_users_with_permissions(self, batch_id: int | None) -> list[UserDetail]:
         user_permission_list = await self.batch_membership_repository.get_users_with_permissions(batch_id)
         """

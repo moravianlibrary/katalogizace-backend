@@ -14,13 +14,13 @@ from app.domain.enums.user import UserRole
 def auth_headers(client):
     def _make_auth_headers(
         email="user@example.com",
-        password="secret123",
         full_name="User",
     ):
-        client.post(
+        register = client.post(
             "/users/register",
-            json={"email": email, "password": password, "full_name": full_name},
+            json={"email": email, "full_name": full_name},
         )
+        password = register.json()["password"]
         login = client.post(
             "/users/login",
             data={"username": email, "password": password},

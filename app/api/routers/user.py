@@ -61,6 +61,7 @@ async def register_user(
     return await user_service.register_user(user_in)
 
 
+
 @router.get(
     "/",
     response_model=list[UserDetail] | list[UserInfo],
@@ -150,3 +151,19 @@ async def delete_user(
         raise UserNotFoundError(user_id)
     logger.info(f"User {user.id} deleted by {current_user.email}")
     return {"result": f"User with id {user.id} deleted successfully"}
+
+@router.patch(
+    "/{user_id}/reset-password",
+    response_model=UserInfoWithPasswd,
+    dependencies=[Depends(require_role(UserRole.ADMIN))],
+)
+@limiter.limit("15/minute")
+async def reset_user_password(
+    request: Request,
+    user_id: int,
+    user_service: Annotated[UserService, Depends(UserService)],
+):
+    """
+    Reset a user's password and return the generated plaintext password.
+    """
+    return await user_service.reset_user_password(user_id)

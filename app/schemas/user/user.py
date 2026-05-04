@@ -5,7 +5,6 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_valida
 from app.domain.enums.user import UserPermission, UserRole
 
 
-PASSWORD_MIN_LENGTH = 4
 FULL_NAME_MIN_LENGTH = 2
 
 

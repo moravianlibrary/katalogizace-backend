@@ -93,10 +93,16 @@ def s3_client() -> MagicMock:
 
 
 @pytest.fixture
+def presign_s3_client() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
 def service(
     repo: AsyncMock,
     warning_repo: AsyncMock,
     s3_client: MagicMock,
+    presign_s3_client: MagicMock,
     image_service: AsyncMock,
 ) -> BookService:
     return BookService(
@@ -104,6 +110,7 @@ def service(
         warning_repository=warning_repo,
         s3_storage_client=s3_client,
         image_service=image_service,
+        presign_s3_storage_client=presign_s3_client,
     )
 
 
@@ -703,8 +710,8 @@ async def test_get_book_image_url_returns_url_and_expiration_seconds(
 
 
 @pytest.mark.asyncio
-async def test_get_book_image_url_raises_when_presign_client_missing(
-    service: BookService, repo: AsyncMock, image_service: AsyncMock
+async def test_get_book_image_url_raises_when_presign_client_returns_no_url(
+    service: BookService, repo: AsyncMock, image_service: AsyncMock, presign_s3_client: MagicMock
 ) -> None:
     repo.get_book_by_id.return_value = make_book(
         book_id=76,
@@ -714,8 +721,9 @@ async def test_get_book_image_url_raises_when_presign_client_missing(
         image_id=5,
         page_categories=[],
     )
+    presign_s3_client.get_signed_url.return_value = None
 
-    with pytest.raises(ImageDownloadError, match="Presign S3 client is not configured"):
+    with pytest.raises(ImageDownloadError, match="Could not get a url to the image"):
         await service.get_book_image_url(76, 5, thumbnail=False)
 
 
