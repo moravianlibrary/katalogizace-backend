@@ -91,7 +91,7 @@ class BookRepository:
             query = query.where(Book.record_state == record_state.value)
         if batch_id is not None:
             query = query.where(Book.batch_id == batch_id)
-        if search_query is not None:
+        if search_query:
             query = query.where(
                 or_(
                     Book.author.icontains(search_query),

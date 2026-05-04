@@ -208,6 +208,25 @@ async def test_get_books_paginated_filters_by_search_query_title_and_author(
 
 
 @pytest.mark.asyncio
+async def test_get_books_paginated_ignores_empty_search_query(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="empty-search-books")
+    book_without_metadata = await create_book(book_repository, batch_id)
+
+    books, total = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        search_query="",
+    )
+
+    assert total == 1
+    assert len(books) == 1
+    assert books[0].id == book_without_metadata.id
+
+
+@pytest.mark.asyncio
 async def test_get_books_paginated_sorts_by_created_and_modified_timestamps(
     book_repository: BookRepository,
 ):
