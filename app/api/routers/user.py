@@ -14,7 +14,7 @@ from app.services.user_service import UserService
 from app.schemas.api.authz import Token
 from app.api.auth_operations import get_current_user
 from app.api.limiter import limiter
-from app.schemas.user.user import UserUpdate, UserDetail
+from app.schemas.user.user import UserDetail, UserReplace
 
 from fastapi import status, Query
 from fastapi import HTTPException
@@ -48,7 +48,7 @@ async def me(
     return await user_service.get_user_detail(current_user)
 
 
-@router.post("/register", response_model=UserInfoWithPasswd)
+@router.post("/register", response_model=UserInfoWithPasswd, dependencies=[Depends(require_role(UserRole.ADMIN))])
 @limiter.limit("15/minute")
 async def register_user(
     request: Request,
@@ -102,31 +102,24 @@ async def list_users(
     return await user_service.get_users_with_permissions(batch_id)
 
 
-@router.patch(
+@router.put(
     "/{user_id}",
     dependencies=[Depends(require_role(UserRole.ADMIN))],
+    response_model=UserInfo
 )
 @limiter.limit("100/minute")
 async def update_user(
     request: Request,
     user_id: int,
-    user_update: UserUpdate,
+    user_update: UserReplace,
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     user_service: Annotated[UserService, Depends(UserService)],
 ):
     """
-    Update user role and/or batch permissions. Only accessible by admin users.
+    Replace user role and batch permissions. Only accessible by admin users.
     """
 
-    await user_service.update_user(user_id, user_update)
-    if user_update.batch_permissions:
-        for batch_permission_grant in user_update.batch_permissions:
-            await user_service.set_user_batch_permissions(
-                user_id,
-                batch_permission_grant.batch_id,
-                batch_permission_grant.permissions,
-            )
-    return {"result": f"User with id {user_id} updated successfully"}
+    return await user_service.replace_user(user_id, user_update)
 
 
 @router.delete(

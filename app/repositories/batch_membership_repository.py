@@ -7,6 +7,7 @@ from app.models.batch import Batch
 from app.models.user import Permission, BatchUserPermission
 from app.exceptions import UserNotFoundError
 from app.schemas.user.user import (
+    BatchPermissionUpdate,
     BatchPermissionRequest,
     UserBatchPermissions,
     UserBatchPermissionsItem,
@@ -117,6 +118,60 @@ class BatchMembershipRepository:
 
         if auto_commit:
             await self.db.commit()
+        return True
+
+    async def replace_user_batch_permissions(
+        self, user_id: int, batch_permissions: list[BatchPermissionUpdate]
+    ) -> bool:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return False
+
+        batch_ids = {item.batch_id for item in batch_permissions}
+        if batch_ids:
+            result = await self.db.execute(select(Batch.id).where(Batch.id.in_(batch_ids)))
+            found_batch_ids = set(result.scalars().all())
+            if batch_ids != found_batch_ids:
+                return False
+
+        permission_names = {
+            permission.value
+            for item in batch_permissions
+            for permission in item.permissions
+        }
+        permission_name_to_id: dict[str, int] = {}
+        if permission_names:
+            result = await self.db.execute(
+                select(Permission.id, Permission.name).where(
+                    Permission.name.in_(permission_names)
+                )
+            )
+            permission_name_to_id = {name: permission_id for permission_id, name in result.all()}
+
+        await self.db.execute(
+            delete(BatchUserPermission).where(BatchUserPermission.user_id == user_id)
+        )
+
+        links_to_insert = []
+        seen = set()
+        for item in batch_permissions:
+            for permission in item.permissions:
+                dedupe_key = (item.batch_id, permission.value)
+                if dedupe_key in seen:
+                    continue
+                seen.add(dedupe_key)
+                links_to_insert.append(
+                    BatchUserPermission(
+                        user_id=user_id,
+                        batch_id=item.batch_id,
+                        permission_id=permission_name_to_id[permission.value],
+                    )
+                )
+
+        for link in links_to_insert:
+            self.db.add(link)
+
+        await self.db.commit()
         return True
 
     async def bulk_update_membership(

@@ -20,7 +20,6 @@ class UserCreate(BaseModel):
     full_name: Annotated[
         str, StringConstraints(min_length=FULL_NAME_MIN_LENGTH, strip_whitespace=True)
     ]
-    permissions: list[UserBatchPermissionsItem] = Field(default_factory=list)
     @field_validator("email")
     def validate_email(cls, v: str) -> str:
         pattern = r"^[^@]+@[^@]+\.[^@]+$"
@@ -92,6 +91,12 @@ class UserUpdate(BaseModel):
     full_name: str | None = None
     role: UserRole | None = None
     batch_permissions: list[BatchPermissionUpdate] | None = None
+
+
+class UserReplace(BaseModel):
+    full_name: str | None = None
+    role: UserRole | None = None
+    batch_permissions: list[BatchPermissionUpdate] = Field(default_factory=list)
 
 
 class UserDelete(BaseModel):

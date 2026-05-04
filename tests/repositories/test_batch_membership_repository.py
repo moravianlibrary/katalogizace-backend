@@ -7,7 +7,7 @@ from app.models.batch import Batch
 from app.models.user import User
 from app.repositories.batch_membership_repository import BatchMembershipRepository
 from app.repositories.user_repository import UserRepository
-from app.schemas.user.user import UserCreateInDB
+from app.schemas.user.user import BatchPermissionUpdate, UserCreateInDB
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 
 
@@ -117,6 +117,67 @@ async def test_set_user_batch_permissions_replaces_existing(
     assert len(grouped) == 1
     assert grouped[batch.id].batch_id == batch.id
     assert grouped[batch.id].permissions == [UserPermission.DELETE]
+
+
+@pytest.mark.asyncio
+async def test_replace_user_batch_permissions_replaces_all_batches(
+    batch_membership_repository: BatchMembershipRepository,
+    user_repository: UserRepository,
+):
+    created = await create_user(user_repository)
+    batch_a = create_batch(name="Batch A", created_by=created.email)
+    batch_b = create_batch(name="Batch B", created_by=created.email)
+
+    await batch_membership_repository.set_user_batch_permissions(
+        created.id, batch_a.id, [UserPermission.READ, UserPermission.WRITE]
+    )
+    await batch_membership_repository.set_user_batch_permissions(
+        created.id, batch_b.id, [UserPermission.READ]
+    )
+
+    ok = await batch_membership_repository.replace_user_batch_permissions(
+        created.id,
+        [
+            BatchPermissionUpdate(
+                batch_id=batch_b.id,
+                permissions=[UserPermission.WRITE, UserPermission.DELETE],
+            )
+        ],
+    )
+
+    assert ok
+    grouped = await batch_membership_repository.get_user_batch_permissions_grouped(
+        created.id
+    )
+    assert set(grouped.keys()) == {batch_b.id}
+    assert set(grouped[batch_b.id].permissions) == {
+        UserPermission.WRITE,
+        UserPermission.DELETE,
+    }
+
+
+@pytest.mark.asyncio
+async def test_replace_user_batch_permissions_accepts_empty_list(
+    batch_membership_repository: BatchMembershipRepository,
+    user_repository: UserRepository,
+):
+    created = await create_user(user_repository)
+    batch = create_batch(created_by=created.email)
+
+    await batch_membership_repository.set_user_batch_permissions(
+        created.id, batch.id, [UserPermission.READ]
+    )
+
+    ok = await batch_membership_repository.replace_user_batch_permissions(
+        created.id,
+        [],
+    )
+
+    assert ok
+    grouped = await batch_membership_repository.get_user_batch_permissions_grouped(
+        created.id
+    )
+    assert grouped == {}
 
 
 @pytest.mark.asyncio

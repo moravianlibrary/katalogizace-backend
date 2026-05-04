@@ -11,13 +11,14 @@ from app.domain.enums.user import UserRole
 
 
 @pytest.fixture
-def auth_headers(client):
+def auth_headers(client, admin_auth_headers):
     def _make_auth_headers(
         email="user@example.com",
         full_name="User",
     ):
         register = client.post(
             "/users/register",
+            headers=admin_auth_headers,
             json={"email": email, "full_name": full_name},
         )
         password = register.json()["password"]

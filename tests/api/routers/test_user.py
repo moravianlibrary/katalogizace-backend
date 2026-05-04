@@ -1,9 +1,16 @@
 from fastapi.testclient import TestClient
 
+from app.domain.enums.batch import BatchState
+from app.domain.enums.user import UserPermission
+from app.models.batch import Batch
+from app.models.user import BatchUserPermission, Permission
+from tests.test_db import TestingSessionLocal
 
-def test_register_and_login(client: TestClient):
+
+def test_register_and_login(client: TestClient, admin_auth_headers):
     response = client.post(
         "/users/register",
+        headers=admin_auth_headers,
         json={
             "email": "tester@example.com",
             "full_name": "Test User",
@@ -50,6 +57,7 @@ def test_list_users_forbidden_for_non_admin(client: TestClient, auth_headers):
 def test_reset_password_admin_happy_path(client: TestClient, admin_auth_headers):
     register = client.post(
         "/users/register",
+        headers=admin_auth_headers,
         json={"email": "reset-target@example.com", "full_name": "Reset Target"},
     )
     assert register.status_code == 200
@@ -86,10 +94,11 @@ def test_reset_password_admin_happy_path(client: TestClient, admin_auth_headers)
 
 
 def test_reset_password_forbidden_for_non_admin(
-    client: TestClient, non_admin_user_headers
+    client: TestClient, admin_auth_headers, non_admin_user_headers
 ):
     register = client.post(
         "/users/register",
+        headers=admin_auth_headers,
         json={"email": "reset-target2@example.com", "full_name": "Reset Target 2"},
     )
     user_id = register.json()["id"]
@@ -107,3 +116,137 @@ def test_reset_password_returns_404_for_missing_user(
 ):
     response = client.patch("/users/999999/reset-password", headers=admin_auth_headers)
     assert response.status_code == 404
+
+
+def test_put_user_replaces_batch_permissions(client: TestClient, admin_auth_headers):
+    register = client.post(
+        "/users/register",
+        headers=admin_auth_headers,
+        json={"email": "replace-target@example.com", "full_name": "Replace Target"},
+    )
+    assert register.status_code == 200
+    user = register.json()
+
+    with TestingSessionLocal() as db:
+        batch_a = Batch(
+            name="Test workflow",
+            description="testovaci davka",
+            created_by=user["email"],
+            state=BatchState.CREATED,
+        )
+        batch_b = Batch(
+            name="MZK TEST",
+            description=None,
+            created_by=user["email"],
+            state=BatchState.CREATED,
+        )
+        db.add(batch_a)
+        db.add(batch_b)
+        db.commit()
+        db.refresh(batch_a)
+        db.refresh(batch_b)
+
+        read_permission = db.query(Permission).filter_by(name=UserPermission.READ.value).one()
+        write_permission = db.query(Permission).filter_by(name=UserPermission.WRITE.value).one()
+        delete_permission = db.query(Permission).filter_by(name=UserPermission.DELETE.value).one()
+        db.add_all(
+            [
+                BatchUserPermission(
+                    user_id=user["id"],
+                    batch_id=batch_a.id,
+                    permission_id=delete_permission.id,
+                ),
+                BatchUserPermission(
+                    user_id=user["id"],
+                    batch_id=batch_b.id,
+                    permission_id=read_permission.id,
+                ),
+                BatchUserPermission(
+                    user_id=user["id"],
+                    batch_id=batch_b.id,
+                    permission_id=write_permission.id,
+                ),
+            ]
+        )
+        db.commit()
+        batch_a_id = batch_a.id
+        batch_b_id = batch_b.id
+
+    response = client.put(
+        f"/users/{user['id']}",
+        headers=admin_auth_headers,
+        json={
+            "email": user["email"],
+            "full_name": user["full_name"],
+            "role": user["role"],
+            "batch_permissions": [
+                {
+                    "batch_id": batch_b_id,
+                    "batch_name": "MZK TEST",
+                    "description": None,
+                    "permissions": ["read", "write"],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    with TestingSessionLocal() as db:
+        remaining = (
+            db.query(BatchUserPermission)
+            .filter(BatchUserPermission.user_id == user["id"])
+            .all()
+        )
+        assert {item.batch_id for item in remaining} == {batch_b_id}
+        assert all(item.batch_id != batch_a_id for item in remaining)
+
+
+def test_put_user_empty_batch_permissions_removes_all(
+    client: TestClient, admin_auth_headers
+):
+    register = client.post(
+        "/users/register",
+        headers=admin_auth_headers,
+        json={"email": "clear-target@example.com", "full_name": "Clear Target"},
+    )
+    assert register.status_code == 200
+    user = register.json()
+
+    with TestingSessionLocal() as db:
+        batch = Batch(
+            name="Batch",
+            description=None,
+            created_by=user["email"],
+            state=BatchState.CREATED,
+        )
+        db.add(batch)
+        db.commit()
+        db.refresh(batch)
+        read_permission = db.query(Permission).filter_by(name=UserPermission.READ.value).one()
+        db.add(
+            BatchUserPermission(
+                user_id=user["id"],
+                batch_id=batch.id,
+                permission_id=read_permission.id,
+            )
+        )
+        db.commit()
+
+    response = client.put(
+        f"/users/{user['id']}",
+        headers=admin_auth_headers,
+        json={
+            "full_name": user["full_name"],
+            "role": user["role"],
+            "batch_permissions": [],
+        },
+    )
+
+    assert response.status_code == 200
+    with TestingSessionLocal() as db:
+        remaining = (
+            db.query(BatchUserPermission)
+            .filter(BatchUserPermission.user_id == user["id"])
+            .all()
+        )
+        assert remaining == []

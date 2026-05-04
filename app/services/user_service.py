@@ -7,6 +7,7 @@ from app.schemas.user.user import (
     UserCreateInDB,
     UserInfo,
     UserInDB,
+    UserReplace,
     UserUpdate,
     UserInfoUpdate,
     UserBatchPermissionsResponse, UserDetail, UserBatchPermissionsItem, UserInfoWithPasswd,
@@ -75,6 +76,20 @@ class UserService:
         user = await self.user_repository.update_user(user_id, user_update)
         if not user:
             raise UserNotFoundError(user_id)
+        return UserInfo.model_validate(user, from_attributes=True)
+
+    async def replace_user(self, user_id: int, user_replace: UserReplace) -> UserInfo:
+        ok = await self.batch_membership_repository.replace_user_batch_permissions(
+            user_id,
+            user_replace.batch_permissions,
+        )
+        if not ok:
+            raise UserNotFoundError(user_id)
+
+        user = await self.user_repository.update_user(user_id, user_replace)
+        if not user:
+            raise UserNotFoundError(user_id)
+
         return UserInfo.model_validate(user, from_attributes=True)
 
     async def delete_user(self, user_id: int) -> bool:

@@ -6,6 +6,7 @@ from app.models.batch import Batch
 from app.schemas.user.user import (
     UserCreateInDB,
     UserInfoUpdate,
+    UserReplace,
     UserUpdate,
 )
 from app.domain.enums.user import UserRole
@@ -55,7 +56,9 @@ class UserRepository:
         await self.db.refresh(user)
         return user
 
-    async def update_user(self, user_id: int, user_update: UserUpdate) -> User | None:
+    async def update_user(
+        self, user_id: int, user_update: UserUpdate | UserReplace
+    ) -> User | None:
         user = await self.db.get(User, user_id)
         if not user:
             return None
