@@ -221,7 +221,11 @@ class BookService:
                 book.book_id, [ImageCategory.UNKNOWN]
             )
             img_key=f"{book_id}/raw/{new_image.image_id}.jpg"
-            url_response = self.presign_s3_storage_client.post_signed_url(img_key, ttl_seconds=ttl_seconds)
+            url_response = self.presign_s3_storage_client.post_signed_url(
+                img_key,
+                ttl_seconds=ttl_seconds,
+                max_content_length=common_settings.max_image_upload_bytes,
+            )
             await image_service.commit_images()
         except Exception as e:
             logger.debug(e)
@@ -232,7 +236,8 @@ class BookService:
             image_id = new_image.image_id,
             object_key=img_key,
             fields=url_response.get("fields"),
-            expires_in_seconds=ttl_seconds
+            expires_in_seconds=ttl_seconds,
+            max_upload_bytes=common_settings.max_image_upload_bytes,
         )
 
 

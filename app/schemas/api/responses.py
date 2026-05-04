@@ -23,6 +23,7 @@ class PresignedPostUploadResponse(BaseModel):
     image_id: int
     object_key: str
     expires_in_seconds: int
+    max_upload_bytes: int
 
 class BookStatusResponse(BookRecordInfo):
     """Response model for book status queries."""
@@ -169,6 +170,5 @@ class BatchPermissionDeleteResponse(BaseModel):
     """Response model for deleting members from batches"""
 
     num_permissions_deleted: int
-
 
 

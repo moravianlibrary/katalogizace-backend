@@ -196,6 +196,39 @@ async def test_create_book_uses_repository_and_returns_book_record(
 
 
 @pytest.mark.asyncio
+async def test_upload_book_image_presigned_uses_configured_size_limit(
+    service: BookService,
+    repo: AsyncMock,
+    image_service: AsyncMock,
+    presign_s3_client: MagicMock,
+) -> None:
+    repo.get_book_by_id.return_value = make_book(book_id=501)
+    image_service.create_book_image.return_value = SimpleNamespace(image_id=42)
+    presign_s3_client.post_signed_url.return_value = {
+        "url": "https://storage.example/images",
+        "fields": {"key": "501/raw/42.jpg"},
+    }
+    db = AsyncMock()
+
+    with patch("app.services.book_service.common_settings.max_image_upload_bytes", 12345):
+        response = await service.upload_book_image_presigned(
+            501,
+            image_service,
+            db,
+            ttl_seconds=60,
+        )
+
+    presign_s3_client.post_signed_url.assert_called_once_with(
+        "501/raw/42.jpg",
+        ttl_seconds=60,
+        max_content_length=12345,
+    )
+    assert response.max_upload_bytes == 12345
+    assert response.expires_in_seconds == 60
+    image_service.commit_images.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_upload_book_image_rejects_oversized_payload(
     service: BookService, repo: AsyncMock, image_service: AsyncMock
 ) -> None:

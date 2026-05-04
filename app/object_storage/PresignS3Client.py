@@ -31,11 +31,21 @@ class PresignS3Client:
         return response
 
 
-    def post_signed_url(self, key: str, ttl_seconds: int = 300):
+    def post_signed_url(
+        self,
+        key: str,
+        ttl_seconds: int = 300,
+        max_content_length: int | None = None,
+    ):
+        conditions = None
+        if max_content_length is not None:
+            conditions = [["content-length-range", 1, max_content_length]]
+
         return self.client.generate_presigned_post(
             Bucket=self.bucket_name,
             Key=key,
             ExpiresIn=ttl_seconds,
+            Conditions=conditions,
         )
 
     def object_exists(self, key: str) -> bool:
