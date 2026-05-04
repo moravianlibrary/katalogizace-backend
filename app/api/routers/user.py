@@ -65,7 +65,7 @@ async def register_user(
 @router.get(
     "/",
     response_model=list[UserDetail] | list[UserInfo],
-    dependencies=[Depends(require_role(UserRole.ADMIN))],
+    dependencies=[Depends(require_role(UserRole.USER))],
 )
 @limiter.limit("1000/minute")
 async def list_users(
@@ -86,14 +86,19 @@ async def list_users(
     """
     List all users. Only accessible by admin users.
     """
+
+    if view == view.BASIC:
+        return await user_service.get_all_users()
+
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Insufficient role privileges")
+
     if batch_id is not None and view != UserView.DETAIL:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="batch_id can only be used when view='detail'.",
         )
 
-    if view == view.BASIC:
-        return await user_service.get_all_users()
     return await user_service.get_users_with_permissions(batch_id)
 
 

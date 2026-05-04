@@ -42,7 +42,7 @@ def test_list_users_requires_login(client: TestClient):
 
 def test_list_users_forbidden_for_non_admin(client: TestClient, auth_headers):
     headers = auth_headers(email="dada@test.com")
-    response = client.get("/users/", headers=headers)
+    response = client.get("/users/?view=detail", headers=headers)
     assert response.status_code == 403
     assert response.json()["detail"] == "Insufficient role privileges"
 

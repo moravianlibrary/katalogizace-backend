@@ -110,7 +110,7 @@ async def get_batch_info(
     batch_service: Annotated[BatchService, Depends(BatchService)],
 ):
     """
-    Retrieve lightweight batch list.
+    Retrieve batch list.
     """
     return await batch_service.get_all_batches_info()
 
@@ -145,7 +145,7 @@ async def get_batch(
     dependencies=[
         Depends(
             require_batch_permissions(
-                [UserPermission.WRITE], batch_id_provider=_default_batch_id_provider
+                [UserPermission.EDIT], batch_id_provider=_default_batch_id_provider
             )
         )
     ],
@@ -188,7 +188,17 @@ async def delete_batch(
     return await batch_service.delete_batch(batch_id)
 
 
-@router.get("/{batch_id}/members", dependencies=[Depends(require_role(UserRole.ADMIN))])
+@router.get(
+    "/{batch_id}/members",
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.EDIT], batch_id_provider=_default_batch_id_provider
+            )
+        )
+
+    ]
+)
 @limiter.limit("1000/minute")
 async def get_batch_members(
     request: Request,
@@ -202,7 +212,13 @@ async def get_batch_members(
 @router.post(
     "/{batch_id}/members",
     response_model=BatchPermissionAddResponse,
-    dependencies=[Depends(require_role(UserRole.ADMIN))],
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.EDIT], batch_id_provider=_default_batch_id_provider
+            )
+        )
+    ]
 )
 @limiter.limit("100/minute")
 async def bulk_add_batch_members(
@@ -222,7 +238,13 @@ async def bulk_add_batch_members(
 @router.patch(
     "/{batch_id}/members",
     response_model=BatchPermissionUpdateResponse,
-    dependencies=[Depends(require_role(UserRole.ADMIN))],
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.EDIT], batch_id_provider=_default_batch_id_provider
+            )
+        )
+    ]
 )
 @limiter.limit("100/minute")
 async def bulk_update_batch_members(
@@ -244,7 +266,13 @@ async def bulk_update_batch_members(
 @router.delete(
     "/{batch_id}/members",
     response_model=BatchPermissionDeleteResponse,
-    dependencies=[Depends(require_role(UserRole.ADMIN))],
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.EDIT], batch_id_provider=_default_batch_id_provider
+            )
+        )
+    ]
 )
 @limiter.limit("100/minute")
 async def bulk_delete_batch_members(

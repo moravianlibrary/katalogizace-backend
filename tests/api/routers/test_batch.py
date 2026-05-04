@@ -133,7 +133,7 @@ def test_get_batches_returns_only_readable_batches_for_user(
     assert returned_batch_ids == [readable_batch["batch_id"]]
 
 
-def test_update_batch_requires_write_permission(
+def test_update_batch_requires_edit_permission(
     client: TestClient, admin_auth_headers, non_admin_user_headers
 ):
     editable_batch = create_batch(client, admin_auth_headers, "editable")
@@ -146,7 +146,7 @@ def test_update_batch_requires_write_permission(
         [
             {
                 "batch_id": editable_batch["batch_id"],
-                "permissions": ["write"],
+                "permissions": ["edit"],
             },
             {
                 "batch_id": read_only_batch["batch_id"],
