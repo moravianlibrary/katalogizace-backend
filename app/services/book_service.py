@@ -353,7 +353,7 @@ class BookService:
             book_id=book.book_id, image_id=image_id, deleted=deleted
         )
 
-    async def start_book_workflow(self, book_id: int, crop: bool = False) -> BookUploadResponse:
+    async def start_book_workflow(self, book_id: int, crop: bool = True) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -403,7 +403,7 @@ class BookService:
             created_at=book.created_at,
         )
 
-    async def rerun_book_workflow(self, book_id: int, crop: bool = False) -> BookUploadResponse:
+    async def rerun_book_workflow(self, book_id: int, crop: bool = True) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
@@ -555,34 +555,39 @@ class BookService:
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
             raise ImageNotFoundError(book_id, str(image_id))
-        prefix = "raw"
-        if thumbnail:
-            prefix = "thumbnails"
-        elif ImageCategory.FIDUCIAL in image.page_categories:
-            prefix = "fiducial"
 
-        key = f"{book_id}/{prefix}/{image_id}.jpg"
+        if ImageCategory.FIDUCIAL in image.page_categories:
+            keys = [f"{book_id}/fiducial/{image_id}.jpg"]
+        elif thumbnail:
+            keys = [
+                f"{book_id}/thumbnails/{image_id}.jpg",
+                f"{book_id}/cropped/{image_id}.jpg",
+                f"{book_id}/raw/{image_id}.jpg",
+            ]
+        else:
+            keys = [
+                f"{book_id}/cropped/{image_id}.jpg",
+                f"{book_id}/raw/{image_id}.jpg",
+            ]
+        last_key = keys[-1]
+        image_bytes = None
 
         try:
-            image_bytes = self.s3_storage_client.download_file(key)
+            for key in keys:
+                image_bytes = self.s3_storage_client.download_file(key)
+                print(key)
+                if image_bytes is not None:
+                    break
         except ClientError as e:
-            logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageDownloadError(book_id, key, str(e))
         except Exception as e:
-            logger.error(
-                f"Unexpected failure while streaming image for book {book_id}: {str(e)}"
-            )
             raise ImageDownloadError(book_id, key, str(e))
 
         if image_bytes is None:
-            logger.warning(f"Image not found: {key} for book {book_id}")
-            raise ImageNotFoundError(book_id, key)
+            raise ImageNotFoundError(book_id, last_key)
 
-        logger.info(f"Streaming image {key} for book {book_id}")
-        return StreamingResponse(
-            io.BytesIO(image_bytes),
-            media_type="image/jpeg",
-        )
+        return StreamingResponse(io.BytesIO(image_bytes), media_type="image/jpeg")
+
 
     async def get_book_image_url(
         self, book_id: int, image_id: int, thumbnail: bool, expiration_seconds: int = 30
@@ -596,15 +601,21 @@ class BookService:
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
             raise ImageNotFoundError(book_id, str(image_id))
-        prefix = "raw"
+
         if thumbnail:
-            prefix = "thumbnails"
+            key = f"{book_id}/thumbnails/{image_id}.jpg"
         elif ImageCategory.FIDUCIAL in image.page_categories:
-            prefix = "fiducial"
+            key = f"{book_id}/fiducial/{image_id}.jpg"
+        else:
+            cropped_key = f"{book_id}/cropped/{image_id}.jpg"
+            raw_key = f"{book_id}/raw/{image_id}.jpg"
 
-        key = f"{book_id}/{prefix}/{image_id}.jpg"
-
-
+            key = (
+                cropped_key
+                if self.presign_s3_storage_client.object_exists(cropped_key)
+                else raw_key
+            )
+        print(key)
         url = self.presign_s3_storage_client.get_signed_url(key, expiration_seconds)
         if url is None:
             raise ImageDownloadError(

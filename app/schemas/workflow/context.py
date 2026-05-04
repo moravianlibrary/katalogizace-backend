@@ -40,4 +40,4 @@ class WorkflowContext(BaseModel):
 
 
 class BookWorkflowInput(BookRecord):
-    crop: bool = False
+    crop: bool = True

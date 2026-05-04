@@ -92,7 +92,6 @@ async def list_books(
         sort_by=sort_by,
         sort_order=sort_order,
     )
-
     return PaginatedBooksResponse(
         books=books,
         total=total,
@@ -230,7 +229,7 @@ async def start_book_workflow(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     book_id: Annotated[int, Path(description="The ID of the book")],
-    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = True,
 ):
     """
     Start the digitization workflow for an existing book record.
@@ -260,7 +259,7 @@ async def upload_book_images(
     image_files: list[UploadFile],
     batch_id: Annotated[int, Query(description="Batch ID")],
     db: Annotated[AsyncSession, Depends(get_db)],
-    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = True,
 ):
     if len(image_files) > MAX_IMAGES_PER_UPLOAD_REQUEST:
         raise HTTPException(
@@ -500,7 +499,6 @@ async def get_book_image(
         StreamingResponse with the image
     """
     return await book_service.get_book_image(book_id, image_id, thumbnail)
-
 
 @router.get(
     "/{book_id}/images/{image_id}/url",

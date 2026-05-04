@@ -1,12 +1,14 @@
 import logging
 import asyncio
+import io
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from hatchet_sdk import Context
 from PIL import Image
+from PIL.ImageOps import exif_transpose
 
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext, BookWorkflowInput
@@ -40,6 +42,20 @@ class ProcessedCollection:
     fiducial_image: Image.Image | None
 
 
+def download_image_for_preprocessing(storage: Any, key: str) -> Image.Image | None:
+    download_file = getattr(storage, "download_file", None)
+    if callable(download_file):
+        image_bytes = cast(bytes | None, download_file(key))
+        if not image_bytes:
+            return None
+
+        image = Image.open(io.BytesIO(image_bytes))
+        image.load()
+        return image
+
+    return storage.download_image(key)
+
+
 async def upload_thumbnail(
     image: Image.Image,
     book_id: int,
@@ -47,7 +63,7 @@ async def upload_thumbnail(
     services: WorkflowServices,
     book_service: Any,
 ) -> None:
-    image = await asyncio.to_thread(image.convert, "RGB")
+    image = await asyncio.to_thread(exif_transpose(image).convert, "RGB")
     thumb = await asyncio.to_thread(create_thumbnail, image)
     await upload_image_to_storage(
         services,
@@ -75,6 +91,42 @@ async def upload_processed_image(
         str(image_id),
         "processed",
     )
+
+
+async def upload_raw_image(
+    image: Image.Image,
+    book_id: int,
+    image_id: int,
+    services: WorkflowServices,
+    book_service: Any,
+) -> None:
+    image = await asyncio.to_thread(exif_transpose(image).convert, "RGB")
+    await upload_image_to_storage(
+        services,
+        book_service,
+        book_id,
+        image,
+        str(image_id),
+        "raw",
+    )
+
+
+async def upload_cropped_image(
+    image: Image.Image,
+    book_id: int,
+    image_id: int,
+    services: WorkflowServices,
+    book_service: Any,
+) -> None:
+    await upload_image_to_storage(
+        services,
+        book_service,
+        book_id,
+        image,
+        str(image_id),
+        "cropped",
+    )
+
 
 
 async def upload_fiducial_image(
@@ -119,8 +171,11 @@ async def process_raw_image(
     book_service: Any,
     crop: bool,
 ) -> tuple[Image.Image | None, int | None, bool]:
-    image = await asyncio.to_thread(services.storage.download_image, key)
-    if not image:
+    print(f"CROP: {crop}")
+    image = await asyncio.to_thread(
+        download_image_for_preprocessing, services.storage, key
+    )
+    if image is None:
         logger.warning(f"Image {key} for book {book_id} is empty, skipping")
         return None, None, False
 
@@ -134,6 +189,17 @@ async def process_raw_image(
         )
         return None, None, False
 
+    await asyncio.to_thread(exif_transpose, image)
+
+    if crop:
+        print(crop)
+        image_cropped = await asyncio.to_thread(crop_to_roi, image)
+        await upload_cropped_image(image_cropped, book_id, image_id, services, book_service)
+        await upload_thumbnail(image_cropped, book_id, image_id, services, book_service)
+    else:
+        await upload_thumbnail(image, book_id, image_id, services, book_service)
+
+
     is_fiducial = await asyncio.to_thread(contains_fiducial_mark, image)
     if is_fiducial:
         await asyncio.to_thread(
@@ -146,14 +212,10 @@ async def process_raw_image(
         await upload_thumbnail(image, book_id, image_id, services, book_service)
         return image, image_id, True
 
-    image_for_processing = (
-        await asyncio.to_thread(crop_to_roi, image) if crop else image
-    )
-    processed_image = await asyncio.to_thread(preprocess_image, image_for_processing)
+    processed_image = await asyncio.to_thread(preprocess_image, image)
     await upload_processed_image(
         processed_image, book_id, image_id, services, book_service
     )
-    await upload_thumbnail(image, book_id, image_id, services, book_service)
     return processed_image, image_id, False
 
 
