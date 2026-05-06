@@ -142,8 +142,10 @@ def assign_f264_publisher(
         List of assigned MARC fields, empty if no relevant data is provided
     """
     fields = []
+    if not publishing_info:
+        return []
     only_manufacturer = is_only_manufacturer(publishing_info)
-    if only_manufacturer and publishing_info:
+    if only_manufacturer:
         add_unknown_publisher(publishing_info)
 
     for info in publishing_info:

@@ -1,6 +1,6 @@
 import logging
 from typing import Optional
-
+import re
 from app.MARC.helpers import count_non_ordering_characters
 from app.schemas.MARC.fields import MARCDataField, MARCFieldCandidate, MARCFieldValue, MARCSubfield
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
@@ -87,6 +87,14 @@ def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
 
         current.value = value
 
+def _compact_initial_spaces(in_str: str) -> str:
+    # 1. If there are initials with whitespace between them -> remove the whitespace
+    # e.g "Von F. C. Schubert" -> "Von F.C. Schubert"
+    out = re.sub(r'\b([A-Z])\.\s+(?=[A-Z]\.)', r'\1.', in_str)
+    return out
+
+def _clean_responsibility_statement(statement: str) -> str:
+    return _compact_initial_spaces(statement)
 
 def assign_f245_title(
     title: str | None,
@@ -183,3 +191,8 @@ def assign_f245_title(
     )
 
     return field
+
+
+if __name__ == "__main__":
+    resp_statement = "Von F. C. Schubert"
+    print(_clean_responsibility_statement(resp_statement))
