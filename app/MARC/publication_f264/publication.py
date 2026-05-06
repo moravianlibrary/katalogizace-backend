@@ -95,6 +95,41 @@ def _append_publishers(
         subfields.append(MARCSubfield(code="b", value=f"{publisher}{punctuation}"))
 
 
+def is_only_manufacturer(publishing_info: list[PublishingInfo]) -> bool:
+    if len(publishing_info) > 1:
+        return False
+
+    info = publishing_info[0]
+    if len(info.groups) > 1:
+        return False
+    only_manufacturer = [group.is_manufacturer for group in info.groups]
+    return all(only_manufacturer)
+
+
+def add_unknown_publisher(publishing_info: list[PublishingInfo]):
+    info = publishing_info[0]
+    groups = info.groups
+    places_of_publishing = [
+        place for group in groups for place in group.places_of_publishing
+    ]
+    publisher_name = "[Nakladatel není známý]"
+    year_of_publishing = info.year_of_publishing
+
+    info.year_of_publishing = None
+    publishing_info.append(
+        PublishingInfo(
+            year_of_publishing=year_of_publishing,
+            groups=[
+                PublishingGroup(
+                    places_of_publishing=places_of_publishing,
+                    publisher_names=[publisher_name],
+                    is_manufacturer=False,
+                )
+            ],
+        )
+    )
+
+
 def assign_f264_publisher(
     publishing_info: list[PublishingInfo],
 ) -> list[MARCDataField]:
@@ -107,10 +142,15 @@ def assign_f264_publisher(
         List of assigned MARC fields, empty if no relevant data is provided
     """
     fields = []
+    only_manufacturer = is_only_manufacturer(publishing_info)
+    if only_manufacturer and publishing_info:
+        add_unknown_publisher(publishing_info)
+
     for info in publishing_info:
-        if not info.groups and not info.year_of_publishing:
+        if not info.groups:
             continue
 
+        is_manufacturer = False
         subfields = []
         groups_with_values = [
             group
@@ -124,20 +164,24 @@ def assign_f264_publisher(
                 group,
                 is_last_group=index == len(groups_with_values) - 1,
             )
+            is_manufacturer = is_manufacturer or group.is_manufacturer
 
         steps = f264_publisher_steps(info)
         if info.year_of_publishing:
             subfields.append(MARCSubfield(code="c", value=info.year_of_publishing))
 
-        candidate = MARCFieldCandidate(
-            provenance=steps,
-            is_extracted=True,
-            score=0.75,
-            MARC_representation=MARCFieldValue(
-                ind1=None,
-                ind2="1",
-                subfields=subfields,
-            ),
+        candidates = []
+        candidates.append(
+            MARCFieldCandidate(
+                provenance=steps,
+                is_extracted=True,
+                score=0.75,
+                MARC_representation=MARCFieldValue(
+                    ind1=None,
+                    ind2="3" if is_manufacturer else "1",
+                    subfields=subfields,
+                ),
+            )
         )
 
         fields.append(
@@ -145,8 +189,42 @@ def assign_f264_publisher(
                 MARC_code="264",
                 repeatable=True,
                 stage=Stage.DRAFT,
-                candidates=[candidate],
+                candidates=candidates,
             )
         )
 
     return fields
+
+
+if __name__ == "__main__":
+    from rich import print
+    publishing_info = [
+            PublishingInfo(
+            groups=[
+                PublishingGroup(
+                    places_of_publishing=['Beograd'],
+                    publisher_names=[
+                        'Državne štamparije Kraljevine Jugoslavije'
+                    ],
+                    is_manufacturer=True
+                )
+            ],
+            year_of_publishing='1935'
+        ),
+        PublishingInfo(
+            groups=[
+                PublishingGroup(
+                    places_of_publishing=['Beograd'],
+                    publisher_names=[
+                        'Publisher'
+                    ],
+                    is_manufacturer=False
+                )
+            ],
+            year_of_publishing='1935'
+        )
+
+
+    ]
+    fields = assign_f264_publisher(publishing_info)
+    print(fields)

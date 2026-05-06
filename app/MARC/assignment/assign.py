@@ -145,7 +145,10 @@ async def assign_fields(
     if f245 is not None:
         workflow_ctx.data_fields.setdefault("245", []).append(f245)
 
-    f250 = assign_f250_edition(extracted_bibliography_data.edition)
+    f250 = assign_f250_edition(
+        extracted_bibliography_data.edition,
+        extracted_bibliography_data.edition_responsibility,
+    )
     if f250 is not None:
         workflow_ctx.data_fields.setdefault("250", []).append(f250)
 

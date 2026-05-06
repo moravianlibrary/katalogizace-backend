@@ -214,11 +214,13 @@ def test_count_non_ordering_characters() -> None:
 
 
 def test_assign_f250_edition() -> None:
-    assert edition_module.assign_f250_edition(None) is None
-    field = edition_module.assign_f250_edition(" 2. vydání ")
+    assert edition_module.assign_f250_edition(None, None) is None
+    field = edition_module.assign_f250_edition(" 2. vydání ", " bearbeitet von Richard Schurig ")
     assert field is not None
     assert field.MARC_code == "250"
     assert field.candidates[0].MARC_representation.subfields[0].value == "2. vydání"
+    assert field.candidates[0].MARC_representation.subfields[1].code == "b"
+    assert field.candidates[0].MARC_representation.subfields[1].value == "bearbeitet von Richard Schurig"
 
 
 def test_f264_publisher_steps_include_extraction_and_assignment_steps() -> None:

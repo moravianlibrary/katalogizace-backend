@@ -27,7 +27,7 @@ class ScriptSystem(Enum):
 class PublishingGroup(BaseModel):
     places_of_publishing: list[str] = Field(default_factory=list)
     publisher_names: list[str] = Field(default_factory=list)
-
+    is_manufacturer: bool = False
 
 
 class PublishingInfo(BaseModel):
@@ -44,6 +44,7 @@ class BibliographyRecord(BaseModel):
     responsibility_statement: Optional[str] = None
 
     edition: Optional[str] = None
+    edition_responsibility: Optional[str] = None
     series: Optional[str] = None
     volume: Optional[str] = None
 

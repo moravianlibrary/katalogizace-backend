@@ -13,19 +13,21 @@ def get_extraction_prompt() -> str:
         - **groups**: One or more place/publisher groups. Use one group when multiple places share the same publisher, e.g. "Kassel ; Praha : Bärenreiter". Use multiple groups when different places have different publishers, e.g. "Bratislava : Smena ; [Praha] : Mladá fronta".
             - **places_of_publishing**: City name(s) only (not full address) exactly as they appear (including prepositions or brackets if present, e.g. "V Praze", "[Praha]"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York".
             - **publisher_names**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work. Use "[nakladatel není známý]" if the publisher is explicitly unknown.
+            - **is_manufacturer**: True when the publisher is a manufacturer of the work. This is for example the case, when the publisher is a printer (printing house). 
         - **year_of_publishing**: Publication date string as it should appear in MARC 264$c, preserving brackets, ranges, uncertainty, or source wording when present (e.g. "1971", "[2002]", "1961-1992", "[2001 nebo 2002]", "2018/2019").
     8. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
-    9. **series**: The book series.
-    10. **volume**: The volume number if the book is part of a multi-volume work or series.
-    11. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
-    12. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
-    13. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
-    14. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
-    15. **language**: The language of the book. Use ISO 639 three-letter lowercase abbreviation.
-    16. **translated_from**: The original language of the book. Only applicable if the book is translated.
-    17. **isbn**: ISBN identifier if present.
-    18. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
-    19. **script system**: The writing system (alphabet) used in the work. Needed for the decision if the record needs to be transliterated to latin system.
+    9. **edition_responsibility**: Responsibility related to edition statement for MARC 250$b (e.g. "bearbeitet von ...", "revised by ..."). Keep wording exactly as printed.
+    10. **series**: The book series.
+    11. **volume**: The volume number if the book is part of a multi-volume work or series.
+    12. **translators**: Translator name(s) if explicitly mentioned. Same rules as author. Do not include "translated by" or similar phrases
+    13. **illustrators**: Illustrator name(s) if credited. Same rules as authors. Do not include "illustrated by" or similar phrases. Only include the main illustrators and not e.g. illustrator of the dust jacket.
+    14. **editors**: The names of the editors, if explicitly mentioned. Same rules as authors. Do not include prefixes such as "edited by".
+    15. **compilers**: The names of the compilers, if explicitly mentioned. Same rules as authors. Usually prefixed by "sestavil" or similar. Do not include those prefixes. 
+    16. **language**: The language of the book. Use ISO 639 three-letter lowercase abbreviation.
+    17. **translated_from**: The original language of the book. Only applicable if the book is translated.
+    18. **isbn**: ISBN identifier if present.
+    19. **printing style**: If the work is printed in a non-modern (mediaval or gothic) typeface. Mostly for works prior to 19th century. 
+    20. **script system**: The writing system (alphabet) used in the work. Needed for the decision if the record needs to be transliterated to latin system.
 
     A single person can have multiple roles.
 
@@ -34,6 +36,13 @@ def get_extraction_prompt() -> str:
     - book title can be often found below series names
     - Exclude series names, publication names, volume indicators
     - Focus on the primary work the author created
+
+    RESPONSIBILITY VS EDITION RULES:
+    - If both author responsibility and edition information are present, keep them separate.
+    - Put only the work-level responsibility into "responsibility_statement" (MARC 245$c).
+    - Put edition wording (e.g. "Zweite ... Auflage") into "edition" (MARC 250$a).
+    - Put responsibility tied to the edition (e.g. "bearbeitet von Richard Schurig") into "edition_responsibility" (MARC 250$b).
+    - Never include edition-responsibility text inside "responsibility_statement".
 
     Ensure your response follows this schema.
 
@@ -51,6 +60,7 @@ def get_extraction_prompt() -> str:
         "authors": ["John Doe"],
         "responsibility_statement": "napsal John Doe ; ilustrovala Magdaléna Nováková",
         "edition": "druhé přepracované vydání",
+        "edition_responsibility": null,
         "series": null,
         "volume": null,
         "publishing_info": [
