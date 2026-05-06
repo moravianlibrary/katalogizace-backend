@@ -1,12 +1,10 @@
 from enum import Enum
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, Field
-from typing import Any
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
 
 
-class SupportedLanguage(str, Enum):
+class CyrillicLanguage(str, Enum):
     BELARUSIAN = "belarusian"
     BULGARIAN = "bulgarian"
     MACEDONIAN = "macedonian"
@@ -14,154 +12,463 @@ class SupportedLanguage(str, Enum):
     SERBIAN_BOSNIAN_MONTENEGRIN = "serbian_bosnian_montenegrin"
     UKRAINIAN_RUSYN = "ukrainian_rusyn"
 
-ISO639_TO_SUPPORTED_MAP = {
-    "bel": SupportedLanguage.BELARUSIAN,
-    "bul": SupportedLanguage.BULGARIAN,
-    "mkd": SupportedLanguage.MACEDONIAN,
-    "mac": SupportedLanguage.MACEDONIAN,
-    "rus": SupportedLanguage.RUSSIAN,
-    "srp": SupportedLanguage.SERBIAN_BOSNIAN_MONTENEGRIN,
-    "ukr": SupportedLanguage.UKRAINIAN_RUSYN,
-    "mne": SupportedLanguage.SERBIAN_BOSNIAN_MONTENEGRIN,
-    "bos": SupportedLanguage.SERBIAN_BOSNIAN_MONTENEGRIN
+
+CYRILLIC_LANGUAGE_BY_ISO639 = {
+    "bel": CyrillicLanguage.BELARUSIAN,
+    "bul": CyrillicLanguage.BULGARIAN,
+    "mkd": CyrillicLanguage.MACEDONIAN,
+    "mac": CyrillicLanguage.MACEDONIAN,
+    "rus": CyrillicLanguage.RUSSIAN,
+    "srp": CyrillicLanguage.SERBIAN_BOSNIAN_MONTENEGRIN,
+    "ukr": CyrillicLanguage.UKRAINIAN_RUSYN,
+    "mne": CyrillicLanguage.SERBIAN_BOSNIAN_MONTENEGRIN,
+    "bos": CyrillicLanguage.SERBIAN_BOSNIAN_MONTENEGRIN,
 }
 
-def _transliterate_value(value: Any, *, lang) -> Any:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        return transliterate_cyrillic_text(value, lang).transliterated_text
-    if isinstance(value, list):
-        return [_transliterate_value(v, lang=lang) for v in value]
-    if isinstance(value, dict):
-        return {k: _transliterate_value(v, lang=lang) for k, v in value.items()}
-    return value  # int, enum, bool, etc.
+
+def get_cyrillic_text_transliterator(language: CyrillicLanguage) -> Callable[[str], str]:
+    return lambda text: transliterate_cyrillic_text(text, language).transliterated_text
 
 
-def transliterate_record(record: BibliographyRecord) -> BibliographyRecord:
-    lang_code = (record.language or "").lower()
-    lang = ISO639_TO_SUPPORTED_MAP.get(lang_code)
-    if not lang:
-        return record 
-
-    data = record.model_dump()
-    transliterated_data = _transliterate_value(data, lang=lang)
-    return BibliographyRecord.model_validate(transliterated_data)
-
-class TransliterationRequest(BaseModel):
+class CyrillicTransliterationRequest(BaseModel):
     text: str = Field(..., description="Cyrillic text to transliterate.")
-    language: SupportedLanguage = Field(..., description="Language-specific transliteration rules to apply.")
+    language: CyrillicLanguage = Field(
+        ..., description="Language-specific transliteration rules to apply."
+    )
     preserve_unknown: bool = Field(
         default=True,
         description="Keep unsupported/unknown characters unchanged instead of dropping them.",
     )
 
 
-class TransliterationResult(BaseModel):
+class CyrillicTransliterationResult(BaseModel):
     source_text: str
-    language: SupportedLanguage
+    language: CyrillicLanguage
     transliterated_text: str
     notes: List[str] = Field(default_factory=list)
 
 
-
 VOWELS_BY_LANGUAGE = {
-    SupportedLanguage.BELARUSIAN: set("АаЕеЁёІіОоУуЫыЭэЮюЯя"),
-    SupportedLanguage.BULGARIAN: set("АаЕеИиОоУуЪъЮюЯя"),
-    SupportedLanguage.MACEDONIAN: set("АаЕеИиОоУуЃѓЅѕЈјЉљЊњЌќЏџ"),
-    SupportedLanguage.RUSSIAN: set("АаЕеЁёИиОоУуЫыЭэЮюЯя"),
-    SupportedLanguage.SERBIAN_BOSNIAN_MONTENEGRIN: set("АаЕеИиОоУуЈјЉљЊњЂђЋћЏџ"),
-    SupportedLanguage.UKRAINIAN_RUSYN: set("АаЄєИиІіЇїОоУуЮюЯяҐґ"),
+    CyrillicLanguage.BELARUSIAN: set("АаЕеЁёІіОоУуЫыЭэЮюЯя"),
+    CyrillicLanguage.BULGARIAN: set("АаЕеИиОоУуЪъЮюЯя"),
+    CyrillicLanguage.MACEDONIAN: set("АаЕеИиОоУуЃѓЅѕЈјЉљЊњЌќЏџ"),
+    CyrillicLanguage.RUSSIAN: set("АаЕеЁёИиОоУуЫыЭэЮюЯя"),
+    CyrillicLanguage.SERBIAN_BOSNIAN_MONTENEGRIN: set("АаЕеИиОоУуЈјЉљЊњЂђЋћЏџ"),
+    CyrillicLanguage.UKRAINIAN_RUSYN: set("АаЄєИиІіЇїОоУуЮюЯяҐґ"),
 }
 
 SOFT_SIGN = "Ьь"
 HARD_SIGN = "Ъъ"
 APOSTROPHES = {"'", "’", "ʼ", "՚", "ʹ", "`"}
 
-BASE_MAP: Dict[SupportedLanguage, Dict[str, str]] = {
-    SupportedLanguage.BELARUSIAN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "H", "г": "h", "Д": "D", "д": "d", "Е": "E", "е": "e",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Ё": "E", "ё": "e", "Ж": "Ž", "ж": "ž", "З": "Z", "з": "z",
-        "І": "Ì", "і": "ì", "Й": "J", "й": "j", "К": "K", "к": "k",
-        "Л": "L", "л": "l", "М": "M", "м": "m", "Н": "N", "н": "n",
-        "О": "O", "о": "o", "П": "P", "п": "p", "Р": "R", "р": "r",
-        "С": "S", "с": "s", "Т": "T", "т": "t", "У": "U", "у": "u",
-        "Ў": "Ŭ", "ў": "ŭ", "Ф": "F", "ф": "f", "Х": "Ch", "х": "ch",
-        "Ц": "C", "ц": "c", "Ч": "Č", "ч": "č", "Ш": "Š", "ш": "š",
-        "Щ": "Šč", "щ": "šč", "Ъ": "Ă", "ъ": "ă", "Ы": "Y", "ы": "y",
-        "Ь": "‘", "ь": "‘", "Э": "È", "э": "è", "Ю": "Ju", "ю": "ju",
-        "Я": "Ja", "я": "ja",
+BASE_MAP: Dict[CyrillicLanguage, Dict[str, str]] = {
+    CyrillicLanguage.BELARUSIAN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "H",
+        "г": "h",
+        "Д": "D",
+        "д": "d",
+        "Е": "E",
+        "е": "e",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Ё": "E",
+        "ё": "e",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "І": "Ì",
+        "і": "ì",
+        "Й": "J",
+        "й": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "У": "U",
+        "у": "u",
+        "Ў": "Ŭ",
+        "ў": "ŭ",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "Ch",
+        "х": "ch",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Ш": "Š",
+        "ш": "š",
+        "Щ": "Šč",
+        "щ": "šč",
+        "Ъ": "Ă",
+        "ъ": "ă",
+        "Ы": "Y",
+        "ы": "y",
+        "Ь": "‘",
+        "ь": "‘",
+        "Э": "È",
+        "э": "è",
+        "Ю": "Ju",
+        "ю": "ju",
+        "Я": "Ja",
+        "я": "ja",
     },
-    SupportedLanguage.BULGARIAN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "G", "г": "g", "Д": "D", "д": "d", "Е": "E", "е": "e",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Ж": "Ž", "ж": "ž", "З": "Z", "з": "z", "И": "I", "и": "i",
-        "Й": "J", "й": "j", "К": "K", "к": "k", "Л": "L", "л": "l",
-        "М": "M", "м": "m", "Н": "N", "н": "n", "О": "O", "о": "o",
-        "П": "P", "п": "p", "Р": "R", "р": "r", "С": "S", "с": "s",
-        "Т": "T", "т": "t", "У": "U", "у": "u", "Ф": "F", "ф": "f",
-        "Х": "Ch", "х": "ch", "Ц": "C", "ц": "c", "Ч": "Č", "ч": "č",
-        "Ш": "Š", "ш": "š", "Щ": "Št", "щ": "št", "Ъ": "Ă", "ъ": "ă",
-        "Ь": "‘", "ь": "‘", "Ю": "Ju", "ю": "ju", "Я": "Ja", "я": "ja",
+    CyrillicLanguage.BULGARIAN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "G",
+        "г": "g",
+        "Д": "D",
+        "д": "d",
+        "Е": "E",
+        "е": "e",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "И": "I",
+        "и": "i",
+        "Й": "J",
+        "й": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "У": "U",
+        "у": "u",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "Ch",
+        "х": "ch",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Ш": "Š",
+        "ш": "š",
+        "Щ": "Št",
+        "щ": "št",
+        "Ъ": "Ă",
+        "ъ": "ă",
+        "Ь": "‘",
+        "ь": "‘",
+        "Ю": "Ju",
+        "ю": "ju",
+        "Я": "Ja",
+        "я": "ja",
     },
-    SupportedLanguage.MACEDONIAN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "G", "г": "g", "Ѓ": "Ǵ", "ѓ": "ǵ", "Д": "D", "д": "d",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Е": "E", "е": "e", "Ж": "Ž", "ж": "ž", "З": "Z", "з": "z",
-        "Ѕ": "Dz", "ѕ": "dz", "И": "I", "и": "i", "Ј": "J", "ј": "j",
-        "К": "K", "к": "k", "Л": "L", "л": "l", "Љ": "Lj", "љ": "lj",
-        "М": "M", "м": "m", "Н": "N", "н": "n", "Њ": "Nj", "њ": "nj",
-        "О": "O", "о": "o", "П": "P", "п": "p", "Р": "R", "р": "r",
-        "С": "S", "с": "s", "Т": "T", "т": "t", "Ќ": "Ḱ", "ќ": "ḱ",
-        "У": "U", "у": "u", "Ф": "F", "ф": "f", "Х": "Ch", "х": "ch",
-        "Ц": "C", "ц": "c", "Ч": "Č", "ч": "č", "Џ": "Dž", "џ": "dž",
-        "Ш": "Š", "ш": "š",
+    CyrillicLanguage.MACEDONIAN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "G",
+        "г": "g",
+        "Ѓ": "Ǵ",
+        "ѓ": "ǵ",
+        "Д": "D",
+        "д": "d",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Е": "E",
+        "е": "e",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "Ѕ": "Dz",
+        "ѕ": "dz",
+        "И": "I",
+        "и": "i",
+        "Ј": "J",
+        "ј": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "Љ": "Lj",
+        "љ": "lj",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "Њ": "Nj",
+        "њ": "nj",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "Ќ": "Ḱ",
+        "ќ": "ḱ",
+        "У": "U",
+        "у": "u",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "Ch",
+        "х": "ch",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Џ": "Dž",
+        "џ": "dž",
+        "Ш": "Š",
+        "ш": "š",
     },
-    SupportedLanguage.RUSSIAN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "G", "г": "g", "Д": "D", "д": "d", "Е": "E", "е": "e",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Ё": "E", "ё": "e", "Ж": "Ž", "ж": "ž", "З": "Z", "з": "z",
-        "И": "I", "и": "i", "Й": "J", "й": "j", "К": "K", "к": "k",
-        "Л": "L", "л": "l", "М": "M", "м": "m", "Н": "N", "н": "n",
-        "О": "O", "о": "o", "П": "P", "п": "p", "Р": "R", "р": "r",
-        "С": "S", "с": "s", "Т": "T", "т": "t", "У": "U", "у": "u",
-        "Ф": "F", "ф": "f", "Х": "Ch", "х": "ch", "Ц": "C", "ц": "c",
-        "Ч": "Č", "ч": "č", "Ш": "Š", "ш": "š", "Щ": "Šč", "щ": "šč",
-        "Ъ": "“", "ъ": "“", "Ы": "Y", "ы": "y", "Ь": "‘", "ь": "‘",
-        "Э": "È", "э": "è", "Ю": "Ju", "ю": "ju", "Я": "Ja", "я": "ja",
+    CyrillicLanguage.RUSSIAN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "G",
+        "г": "g",
+        "Д": "D",
+        "д": "d",
+        "Е": "E",
+        "е": "e",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Ё": "E",
+        "ё": "e",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "И": "I",
+        "и": "i",
+        "Й": "J",
+        "й": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "У": "U",
+        "у": "u",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "Ch",
+        "х": "ch",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Ш": "Š",
+        "ш": "š",
+        "Щ": "Šč",
+        "щ": "šč",
+        "Ъ": "“",
+        "ъ": "“",
+        "Ы": "Y",
+        "ы": "y",
+        "Ь": "‘",
+        "ь": "‘",
+        "Э": "È",
+        "э": "è",
+        "Ю": "Ju",
+        "ю": "ju",
+        "Я": "Ja",
+        "я": "ja",
     },
-    SupportedLanguage.SERBIAN_BOSNIAN_MONTENEGRIN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "G", "г": "g", "Д": "D", "д": "d", "Ђ": "Đ", "ђ": "đ",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Е": "E", "е": "e", "Ж": "Ž", "ж": "ž", "З": "Z", "з": "z",
-        "И": "I", "и": "i", "Ј": "J", "ј": "j", "К": "K", "к": "k",
-        "Л": "L", "л": "l", "Љ": "Lj", "љ": "lj", "М": "M", "м": "m",
-        "Н": "N", "н": "n", "Њ": "Nj", "њ": "nj", "О": "O", "о": "o",
-        "П": "P", "п": "p", "Р": "R", "р": "r", "С": "S", "с": "s",
-        "Т": "T", "т": "t", "Ћ": "Ć", "ћ": "ć", "У": "U", "у": "u",
-        "Ф": "F", "ф": "f", "Х": "H", "х": "h", "Ц": "C", "ц": "c",
-        "Ч": "Č", "ч": "č", "Џ": "Dž", "џ": "dž", "Ш": "Š", "ш": "š",
+    CyrillicLanguage.SERBIAN_BOSNIAN_MONTENEGRIN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "G",
+        "г": "g",
+        "Д": "D",
+        "д": "d",
+        "Ђ": "Đ",
+        "ђ": "đ",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Е": "E",
+        "е": "e",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "И": "I",
+        "и": "i",
+        "Ј": "J",
+        "ј": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "Љ": "Lj",
+        "љ": "lj",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "Њ": "Nj",
+        "њ": "nj",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "Ћ": "Ć",
+        "ћ": "ć",
+        "У": "U",
+        "у": "u",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "H",
+        "х": "h",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Џ": "Dž",
+        "џ": "dž",
+        "Ш": "Š",
+        "ш": "š",
     },
-    SupportedLanguage.UKRAINIAN_RUSYN: {
-        "А": "A", "а": "a", "Б": "B", "б": "b", "В": "V", "в": "v",
-        "Г": "H", "г": "h", "Ґ": "G", "ґ": "g", "Д": "D", "д": "d",
-        "Ѣ": "Ě", "ѣ": "ě",
-        "Е": "E", "е": "e", "Є": "Je", "є": "je", "Ж": "Ž", "ж": "ž",
-        "З": "Z", "з": "z", "И": "Y", "и": "y", "І": "Ì", "і": "ì",
-        "Ї": "Ji", "ї": "ji", "Й": "J", "й": "j", "К": "K", "к": "k",
-        "Л": "L", "л": "l", "М": "M", "м": "m", "Н": "N", "н": "n",
-        "О": "O", "о": "o", "П": "P", "п": "p", "Р": "R", "р": "r",
-        "С": "S", "с": "s", "Т": "T", "т": "t", "У": "U", "у": "u",
-        "Ф": "F", "ф": "f", "Х": "Ch", "х": "ch", "Ц": "C", "ц": "c",
-        "Ч": "Č", "ч": "č", "Ш": "Š", "ш": "š", "Щ": "Šč", "щ": "šč",
-        "Ь": "‘", "ь": "‘", "Ю": "Ju", "ю": "ju", "Я": "Ja", "я": "ja",
-        "Ы": "Ỳ", "ы": "ỳ",  
+    CyrillicLanguage.UKRAINIAN_RUSYN: {
+        "А": "A",
+        "а": "a",
+        "Б": "B",
+        "б": "b",
+        "В": "V",
+        "в": "v",
+        "Г": "H",
+        "г": "h",
+        "Ґ": "G",
+        "ґ": "g",
+        "Д": "D",
+        "д": "d",
+        "Ѣ": "Ě",
+        "ѣ": "ě",
+        "Е": "E",
+        "е": "e",
+        "Є": "Je",
+        "є": "je",
+        "Ж": "Ž",
+        "ж": "ž",
+        "З": "Z",
+        "з": "z",
+        "И": "Y",
+        "и": "y",
+        "І": "Ì",
+        "і": "ì",
+        "Ї": "Ji",
+        "ї": "ji",
+        "Й": "J",
+        "й": "j",
+        "К": "K",
+        "к": "k",
+        "Л": "L",
+        "л": "l",
+        "М": "M",
+        "м": "m",
+        "Н": "N",
+        "н": "n",
+        "О": "O",
+        "о": "o",
+        "П": "P",
+        "п": "p",
+        "Р": "R",
+        "р": "r",
+        "С": "S",
+        "с": "s",
+        "Т": "T",
+        "т": "t",
+        "У": "U",
+        "у": "u",
+        "Ф": "F",
+        "ф": "f",
+        "Х": "Ch",
+        "х": "ch",
+        "Ц": "C",
+        "ц": "c",
+        "Ч": "Č",
+        "ч": "č",
+        "Ш": "Š",
+        "ш": "š",
+        "Щ": "Šč",
+        "щ": "šč",
+        "Ь": "‘",
+        "ь": "‘",
+        "Ю": "Ju",
+        "ю": "ju",
+        "Я": "Ja",
+        "я": "ja",
+        "Ы": "Ỳ",
+        "ы": "ỳ",
     },
 }
 
@@ -191,7 +498,9 @@ def _prev_word_char(text: str, idx: int) -> Optional[str]:
     return prev if _is_word_char(prev) or prev in APOSTROPHES else None
 
 
-def _after_vowel_soft_hard_or_apostrophe(prev: Optional[str], language: SupportedLanguage) -> bool:
+def _after_vowel_soft_hard_or_apostrophe(
+    prev: Optional[str], language: CyrillicLanguage
+) -> bool:
     if prev is None:
         return False
     return (
@@ -204,7 +513,7 @@ def _after_vowel_soft_hard_or_apostrophe(prev: Optional[str], language: Supporte
 
 def transliterate_char_with_context(
     char: str,
-    language: SupportedLanguage,
+    language: CyrillicLanguage,
     previous_char: Optional[str] = None,
     position_in_word: Optional[int] = None,
 ) -> Tuple[str, str]:
@@ -214,16 +523,36 @@ def transliterate_char_with_context(
     Returns:
         (transliteration, explanation)
     """
-    if language in {SupportedLanguage.BELARUSIAN, SupportedLanguage.RUSSIAN} and char in {"Е", "е", "Ё", "ё"}:
+    if language in {CyrillicLanguage.BELARUSIAN, CyrillicLanguage.RUSSIAN} and char in {
+        "Е",
+        "е",
+        "Ё",
+        "ё",
+    }:
         is_start = position_in_word == 0
-        trigger = is_start or _after_vowel_soft_hard_or_apostrophe(previous_char, language)
+        trigger = is_start or _after_vowel_soft_hard_or_apostrophe(
+            previous_char, language
+        )
         if char.isupper():
-            return ("Je" if trigger else "E", "Context rule for Е/Ё at word start / after vowel / ь / ъ / apostrophe.")
-        return ("je" if trigger else "e", "Context rule for е/ё at word start / after vowel / ь / ъ / apostrophe.")
+            return (
+                "Je" if trigger else "E",
+                "Context rule for Е/Ё at word start / after vowel / ь / ъ / apostrophe.",
+            )
+        return (
+            "je" if trigger else "e",
+            "Context rule for е/ё at word start / after vowel / ь / ъ / apostrophe.",
+        )
 
     # Russian И/и becomes Ji/ji after soft sign.
-    if language == SupportedLanguage.RUSSIAN and char in {"И", "и"} and previous_char in list(SOFT_SIGN):
-        return ("Ji" if char == "И" else "ji", "Russian rule: И/и -> Ji/ji after soft sign.")
+    if (
+        language == CyrillicLanguage.RUSSIAN
+        and char in {"И", "и"}
+        and previous_char in list(SOFT_SIGN)
+    ):
+        return (
+            "Ji" if char == "И" else "ji",
+            "Russian rule: И/и -> Ji/ji after soft sign.",
+        )
 
     mapped = BASE_MAP.get(language, {}).get(char)
     if mapped is not None:
@@ -233,10 +562,9 @@ def transliterate_char_with_context(
 
 def transliterate_cyrillic_text(
     text: str,
-    language: SupportedLanguage,
+    language: CyrillicLanguage,
     preserve_unknown: bool = True,
-) -> TransliterationResult:
-
+) -> CyrillicTransliterationResult:
     out: List[str] = []
     notes: List[str] = []
 
@@ -263,11 +591,9 @@ def transliterate_cyrillic_text(
             if note not in notes:
                 notes.append(note)
 
-    return TransliterationResult(
+    return CyrillicTransliterationResult(
         source_text=text,
         language=language,
         transliterated_text="".join(out),
         notes=notes,
     )
-
-

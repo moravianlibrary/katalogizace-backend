@@ -8,7 +8,7 @@ from hatchet_sdk import Context
 from app.schemas.book import BookRecord
 from app.schemas.domain.bibliography_extraction import ScriptSystem
 from app.schemas.workflow.context import WorkflowContext
-from app.transliterate.cyrillic import ISO639_TO_SUPPORTED_MAP, transliterate_record
+from app.transliterate.languages import can_transliterate_language, transliterate_record
 from app.workflows.books.tasks.postprocessing.render import (
     render_MARC_json_candidates,
     select_best_candidates,
@@ -68,14 +68,13 @@ async def _extract_raw_bibliography(
 
 async def _assign_people_and_fields(
     workflow_ctx: WorkflowContext,
-    bibliography_data,
     services: WorkflowServices,
     book_service,
     llm_client,
 ) -> None:
     workflow_ctx.responsible_persons = await asyncio.to_thread(
         assign_name_roles,
-        bibliography_data,
+        workflow_ctx.raw_extracted_bibliography,
         services.llm_api,
         services.text_model,
         udpipe_service_url=services.udpipe_service_url,
@@ -113,7 +112,6 @@ async def _apply_extracted_bibliography(
         )
         await _assign_people_and_fields(
             workflow_ctx,
-            extracted_bibliography_data,
             services,
             db_services.book_service,
             llm_client,
@@ -135,10 +133,9 @@ async def _store_non_transliterated_record(
 
 
 def _transliteration_supported(workflow_ctx: WorkflowContext) -> bool:
-    language_iso639 = workflow_ctx.raw_extracted_bibliography.language
-    if not language_iso639:
-        return False
-    return ISO639_TO_SUPPORTED_MAP.get(language_iso639) is not None
+    return can_transliterate_language(workflow_ctx.raw_extracted_bibliography.language)
+
+
 
 
 async def transliteration_processing(
@@ -166,19 +163,17 @@ async def transliteration_processing(
             )
             raise
 
-    workflow_ctx.raw_extracted_bibliography = transliterate_record(
-        workflow_ctx.raw_extracted_bibliography
-    )
-    workflow_ctx.data_fields = {}
-    workflow_ctx.control_fields = {}
-    async with services.db_session_scope() as db_services:
-        await _assign_people_and_fields(
-            workflow_ctx,
-            workflow_ctx.raw_extracted_bibliography,
-            services,
-            db_services.book_service,
-            services.llm_api,
-        )
+    transliterated_bibliography = transliterate_record(workflow_ctx.raw_extracted_bibliography)
+    if transliterated_bibliography is not None:
+        workflow_ctx.reset()
+        workflow_ctx.raw_extracted_bibliography = transliterated_bibliography
+        async with services.db_session_scope() as db_services:
+            await _assign_people_and_fields(
+                workflow_ctx,
+                services,
+                db_services.book_service,
+                services.llm_api,
+            )
 
 
 def register(workflow, services: WorkflowServices, parents=None):

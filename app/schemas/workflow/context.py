@@ -24,6 +24,14 @@ class WorkflowContext(BaseModel):
     data_fields: dict[str, list[MARCDataField]] = Field(default_factory=dict)
     field_008: MARC008Field | None = None
 
+    def reset(self):
+        self.field_008 = None
+        self.data_fields = dict()
+        self.control_fields = dict()
+        self.responsible_persons = []
+        self.normalized_title_info = None
+        self.needs_transliteration = False
+
     @model_validator(mode="after")
     def check_non_repeatable_fields(self) -> "WorkflowContext":
         for tag, field_list in self.data_fields.items():

@@ -1,3 +1,5 @@
+from app.core.settings import get_workflow_settings
+from openai import OpenAI
 import logging
 from typing import cast
 from app.workflows.workflow_services import LLMAdapter
@@ -178,8 +180,8 @@ def normalize_title_llm(
     payload = {
         "title": title,
         "subtitle": subtitle,
-        "original_title": original_title,
-        "original_subtitle": original_subtitle,
+        "original_language_title": original_title,
+        "original_language_subtitle": original_subtitle,
         "language_hint": language_hint,
     }
     messages: list[ChatCompletionMessageParam] = [
@@ -193,16 +195,33 @@ def normalize_title_llm(
         {
             "role": "user",
             "content": (
-                "Rules:\n"
-                "- Preserve word order, punctuation, and diacritics.\n"
-                "- If the title contains a mathematical formula (or equation), remove whitespace around all operators, e.g. 'x + y = z' -> 'x+y=z"
-                "- The first letter of the subtitle should be uppercase only if the title ends with a full stop or the subtitle begins with a proper noun (name)"
-                "- Do NOT remove or add words.\n"
-                "- Do NOT perform transliteration or translation."
-                "- ONLY fix capitalization (sentence case for the language).\n"
-                "- Keep acronyms ALL CAPS if they appear all-caps in input.\n"
-                "- Do NOT drop leading conjunctions/prepositions.\n\n"
-                f"Input JSON: {payload}"
+
+                f"""
+
+                You normalize book titles and subtitles.
+
+                Return ONLY JSON with keys:
+                - "title"
+                - "subtitle"
+                - "original_title" - the title in the original language (applicable when the book was translated)
+                - "original_subtitle" - the subtitle in the original language (applicable when the book was translated)
+
+                Capitalization rules (strict):
+                1) Fix irregular mixed casing in every word.
+                2) If a word is ALL CAPS and has more than 1 letter, convert it to normal title casing unless it is a known acronym.
+                3) Preserve acronyms as ALL CAPS only when they are obvious acronyms (e.g., USA, UNESCO, ČR, ISBN).
+                4) For non-acronym words, use normal orthography for the detected language (or closest likely language).
+                5) Do not transliterate, translate, add, remove, or reorder words.
+                6) Preserve punctuation and diacritics.
+
+                Examples:
+                - "pRAŽSKÉ pŘÍBĚHY" -> "Pražské příběhy"
+                - "DĚJINY UNESCO V ČR" -> "Dějiny UNESCO v ČR"
+
+                input:
+                {payload}
+                """
+
             ),
         },
     ]
@@ -351,3 +370,24 @@ def clean_record(llm_client: LLMClient, model: str, prompt: str) -> Bibliography
     )
 
     return extracted_bibliography_data
+
+
+if __name__ == "__main__":
+# {'title': 'STIChOTVORENIJa', 'subtitle': None, 'original_title': None, 'original_subtitle': None, 'language_hint': 'rus'}
+    workflow_settings = get_workflow_settings()
+    llm_api = LLMAdapter(
+        OpenAI(
+            base_url=workflow_settings.api_base_url,
+            api_key=workflow_settings.api_key,
+        )
+    )
+    res = normalize_title_llm(
+        llm_client=llm_api,
+        model=workflow_settings.api_model,
+        title="STIChOTVORENIJa",
+        subtitle=None,
+        original_subtitle=None,
+        original_title=None,
+        language_hint=""
+    )
+    print(res)
