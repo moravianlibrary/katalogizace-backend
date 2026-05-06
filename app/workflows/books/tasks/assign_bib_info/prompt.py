@@ -33,6 +33,7 @@ def get_extraction_prompt() -> str:
 
     TITLE SELECTION RULES:
     - Choose the text block most likely to be the MAIN BOOK TITLE
+    - Do not split between title and subtitle if it contains conjuctions such as "and" or "or" or others that directly join parts of the title, e.g. "Dášeňka čili život štěněte", "Handbuch der Zoologie, oder, Beschreibung der Thiere nach dem äußern und innern Baue, und ihren Verrichtungen", "Mstivá kantiléna aneb Rigor magoris aneb Feministický nářez", "Erläuterungen zu Alfred Andersch, Sansibar oder der letzte Grund, Fahrerflucht" should all be titles without split regardless of if one part is in bigger font than the other.
     - book title can be often found below series names
     - Exclude series names, publication names, volume indicators
     - Focus on the primary work the author created
