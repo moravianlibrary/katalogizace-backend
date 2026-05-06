@@ -1,3 +1,7 @@
+from app.core.settings import get_workflow_settings
+from openai import OpenAI
+from app.workflows.workflow_services import LLMAdapter
+from app.utils import encode_image
 
 
 def get_extraction_prompt() -> str:
@@ -11,7 +15,7 @@ def get_extraction_prompt() -> str:
     6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, translators, editors etc. with prepositions (keep e.g "written by", "translated by", "von", or "by") exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not include publishing information or information about series / editions. Separate multiple responsibility roles with semicolon. If the author is part of the title, it does NOT go into responsibility statement.
     7. **publishing_info**: Publication statement object(s). Each object becomes one MARC 264 field and should contain:
         - **groups**: One or more place/publisher groups. Use one group when multiple places share the same publisher, e.g. "Kassel ; Praha : Bärenreiter". Use multiple groups when different places have different publishers, e.g. "Bratislava : Smena ; [Praha] : Mladá fronta".
-            - **places_of_publishing**: City name(s) only (not full address) exactly as they appear (including prepositions or brackets if present, e.g. "V Praze", "[Praha]"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York".
+            - **places_of_publishing**: City name(s) only (not full address) exactly as they appear (including prepositions or brackets if present, e.g. "V Praze", "[Praha]"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York". If there is a conjunction of cities "London and New York", keep the conjunction (including the whitespace) with the second string, e.g. ["Prag", " und Brünn"], ["London", " and Sydney"]
             - **publisher_names**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work. Use "[nakladatel není známý]" if the publisher is explicitly unknown.
             - **is_manufacturer**: True when the publisher is a manufacturer of the work. This is for example the case, when the publisher is a printer (printing house). 
         - **year_of_publishing**: Publication date string as it should appear in MARC 264$c, preserving brackets, ranges, uncertainty, or source wording when present (e.g. "1971", "[2002]", "1961-1992", "[2001 nebo 2002]", "2018/2019").
@@ -89,3 +93,22 @@ def get_extraction_prompt() -> str:
     }}
     """
     return prompt
+
+if __name__ == "__main__":
+    from PIL import Image
+    from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import extract_bib_info
+    from rich import print
+    from pathlib import Path
+    img_paths = list(Path("data/baumaterialen").glob("*.jpg"))
+    base64_images = [encode_image(Image.open(img)) for img in img_paths]
+    workflow_settings = get_workflow_settings()
+    llm_api = LLMAdapter(
+        OpenAI(
+            base_url=workflow_settings.api_base_url,
+            api_key=workflow_settings.api_key,
+        )
+    )
+    res = extract_bib_info(llm_api, workflow_settings.api_model, get_extraction_prompt(), base64_images)
+    print(res)
+
+    
