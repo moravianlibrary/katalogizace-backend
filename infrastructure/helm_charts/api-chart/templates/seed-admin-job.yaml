@@ -60,4 +60,5 @@ spec:
 
           command: ["/bin/sh", "-c"]
           args:
-            - /src/.venv/bin/python /src/scripts/seed_admin.py
+            # - /src/.venv/bin/python /src/scripts/seed_admin.py # disabled for now
+            - whoami
