@@ -44,6 +44,12 @@ class SearchCatalogue(str, Enum):
     MIT = "MIT"
     SUDOC = "SUDOC"
     MOKKA = "MOKKA"
+    BNE = "BNE" # Biblioteca Nacional de España
+    BN = "BN" # Biblioteka Narodowa (Polish National Library)
+    SWISSOVERY = "SWISSOVERY"
+    OXFORD = "OXFORD"
+    SBN = "SBN" # Servizio Bibliotecario Nazionale (Italian National Library Service)
+    OBV = "OBV" # Austrian Library Network (OBVSG - Österreichischer Bibliothekenverbund und Service-Gesellschaft)
 
 
 
@@ -216,6 +222,30 @@ async def search_rsl_async(
         )
     )
 
+async def search_sbn_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+    title, authors, year = (
+        search_data.title,
+        search_data.author_names,
+        search_data.year,
+    )
+
+    def search_sbn():
+        with services.get_SBN_connection() as conn:
+            return search_for_existing_records(
+                conn, title, authors, year, source="SBN (Servizio Bibliotecario Nazionale - Italian National Library Service)"
+            )
+
+    return await search_with_timeout(
+        lambda: services.with_z3950_retry(
+            search_sbn,
+            max_retries=3,
+            operation_name=f"RSL01 search for {title}",
+        )
+    )
+
 async def search_mokka_async(
     services: WorkflowServices,
     search_data: SearchData,
@@ -257,6 +287,123 @@ async def search_dnb_async(
         ),
         timeout=30,
     )
+
+async def search_obv_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="Austrian Library Network (OBVSG)",
+            base_url="https://services.obvsg.at/sru/OBV-LIT",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+
+
+async def search_bne_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="National Library of Spain (BNE)",
+            base_url="https://bne.alma.exlibrisgroup.com/view/sru/34BNE_INST",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+async def search_bn_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="Polish National Library (BN)",
+            base_url="https://bn-nl.alma.exlibrisgroup.com/view/sru/48OMNIS_NLOP",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+
+async def search_swisscovery_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="Swisscovery",
+            base_url="https://swisscovery.slsp.ch/view/sru/41SLSP_NETWORK?",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+
+async def search_oxford_async(
+    services: WorkflowServices,
+    search_data: SearchData,
+) -> list[ExistingMARCRecord]:
+
+    return await search_with_timeout(
+        lambda: search_for_existing_records_all_SRU(
+            search_data.title,
+            search_data.author_names,
+            search_data.year,
+            source="Oxford University Libraries",
+            base_url="https://oxford.alma.exlibrisgroup.com/view/sru/44OXF_INST",
+            version="1.2",
+            record_schema="marcxml",
+            title_index="alma.title",
+            creator_index="alma.creator",
+            date_index="alma.main_pub_date",
+            records_limit=20,
+        ),
+        timeout=30,
+    )
+
+
+
 
 async def search_british_library_async(
     services: WorkflowServices,
@@ -346,7 +493,14 @@ CATALOGUE_SEARCH_SPECS: dict[SearchCatalogue, CatalogueSearchSpec] = {
     SearchCatalogue.SUDOC: CatalogueSearchSpec(
         SearchCatalogue.SUDOC, search_sudoc_async
     ),
-    SearchCatalogue.MOKKA: CatalogueSearchSpec(SearchCatalogue.MOKKA, search_mokka_async)
+    SearchCatalogue.MOKKA: CatalogueSearchSpec(SearchCatalogue.MOKKA, search_mokka_async),
+    SearchCatalogue.BNE: CatalogueSearchSpec(SearchCatalogue.BNE, search_bne_async),
+    SearchCatalogue.BN: CatalogueSearchSpec(SearchCatalogue.BN, search_bn_async),
+    SearchCatalogue.SWISSOVERY: CatalogueSearchSpec(SearchCatalogue.SWISSOVERY, search_swisscovery_async),
+    SearchCatalogue.OXFORD: CatalogueSearchSpec(SearchCatalogue.OXFORD, search_oxford_async),
+    SearchCatalogue.SBN: CatalogueSearchSpec(SearchCatalogue.SBN, search_sbn_async),
+    SearchCatalogue.OBV: CatalogueSearchSpec(SearchCatalogue.OBV, search_obv_async),
+
 }
 
 DEFAULT_SEARCH_CATALOGUES = (
@@ -360,6 +514,12 @@ DEFAULT_SEARCH_CATALOGUES = (
     SearchCatalogue.MIT,
     SearchCatalogue.SUDOC,
     SearchCatalogue.MOKKA,
+    SearchCatalogue.BNE,
+    SearchCatalogue.BN,
+    SearchCatalogue.SWISSOVERY,
+    SearchCatalogue.OXFORD,
+    SearchCatalogue.SBN,
+    SearchCatalogue.OBV,
 )
 
 

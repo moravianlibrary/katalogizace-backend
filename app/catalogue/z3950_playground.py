@@ -11,8 +11,8 @@ RecordDict = Dict[str, Any]
 
 
 
-conn = zoom.Connection("aleph.nkp.cz", 9991)
-conn.databaseName = "SKC"
+conn = zoom.Connection("opac.sbn.it", 3950)
+conn.databaseName = "nopac"
 
 from app.catalogue.z39_50_helpers import (
     configure_utf8_connection,
@@ -20,5 +20,5 @@ from app.catalogue.z39_50_helpers import (
 
 configure_utf8_connection(conn)
 
-records = search_for_existing_records(conn, "Heinrich Cotta's Grundriß der Forstwissenschaft", authors=["Heinrich Cotta"], source="SKC")
+records = search_for_existing_records(conn, "London")
 print(records)

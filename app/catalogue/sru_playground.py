@@ -2,9 +2,9 @@ from app.catalogue.query_SRU import search_for_existing_records_all_SRU
 from rich import print
 
 rec = search_for_existing_records_all_SRU(
-    title="Ostrava",
+    title="London",
     source="British Library Integrated Catalogue",
-    base_url="https://mit.alma.exlibrisgroup.com/view/sru/01MIT_INST",
+    base_url="https://services.obvsg.at/sru/OBV-LIT",
     version="1.2",
     record_schema="marcxml",
     title_index="alma.title",

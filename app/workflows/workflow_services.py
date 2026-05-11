@@ -126,6 +126,10 @@ class WorkflowServices:
         return self.connection_pool.get_connection(
             "carmin.sudoc.abes.fr", 210, "abes-z39-public"
         )
+    
+    def get_SBN_connection(self):
+        """Get SBN connection from pool"""
+        return self.connection_pool.get_connection("opac.sbn.it", 3950, "nopac")
 
     def with_z3950_retry(
         self,
