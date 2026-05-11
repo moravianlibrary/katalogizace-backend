@@ -33,6 +33,7 @@ class PublishingGroup(BaseModel):
 class PublishingInfo(BaseModel):
     groups: list[PublishingGroup] = Field(default_factory=list)
     year_of_publishing: str | None = None
+    copyright_date: str | None = None
 
 
 class BibliographyRecord(BaseModel):
@@ -100,6 +101,27 @@ class BibliographyRecord(BaseModel):
         for info in self.publishing_info:
             if info.year_of_publishing:
                 match = re.search(r"\d{4}", info.year_of_publishing)
+                if match:
+                    return int(match.group())
+        for info in self.publishing_info:
+            if info.copyright_date:
+                match = re.search(r"\d{4}", info.copyright_date)
+                if match:
+                    return int(match.group())
+        return None
+
+    def first_publication_year(self) -> int | None:
+        for info in self.publishing_info:
+            if info.year_of_publishing:
+                match = re.search(r"\d{4}", info.year_of_publishing)
+                if match:
+                    return int(match.group())
+        return None
+
+    def first_copyright_year(self) -> int | None:
+        for info in self.publishing_info:
+            if info.copyright_date:
+                match = re.search(r"\d{4}", info.copyright_date)
                 if match:
                     return int(match.group())
         return None

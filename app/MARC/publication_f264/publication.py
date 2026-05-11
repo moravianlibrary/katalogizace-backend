@@ -1,4 +1,5 @@
 import logging
+import re
 
 from app.schemas.MARC.fields import (
     MARCDataField,
@@ -10,6 +11,57 @@ from app.schemas.domain.bibliography_extraction import PublishingGroup, Publishi
 from app.schemas.workflow.provenance import Step, StepKind, Stage
 
 logger = logging.getLogger(__name__)
+
+PUBLISHER_NAME_HINTS = (
+    "verlag",
+    "nakladatel",
+    "vydavatel",
+    "stamparija",
+    "stamparije",
+    "stamparija",
+    "stamparije",
+    "nakladatelstvi",
+    "vydavatelství",
+    "vydavatelstvi",
+    "verlags",
+    "verlag",
+    "verlage",
+)
+
+
+def _first_four_digit_year(value: str | None) -> str | None:
+    if not value:
+        return None
+    match = re.search(r"\d{4}", value)
+    if not match:
+        return None
+    return match.group()
+
+
+def _publication_date_from_copyright(copyright_date: str | None) -> str | None:
+    copyright_year = _first_four_digit_year(copyright_date)
+    if not copyright_year:
+        return None
+    return f"[{copyright_year}]"
+
+
+def _copyright_date_for_marc(copyright_date: str | None) -> str | None:
+    copyright_year = _first_four_digit_year(copyright_date)
+    if not copyright_year:
+        return None
+    return f"©{copyright_year}"
+
+
+def _has_publisher_name_hint(group: PublishingGroup) -> bool:
+    return any(
+        hint in publisher.casefold()
+        for publisher in group.publisher_names
+        for hint in PUBLISHER_NAME_HINTS
+    )
+
+
+def _is_effective_manufacturer(group: PublishingGroup) -> bool:
+    return group.is_manufacturer and not _has_publisher_name_hint(group)
 
 
 def f264_publisher_steps(
@@ -50,6 +102,8 @@ def f264_publisher_steps(
         step_assignment_description += (
             f" rok vydání '{publishing_info.year_of_publishing}'"
         )
+    if publishing_info.copyright_date:
+        extraction_parts.append(f"datum copyrightu '{publishing_info.copyright_date}'")
 
     step_extraction = Step(
         kind=StepKind.EXTRACTION,
@@ -102,7 +156,9 @@ def is_only_manufacturer(publishing_info: list[PublishingInfo]) -> bool:
     info = publishing_info[0]
     if len(info.groups) > 1:
         return False
-    only_manufacturer = [group.is_manufacturer for group in info.groups]
+    if not info.groups:
+        return False
+    only_manufacturer = [_is_effective_manufacturer(group) for group in info.groups]
     return all(only_manufacturer)
 
 
@@ -114,11 +170,14 @@ def add_unknown_publisher(publishing_info: list[PublishingInfo]):
     ]
     publisher_name = "[Nakladatel není známý]"
     year_of_publishing = info.year_of_publishing
+    copyright_date = info.copyright_date
 
     info.year_of_publishing = None
+    info.copyright_date = None
     publishing_info.append(
         PublishingInfo(
             year_of_publishing=year_of_publishing,
+            copyright_date=copyright_date,
             groups=[
                 PublishingGroup(
                     places_of_publishing=places_of_publishing,
@@ -149,7 +208,14 @@ def assign_f264_publisher(
         add_unknown_publisher(publishing_info)
 
     for info in publishing_info:
-        if not info.groups:
+        effective_year_of_publishing = (
+            info.year_of_publishing
+            or _publication_date_from_copyright(info.copyright_date)
+        )
+        has_copyright_without_publication = not info.year_of_publishing and bool(
+            effective_year_of_publishing
+        )
+        if not info.groups and not effective_year_of_publishing:
             continue
 
         is_manufacturer = False
@@ -166,11 +232,11 @@ def assign_f264_publisher(
                 group,
                 is_last_group=index == len(groups_with_values) - 1,
             )
-            is_manufacturer = is_manufacturer or group.is_manufacturer
+            is_manufacturer = is_manufacturer or _is_effective_manufacturer(group)
 
         steps = f264_publisher_steps(info)
-        if info.year_of_publishing:
-            subfields.append(MARCSubfield(code="c", value=info.year_of_publishing))
+        if effective_year_of_publishing:
+            subfields.append(MARCSubfield(code="c", value=effective_year_of_publishing))
 
         candidates = []
         candidates.append(
@@ -194,39 +260,57 @@ def assign_f264_publisher(
                 candidates=candidates,
             )
         )
+        copyright_date = _copyright_date_for_marc(info.copyright_date)
+        if has_copyright_without_publication and copyright_date:
+            fields.append(
+                MARCDataField(
+                    MARC_code="264",
+                    repeatable=True,
+                    stage=Stage.DRAFT,
+                    candidates=[
+                        MARCFieldCandidate(
+                            provenance=steps,
+                            is_extracted=True,
+                            score=0.75,
+                            MARC_representation=MARCFieldValue(
+                                ind1=None,
+                                ind2="4",
+                                subfields=[
+                                    MARCSubfield(code="c", value=copyright_date)
+                                ],
+                            ),
+                        )
+                    ],
+                )
+            )
 
     return fields
 
 
 if __name__ == "__main__":
     from rich import print
+
     publishing_info = [
-            PublishingInfo(
+        PublishingInfo(
             groups=[
                 PublishingGroup(
-                    places_of_publishing=['Beograd'],
-                    publisher_names=[
-                        'Državne štamparije Kraljevine Jugoslavije'
-                    ],
-                    is_manufacturer=True
+                    places_of_publishing=["Beograd"],
+                    publisher_names=["Državne štamparije Kraljevine Jugoslavije"],
+                    is_manufacturer=True,
                 )
             ],
-            year_of_publishing='1935'
+            year_of_publishing="1935",
         ),
         PublishingInfo(
             groups=[
                 PublishingGroup(
-                    places_of_publishing=['Beograd'],
-                    publisher_names=[
-                        'Publisher'
-                    ],
-                    is_manufacturer=False
+                    places_of_publishing=["Beograd"],
+                    publisher_names=["Publisher"],
+                    is_manufacturer=False,
                 )
             ],
-            year_of_publishing='1935'
-        )
-
-
+            year_of_publishing="1935",
+        ),
     ]
     fields = assign_f264_publisher(publishing_info)
     print(fields)

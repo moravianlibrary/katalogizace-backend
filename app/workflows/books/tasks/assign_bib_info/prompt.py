@@ -17,8 +17,9 @@ def get_extraction_prompt() -> str:
         - **groups**: One or more place/publisher groups. Use one group when multiple places share the same publisher, e.g. "Kassel ; Praha : Bärenreiter". Use multiple groups when different places have different publishers, e.g. "Bratislava : Smena ; [Praha] : Mladá fronta".
             - **places_of_publishing**: City name(s) only (not full address) exactly as they appear (including prepositions or brackets if present, e.g. "V Praze", "[Praha]"). Normalize to use grammatically correct capitalization (not necessarily as appears), e.g. "NEW YORK" -> "New York". If there is a conjunction of cities "London and New York", keep the conjunction (including the whitespace) with the second string, e.g. ["Prag", " und Brünn"], ["London", " and Sydney"]
             - **publisher_names**: Official publisher name(s). Do not add prefixes like "nakladatel" or "nakladatelství". If the work is self-published ("nákladem vlastním") use the phrase exactly as it is written in the work. Use "[nakladatel není známý]" if the publisher is explicitly unknown.
-            - **is_manufacturer**: True when the publisher is a manufacturer of the work. This is for example the case, when the publisher is a printer (printing house). 
-        - **year_of_publishing**: Publication date string as it should appear in MARC 264$c, preserving brackets, ranges, uncertainty, or source wording when present (e.g. "1971", "[2002]", "1961-1992", "[2001 nebo 2002]", "2018/2019").
+            - **is_manufacturer**: True when the publisher is a manufacturer of the work. This is for example the case, when the publisher is a printer (printing house). If there is not a direct indication that the publisher is a manufacturer, set to False. A name containing e.g. "Verlag" or "nakladatelství" is usually a publisher; do not mark it as a manufacturer only because a nearby line mentions printing.
+        - **year_of_publishing**: Publication date string (e.g. "1971", "2002", "1961-1992", "2001 nebo 2002", "2018/2019"). Do not use copyright date as year_of_publishing when a publication date is missing. If no publication date is present, keep null.
+        - **copyright_date**: Copyright date only when an explicit copyright notice is present (e.g. "©1935", "Copyright 1935"). Keep null if no copyright notice is present. Do not use copyright_date as year_of_publishing when a publication date is missing.
     8. **edition**: The edition of the book. Exactly as it appears, including words like "first", "second", "revised", etc.
     9. **edition_responsibility**: Responsibility related to edition statement for MARC 250$b (e.g. "bearbeitet von ...", "revised by ..."). Keep wording exactly as printed.
     10. **series**: The book series.
@@ -76,7 +77,8 @@ def get_extraction_prompt() -> str:
                         "publisher_names": ["Československý vydavatelský dům"]
                     }}
                 ],
-                "year_of_publishing": "1971"
+                "year_of_publishing": "1971",
+                "copyright_date": null
             }}
         ],
         "translators": [],

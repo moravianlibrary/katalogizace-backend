@@ -120,6 +120,51 @@ async def test_assign_f008_control_field_uses_country_code_assignment() -> None:
     assert field.illustrations == "a"
 
 
+@pytest.mark.asyncio
+async def test_assign_f008_control_field_uses_copyright_as_fallback_date() -> None:
+    extracted = BibliographyRecord(
+        publishing_info=[
+            PublishingInfo(
+                groups=[PublishingGroup(publisher_names=["Wilhelm Gottlieb Korn"])],
+                copyright_date="©1935",
+            )
+        ],
+    )
+
+    field = await control_module.assign_f008_control_field(
+        extracted_bib_data=extracted,
+        country_codes_assignment=None,
+    )
+
+    assert field.date_type == "t"
+    assert field.date1 == "1935"
+    assert field.date2 == "1935"
+    assert field.build_008_string()[6:15] == "t19351935"
+
+
+@pytest.mark.asyncio
+async def test_assign_f008_control_field_prefers_publication_date_over_copyright() -> None:
+    extracted = BibliographyRecord(
+        publishing_info=[
+            PublishingInfo(
+                groups=[PublishingGroup(publisher_names=["Nakladatel"])],
+                year_of_publishing="1934",
+                copyright_date="©1935",
+            )
+        ],
+    )
+
+    field = await control_module.assign_f008_control_field(
+        extracted_bib_data=extracted,
+        country_codes_assignment=None,
+    )
+
+    assert field.date_type == "s"
+    assert field.date1 == "1934"
+    assert field.date2 is None
+    assert field.build_008_string()[6:15] == "s1934    "
+
+
 def test_assign_f040_cataloging_source() -> None:
     field = source_module.assign_f040_cataloging_source(" BOA001 ")
     assert field is not None
@@ -347,6 +392,87 @@ def test_assign_f264_publisher_groups_multiple_places_and_publishers() -> None:
     ]
 
 
+def test_assign_f264_publisher_uses_copyright_when_publication_date_missing() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                copyright_date="Copyright 1935",
+            )
+        ],
+    )
+
+    assert len(fields) == 2
+    assert [
+        (
+            field.candidates[0].MARC_representation.ind2,
+            [(s.code, s.value) for s in field.candidates[0].MARC_representation.subfields],
+        )
+        for field in fields
+    ] == [
+        ("1", [("c", "[1935]")]),
+        ("4", [("c", "©1935")]),
+    ]
+
+
+def test_assign_f264_publisher_keeps_verlag_as_publisher_with_copyright_fallback() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[
+                    PublishingGroup(
+                        places_of_publishing=["Breslau"],
+                        publisher_names=["Wilh. Gottl. Korn Verlag"],
+                        is_manufacturer=True,
+                    )
+                ],
+                copyright_date="Copyright 1935",
+            )
+        ],
+    )
+
+    assert len(fields) == 2
+    assert [
+        (
+            field.candidates[0].MARC_representation.ind2,
+            [
+                (s.code, s.value)
+                for s in field.candidates[0].MARC_representation.subfields
+            ],
+        )
+        for field in fields
+    ] == [
+        (
+            "1",
+            [
+                ("a", "Breslau :"),
+                ("b", "Wilh. Gottl. Korn Verlag,"),
+                ("c", "[1935]"),
+            ],
+        ),
+        ("4", [("c", "©1935")]),
+    ]
+
+
+def test_assign_f264_publisher_omits_copyright_when_publication_date_present() -> None:
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[PublishingGroup(publisher_names=["Nakladatel"])],
+                year_of_publishing="1934",
+                copyright_date="©1935",
+            )
+        ],
+    )
+
+    assert len(fields) == 1
+    field = fields[0]
+    assert field.candidates[0].MARC_representation.ind2 == "1"
+    assert [(s.code, s.value) for s in field.candidates[0].MARC_representation.subfields] == [
+        ("b", "Nakladatel,"),
+        ("c", "1934"),
+    ]
+
+
 @pytest.mark.asyncio
 async def test_assign_f300_physical_description_assigns_subfields_and_warnings() -> (
     None
@@ -478,4 +604,3 @@ def test_normalize_title_updates_workflow_context(monkeypatch) -> None:
     assert workflow_ctx.normalized_title_info is not None
     assert workflow_ctx.normalized_title_info.title == "Normalized"
     assert workflow_ctx.normalized_title_info.subtitle == "Subtitle normalized"
-
