@@ -213,6 +213,7 @@ def normalize_title_llm(
                 4) For non-acronym words, use normal orthography for the detected language (or closest likely language).
                 5) Do not transliterate, translate, add, remove, or reorder words.
                 6) Preserve punctuation and diacritics.
+                7) If the subtitle is a direct continuation of the title, make sure the casing is consistent and gramaticaly correct. E.g. do not capitalize the first word of the subtitle if it is a continuation of the title.
 
                 Examples:
                 - "pRAŽSKÉ pŘÍBĚHY" -> "Pražské příběhy"
