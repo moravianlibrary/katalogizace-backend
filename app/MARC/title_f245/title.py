@@ -169,8 +169,9 @@ def assign_f245_title(
     steps.append(step_assignment)
 
     if authors_responsibility_statement:
+        cleaned_statement = _clean_responsibility_statement(authors_responsibility_statement)
         responsibility_statement_subfield = f245_title_responsibility_statement(
-            authors_responsibility_statement
+            cleaned_statement
         )
         subfields.append(responsibility_statement_subfield)
 
