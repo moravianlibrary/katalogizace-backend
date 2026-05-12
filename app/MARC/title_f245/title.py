@@ -1,3 +1,4 @@
+from app.schemas.domain.bibliography_extraction import ScriptSystem, BibliographyRecord, PublishingInfo, PublishingGroup
 import logging
 from typing import Optional
 import re
@@ -23,7 +24,7 @@ def f245_title_responsibility_statement(
     return MARCSubfield(code="c", value=authors_responsibility_statement)
 
 
-def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
+def _apply_f245_punctuation(subfields: list[MARCSubfield], has_translation: bool) -> None:
     """Apply proper punctuation to MARC 245 subfields according to RDA rules.
 
 
@@ -64,8 +65,10 @@ def _apply_f245_punctuation(subfields: list[MARCSubfield]) -> None:
         if current.code == "a":
             if next_code in ["n", "p"]:
                 value = value + "."
-            elif next_code == "b":
+            elif next_code == "b" and not has_translation:
                 value = value + " :"
+            elif next_code == "b" and has_translation:
+                value = value + " ="
             elif next_code == "c":
                 value = value + " /"
 
@@ -175,7 +178,7 @@ def assign_f245_title(
         )
         subfields.append(responsibility_statement_subfield)
 
-    _apply_f245_punctuation(subfields)
+    _apply_f245_punctuation(subfields, has_translation=normalized_original_title is not None)
 
     candidate = MARCFieldCandidate(
         provenance=steps,
@@ -195,5 +198,63 @@ def assign_f245_title(
 
 
 if __name__ == "__main__":
-    resp_statement = "Von F. C. Schubert"
-    print(_clean_responsibility_statement(resp_statement))
+    from rich import print
+    bib_data = BibliographyRecord(
+    title='CATALOGUL REVISTELOR ŞTIINŢIFICE ŞI MEDICALE DIN CLUJ.',
+    subtitle=None,
+    original_title='CATALOGUE DES REVUES SCIENTIFIQUES ET MÉDICALES DE CLUJ.',
+    original_subtitle=None,
+    authors=['E. G. Racoviţă', 'A. Valentiny'],
+    responsibility_statement='alcătuit sub direcţia lui E. G. Racoviţă ; de către A. Valentiny',
+    edition=None,
+    edition_responsibility=None,
+    series=None,
+    volume=None,
+    publishing_info=[
+        PublishingInfo(
+            groups=[
+                PublishingGroup(places_of_publishing=['Cluj'], publisher_names=['Universitatea din Cluj'], is_manufacturer=False),
+                PublishingGroup(places_of_publishing=['Cluj'], publisher_names=['Tipografia „Corvin“'], is_manufacturer=True)
+            ],
+            year_of_publishing='1926',
+            copyright_date=None
+        )
+    ],
+    translators=[],
+    illustrators=[],
+    editors=['E. G. Racoviţă'],
+    compilers=['A. Valentiny'],
+    number_of_pages=455,
+    language='rum',
+    translated_from=None,
+    isbn=None,
+    printing_style=None,
+    script_system=ScriptSystem.LATIN
+)
+    responsible_persons = [
+        ResponsiblePerson(name="E. G. Racoviţă", lemmatized_name="E. G. Racovita", roles=[Role.AUTHOR, Role.EDITOR]),
+        ResponsiblePerson(name="A. Valentiny", lemmatized_name="A. Valentiny", roles=[Role.AUTHOR, Role.COMPILER])
+    ]
+
+    steps_title_normalization = [
+        Step(
+            kind=StepKind.NORMALIZATION,
+            description="Normalized title according to rules X, Y, Z."
+        )
+    ]
+
+    field_245 = assign_f245_title(
+        title=bib_data.title,
+        subtitle=bib_data.subtitle,
+        authors_responsibility_statement=bib_data.responsibility_statement,
+        normalized_title_info=TitleNormalization(
+            title="CATALOGUL REVISTELOR ŞTIINŢIFICE ŞI MEDICALE DIN CLUJ.",
+            subtitle=None,
+            original_title="CATALOGUE DES REVUES SCIENTIFIQUES ET MÉDICALES DE CLUJ.",
+            original_subtitle=None
+        ),
+        responsible_persons=responsible_persons,
+        steps_title_normalization=steps_title_normalization
+    )
+
+    print(field_245)

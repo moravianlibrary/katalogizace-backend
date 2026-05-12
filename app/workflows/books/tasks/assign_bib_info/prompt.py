@@ -9,8 +9,8 @@ def get_extraction_prompt() -> str:
 
     1. **title**: Extract the complete main title, preserving original capitalization and punctuation. 
     2. **subtitle**: Any secondary title
-    3. **original title**: The original title of the book if it is a translation. Include only if the original title is present in the images, do not translate yourself.
-    4. **original subtitle**: The original subtitle of the book if it is a translation. Include only if the original subtitle is present in the images, do not translate yourself.
+    3. **original title**: The original title of the book. Used e.g. if the book is a translation or if it is published in multiple languages. In the latter case put into original_title the secondary title information (same goes for original_subtitle). Include only if the original title is present in the images, do not translate yourself.
+    4. **original subtitle**: The original subtitle of the book. Used e.g. if the book is a translation or if it is published in multiple languages. Include only if the original subtitle is present in the images, do not translate yourself.
     5. **authors**: Full name(s) as they appear. Convert all names to nominative, including titles. Remove prefixes like "by" or "written by" or "von" (unless they are essential part of the name).
     6. **responsibility statement**: Complete string with the full responsibility statement as required for MARC field 245$c. Include the full names of the authors, translators, editors etc. with prepositions (keep e.g "written by", "translated by", "von", or "by") exactly as appears on the book's title page. REMOVE the titles (e.g. "Prof.", "Dr.", "Ing." etc.). Do not include publishing information or information about series / editions. Separate multiple responsibility roles with semicolon. If the author is part of the title, it does NOT go into responsibility statement.
     7. **publishing_info**: Publication statement object(s). Each object becomes one MARC 264 field and should contain:
@@ -101,7 +101,7 @@ if __name__ == "__main__":
     from app.workflows.books.tasks.assign_bib_info.helpers.llm_helpers import extract_bib_info
     from rich import print
     from pathlib import Path
-    img_paths = list(Path("data/baumaterialen").glob("*.jpg"))
+    img_paths = list(Path("data/catalogul").glob("*.jpg"))
     base64_images = [encode_image(Image.open(img)) for img in img_paths]
     workflow_settings = get_workflow_settings()
     llm_api = LLMAdapter(
