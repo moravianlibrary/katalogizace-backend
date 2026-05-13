@@ -2,7 +2,7 @@ from app.schemas.domain.bibliography_extraction import ScriptSystem, Bibliograph
 import logging
 from typing import Optional
 import re
-from app.MARC.helpers import count_non_ordering_characters
+from app.MARC.helpers.indicators import count_non_ordering_characters
 from app.schemas.MARC.fields import MARCDataField, MARCFieldCandidate, MARCFieldValue, MARCSubfield
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.workflow.provenance import Step, StepKind, Stage

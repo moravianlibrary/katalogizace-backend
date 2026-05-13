@@ -1,4 +1,4 @@
-from app.MARC.helpers import count_non_ordering_characters
+from app.MARC.helpers.indicators import count_non_ordering_characters
 
 from app.workflows.workflow_services import LLMAdapter
 import logging

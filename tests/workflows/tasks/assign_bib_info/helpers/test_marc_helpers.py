@@ -1,3 +1,4 @@
+from app.MARC.helpers.indicators import count_non_ordering_characters
 from unittest.mock import AsyncMock
 
 import pytest
@@ -22,7 +23,6 @@ from app.schemas.workflow.provenance import Stage, Step, StepKind
 from app.schemas.workflow.title_normalization import TitleNormalization
 from app.MARC.country_code_f044.country_code import CountryCodeAssignment, CountryCodePlacesAssignment
 from app.MARC.series_f490_830 import series as series_module
-from app.MARC import helpers as marc_helpers_module
 from app.MARC.assignment import assign as assignment_module
 from app.MARC.cataloging_source_f040 import source as source_module
 from app.MARC.content_media_carrier_f336_337_338 import types as types_module
@@ -251,9 +251,9 @@ def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None
 
 
 def test_count_non_ordering_characters() -> None:
-    assert marc_helpers_module.count_non_ordering_characters("The book") == "4"
-    assert marc_helpers_module.count_non_ordering_characters("L'histoire") == "2"
-    assert marc_helpers_module.count_non_ordering_characters("Kniha") == "0"
+    assert count_non_ordering_characters("The book") == "4"
+    assert count_non_ordering_characters("L'histoire") == "2"
+    assert count_non_ordering_characters("Kniha") == "0"
 
 
 def test_assign_f250_edition() -> None:
