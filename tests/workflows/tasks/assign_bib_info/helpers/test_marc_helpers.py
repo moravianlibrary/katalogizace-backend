@@ -8,8 +8,9 @@ from app.schemas.MARC.fields import (
     MARCFieldValue,
     MARCSubfield,
 )
+from app.schemas.MARC.records import ExistingMARCRecordDataField
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
-from app.schemas.catalogues.anakon import AggregationItem
+from app.schemas.catalogues.anakon import AggregationItem, MatchingFieldItem
 from app.schemas.domain.bibliography_extraction import (
     BibliographyRecord,
     PublishingGroup,
@@ -335,6 +336,78 @@ def test_assign_f264_publisher_uses_extracted_publisher_text() -> None:
         ("b", "Nakladatele,"),
         ("c", "2020"),
     ]
+
+
+def test_assign_f264_publisher_adds_anakon_candidates_with_occurrence_scores(
+    monkeypatch,
+) -> None:
+    def fake_anakon_search_matching_fields(**kwargs):
+        assert kwargs["field"] == "264"
+        assert kwargs["subfield_queries"] == [
+            ("a", "Praha"),
+            ("b", "Nakladatele"),
+            ("c", "2020"),
+        ]
+        return (
+            [
+                MatchingFieldItem(
+                    field=ExistingMARCRecordDataField(
+                        tag="264",
+                        ind1="",
+                        ind2="1",
+                        subfields=[
+                            MARCSubfield(code="a", value="Praha :"),
+                            MARCSubfield(code="b", value="Nakladatele,"),
+                            MARCSubfield(code="c", value="2020"),
+                        ],
+                    ),
+                    count=3,
+                ),
+                MatchingFieldItem(
+                    field=ExistingMARCRecordDataField(
+                        tag="264",
+                        ind1="",
+                        ind2="1",
+                        subfields=[
+                            MARCSubfield(code="a", value="Praha :"),
+                            MARCSubfield(code="b", value="Nakladatelství,"),
+                            MARCSubfield(code="c", value="2020"),
+                        ],
+                    ),
+                    count=1,
+                ),
+            ],
+            4,
+        )
+
+    monkeypatch.setattr(
+        publication_module,
+        "anakon_search_matching_fields",
+        fake_anakon_search_matching_fields,
+    )
+
+    fields = publication_module.assign_f264_publisher(
+        publishing_info=[
+            PublishingInfo(
+                groups=[
+                    PublishingGroup(
+                        places_of_publishing=["Praha"],
+                        publisher_names=["Nakladatele"],
+                    )
+                ],
+                year_of_publishing="2020",
+            )
+        ],
+    )
+
+    candidates = fields[0].candidates
+    assert len(candidates) == 3
+    assert candidates[0].is_extracted is True
+    assert [candidate.score for candidate in candidates[1:]] == [0.75, 0.25]
+    assert [
+        candidate.scoring_features["anakon_occurrence_count"].value
+        for candidate in candidates[1:]
+    ] == [3, 1]
 
 
 def test_assign_f264_publisher_groups_multiple_places_for_single_publisher(

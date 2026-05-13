@@ -1,6 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
+from app.schemas.MARC.records import ExistingMARCRecordDataField
+
 AnakonOpendataBases = Literal["SKC", "NKC", "AUT", "SCK"]
 
 
@@ -43,6 +45,11 @@ class FieldAggregationResponse(BaseModel):
     field: str
     subfield: str
     items: list[AggregationItem]
+
+
+class MatchingFieldItem(BaseModel):
+    field: ExistingMARCRecordDataField
+    count: int
 
 
 class AutocompleteDictionaryContext(BaseModel):

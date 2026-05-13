@@ -8,6 +8,7 @@ from app.transliterate.languages import (
     get_text_transliterator,
     transliterate_record,
 )
+from app.transliterate.cyrillic import CyrillicLanguage, transliterate_cyrillic_text
 
 
 def test_language_registry_supports_cyrillic_and_greek_iso639_codes():
@@ -59,3 +60,30 @@ def test_transliterate_record_returns_unsupported_language_unchanged():
     record = BibliographyRecord(title="Already Latin", language="eng")
 
     assert transliterate_record(record) is record
+
+
+def test_transliterate_cyrillic_preserves_all_caps_words():
+    assert (
+        transliterate_cyrillic_text(
+            "ИЗДАНИЕ ПЯТОЕ", CyrillicLanguage.RUSSIAN
+        ).transliterated_text
+        == "IZDANIJE PJATOJE"
+    )
+
+
+def test_transliterate_russian_supports_historic_i():
+    assert (
+        transliterate_cyrillic_text(
+            "ИЗДАНІЕ ПЯТОЕ", CyrillicLanguage.RUSSIAN
+        ).transliterated_text
+        == "IZDANIE PJATOJE"
+    )
+
+
+def test_transliterate_cyrillic_keeps_titlecase_words_titlecase():
+    assert (
+        transliterate_cyrillic_text(
+            "Издание пятое", CyrillicLanguage.RUSSIAN
+        ).transliterated_text
+        == "Izdanije pjatoje"
+    )

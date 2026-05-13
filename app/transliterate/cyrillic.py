@@ -155,6 +155,8 @@ BASE_MAP: Dict[CyrillicLanguage, Dict[str, str]] = {
         "з": "z",
         "И": "I",
         "и": "i",
+        "І": "I",
+        "і": "i",
         "Й": "J",
         "й": "j",
         "К": "K",
@@ -287,6 +289,8 @@ BASE_MAP: Dict[CyrillicLanguage, Dict[str, str]] = {
         "з": "z",
         "И": "I",
         "и": "i",
+        "І": "I",
+        "і": "i",
         "Й": "J",
         "й": "j",
         "К": "K",
@@ -498,6 +502,23 @@ def _prev_word_char(text: str, idx: int) -> Optional[str]:
     return prev if _is_word_char(prev) or prev in APOSTROPHES else None
 
 
+def _is_uppercase_word(text: str, idx: int) -> bool:
+    start = idx
+    while start > 0 and _is_word_char(text[start - 1]):
+        start -= 1
+
+    end = idx + 1
+    while end < len(text) and _is_word_char(text[end]):
+        end += 1
+
+    cased_letters = [
+        char
+        for char in text[start:end]
+        if _is_cyrillic_letter(char) and char.lower() != char.upper()
+    ]
+    return bool(cased_letters) and all(char.isupper() for char in cased_letters)
+
+
 def _after_vowel_soft_hard_or_apostrophe(
     prev: Optional[str], language: CyrillicLanguage
 ) -> bool:
@@ -581,6 +602,8 @@ def transliterate_cyrillic_text(
             previous_char=prev,
             position_in_word=pos,
         )
+        if ch.isupper() and _is_uppercase_word(text, idx):
+            translit = translit.upper()
 
         if translit == ch and not preserve_unknown:
             continue

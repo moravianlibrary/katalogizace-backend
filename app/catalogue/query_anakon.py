@@ -3,6 +3,7 @@ from typing import Any
 import requests
 from requests import HTTPError
 from requests.auth import HTTPBasicAuth
+from string import punctuation
 
 from app.schemas.catalogues.anakon import (
     AggregationItem,
@@ -14,6 +15,7 @@ from app.schemas.catalogues.anakon import (
     AutocompleteResponse,
     FieldAggregationContext,
     FieldAggregationResponse,
+    MatchingFieldItem,
 )
 from app.schemas.MARC.fields import MARCSubfield
 from app.schemas.MARC.records import (
@@ -117,8 +119,13 @@ def _build_target_field(path: str, subfield: str, mode: str) -> str:
 def _build_mode_field(path: str, subfield: str, mode: str) -> str:
     return f"{path}.{subfield}.{_get_mode_suffix(mode)}"
 
+def _query_string_phrase(value: str) -> str:
+    escaped = value.strip().replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 def _build_query_string_clause(query: str, fields: list[str]) -> dict[str, Any]:
+    if any(char in punctuation for char in query):
+        query = _query_string_phrase(query)
     return {
         "query_string": {
             "query": query,
@@ -513,7 +520,11 @@ def build_field_terms_aggregation_payload(
     if not normalized_field.startswith(("df_", "cf_")):
         normalized_field = f"df_{normalized_field}"
 
+
     query_text = f"*{context.query}*" if contains else f"{context.query}*"
+    if any(char in punctuation for char in context.query):
+        print("using match_phrase for query since it contains punctuation")
+        query_text = _query_string_phrase(query_text)
     query_field = _build_mode_field(normalized_field, context.subfield, query_mode)
     aggregation_field = _build_mode_field(
         normalized_field, context.subfield, aggregation_mode
@@ -588,6 +599,161 @@ def build_general_search_clause(
             },
         }
     }
+
+def _normalize_data_field_source(
+    source_payload: dict[str, Any], path: str
+) -> dict[str, Any]:
+    nested_source = source_payload.get(path)
+    if isinstance(nested_source, list):
+        return nested_source[0] if nested_source else {}
+    if isinstance(nested_source, dict):
+        return nested_source
+    return source_payload
+
+
+def _build_data_field_from_source(
+    field: str, source_payload: dict[str, Any]
+) -> ExistingMARCRecordDataField:
+    subfields: list[MARCSubfield] = []
+    ind1 = ""
+    ind2 = ""
+
+    for subfield_code, value in source_payload.items():
+        if subfield_code == "ind_1":
+            ind1 = str(value).replace("_", "")
+            continue
+        if subfield_code == "ind_2":
+            ind2 = str(value).replace("_", "")
+            continue
+
+        values = value if isinstance(value, list) else [value]
+        for subfield_value in values:
+            if subfield_value is not None:
+                subfields.append(
+                    MARCSubfield(code=subfield_code, value=str(subfield_value))
+                )
+
+    return ExistingMARCRecordDataField(
+        tag=field.removeprefix("df_"),
+        ind1=ind1,
+        ind2=ind2,
+        subfields=subfields,
+    )
+
+
+def _build_nested_subfield_clause(
+    field: str,
+    subfield: str,
+    query: str,
+    mode: str,
+    wrap_wildcards: bool,
+) -> dict[str, Any]:
+    target_field = _build_mode_field(field, subfield, mode)
+    if mode == "keyword" and wrap_wildcards:
+        return {
+            "wildcard": {
+                target_field: {
+                    "value": f"*{query}*",
+                    "case_insensitive": True,
+                }
+            }
+        }
+
+    query_text = f"*{query}*" if wrap_wildcards else query
+    return _build_query_string_clause(query_text, [target_field])
+
+
+def _data_field_key(field: ExistingMARCRecordDataField) -> tuple:
+    return (
+        field.tag,
+        field.ind1,
+        field.ind2,
+        tuple((subfield.code, subfield.value) for subfield in field.subfields),
+    )
+
+
+def anakon_search_matching_fields(
+    field: str,
+    subfield_queries: list[tuple[str, str]],
+    bases: list[str],
+    library: str = "opendata",
+    mode: str = "keyword",
+    wrap_wildcards: bool = True,
+    take_from: int = 0,
+    size: int = 10,
+    inner_hits_size: int = 10,
+) -> tuple[list[MatchingFieldItem], int]:
+    if not subfield_queries:
+        raise ValueError("'subfield_queries' must contain at least one condition.")
+
+    normalized_field = field if field.startswith("df_") else f"df_{field}"
+    inner_hits_name = f"matching_{normalized_field}"
+    must_clauses = []
+    for subfield, query in subfield_queries:
+        must_clauses.append(
+            _build_nested_subfield_clause(
+                field=normalized_field,
+                subfield=subfield,
+                query=query,
+                mode=mode,
+                wrap_wildcards=wrap_wildcards,
+            )
+        )
+
+    payload = {
+        "size": size,
+        "_source": False,
+        "track_total_hits": True,
+        "from": take_from,
+        "query": {
+            "bool": {
+                "filter": [
+                    {"term": {"library.keyword": library}},
+                    _build_bases_filter_clause(bases),
+                    {
+                        "nested": {
+                            "path": normalized_field,
+                            "query": {"bool": {"must": must_clauses}},
+                            "inner_hits": {
+                                "name": inner_hits_name,
+                                "size": inner_hits_size,
+                                "_source": True,
+                            },
+                        }
+                    },
+                ]
+            }
+        },
+    }
+    response_dict = fetch_post_response(payload)
+    matching_fields: dict[tuple, MatchingFieldItem] = {}
+    total_count = 0
+    for hit in response_dict.get("hits", {}).get("hits", []):
+        inner_hits = (
+            hit.get("inner_hits", {})
+            .get(inner_hits_name, {})
+            .get("hits", {})
+            .get("hits", [])
+        )
+        for inner_hit in inner_hits:
+            source_payload = _normalize_data_field_source(
+                inner_hit.get("_source", {}), normalized_field
+            )
+            matching_field = _build_data_field_from_source(
+                normalized_field, source_payload
+            )
+            key = _data_field_key(matching_field)
+            if key in matching_fields:
+                matching_fields[key].count += 1
+                total_count += 1
+            else:
+                matching_fields[key] = MatchingFieldItem(
+                    field=matching_field,
+                    count=1,
+                )
+                total_count += 1
+    return sorted(matching_fields.values(), key=lambda item: item.count, reverse=True), total_count
+
 
 def anakon_general_search(
     search_term: str,
@@ -941,3 +1107,16 @@ def parse_hits(response_dict: dict[str, Any], base: str) -> list[ExistingMARCRec
         source_payload = hit.get("_source", {})
         records.append(build_marc_record(source_payload, base=base))
     return records
+
+
+
+if __name__ == "__main__":
+    from rich import print
+    # I want all fields 264 (I don't want to get full records) where $a is "Brno" and $b is "Host"
+    fields = anakon_search_matching_fields(
+        field="264",
+        subfield_queries=[("a", "Peterburg"), ("b", "Izdanije knižnago sklada Rodina"), ("c", "1891")],
+        bases=["MZK01", "MZK03"],
+        library="mzk",
+    )
+    print(fields)

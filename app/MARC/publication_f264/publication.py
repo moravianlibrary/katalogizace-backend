@@ -2,11 +2,14 @@ import logging
 import re
 
 from app.schemas.MARC.fields import (
+    FeatureValue,
     MARCDataField,
     MARCFieldCandidate,
     MARCFieldValue,
     MARCSubfield,
 )
+from app.catalogue.query_anakon import AnakonRequestError, anakon_search_matching_fields
+from app.schemas.catalogues.anakon import MatchingFieldItem
 from app.schemas.domain.bibliography_extraction import PublishingGroup, PublishingInfo
 from app.schemas.workflow.provenance import Step, StepKind, Stage
 
@@ -62,6 +65,103 @@ def _has_publisher_name_hint(group: PublishingGroup) -> bool:
 
 def _is_effective_manufacturer(group: PublishingGroup) -> bool:
     return group.is_manufacturer and not _has_publisher_name_hint(group)
+
+
+def _matching_field_key(item: MatchingFieldItem) -> tuple:
+    field = item.field
+    return (
+        field.tag,
+        field.ind1,
+        field.ind2,
+        tuple((subfield.code, subfield.value) for subfield in field.subfields),
+    )
+
+
+def _field_candidate_from_matching_264(
+    item: MatchingFieldItem,
+    steps: list[Step],
+    total_count: int,
+) -> MARCFieldCandidate:
+    field = item.field
+    score = item.count / total_count if total_count else 0
+    return MARCFieldCandidate(
+        provenance=[
+            *steps,
+            Step(
+                kind=StepKind.AUTHORITY_SEARCH,
+                description="Vyhledávání existujících polí 264 v Anakonu.",
+            ),
+        ],
+        is_extracted=False,
+        score=score,
+        scoring_features={
+            "anakon_occurrence_count": FeatureValue(value=item.count),
+            "anakon_total_count": FeatureValue(value=total_count),
+            "anakon_occurrence_ratio": FeatureValue(value=score),
+        },
+        MARC_representation=MARCFieldValue(
+            ind1=field.ind1,
+            ind2=field.ind2,
+            subfields=field.subfields,
+        ),
+    )
+
+
+def search_264_anakon(
+    publishing_info: PublishingInfo,
+    steps: list[Step],
+    effective_year_of_publishing: str | None = None,
+) -> list[MARCFieldCandidate]:
+    matched_fields: dict[tuple, MatchingFieldItem] = {}
+    year_query = effective_year_of_publishing or publishing_info.year_of_publishing
+
+    def merge_results(results: list[MatchingFieldItem]) -> None:
+        for item in results:
+            key = _matching_field_key(item)
+            if key in matched_fields:
+                matched_fields[key].count += item.count
+            else:
+                matched_fields[key] = item.model_copy(deep=True)
+
+    candidates = []
+    for group in publishing_info.groups:
+        places = [
+            place.strip() for place in group.places_of_publishing if place.strip()
+        ]
+        publishers = [
+            publisher.strip() for publisher in group.publisher_names if publisher.strip()
+        ]
+        if not places and not publishers:
+            continue
+
+        publisher_queries = publishers or [None]
+        for publisher in publisher_queries:
+            queries = [("a", place) for place in places]
+            if publisher:
+                queries.append(("b", publisher))
+            if year_query:
+                queries.append(("c", str(year_query).strip()))
+            if not queries:
+                continue
+
+            try:
+                results, _ = anakon_search_matching_fields(
+                    field="264",
+                    subfield_queries=queries,
+                    bases=["MZK01", "MZK03"],
+                    library="mzk",
+                )
+            except (AnakonRequestError, ValueError) as exc:
+                logger.warning("Skipping Anakon 264 search: %s", exc)
+                continue
+            merge_results(results)
+
+    total_count = sum(item.count for item in matched_fields.values())
+    for item in sorted(
+        matched_fields.values(), key=lambda result: result.count, reverse=True
+    ):
+        candidates.append(_field_candidate_from_matching_264(item, steps, total_count))
+    return candidates
 
 
 def f264_publisher_steps(
@@ -251,6 +351,13 @@ def assign_f264_publisher(
                 ),
             )
         )
+        candidates.extend(
+            search_264_anakon(
+                publishing_info=info,
+                steps=steps,
+                effective_year_of_publishing=effective_year_of_publishing,
+            )
+        )
 
         fields.append(
             MARCDataField(
@@ -289,13 +396,13 @@ def assign_f264_publisher(
 
 if __name__ == "__main__":
     from rich import print
-
+    #
     publishing_info = [
         PublishingInfo(
             groups=[
                 PublishingGroup(
                     places_of_publishing=["Beograd"],
-                    publisher_names=["Državne štamparije Kraljevine Jugoslavije"],
+                    publisher_names=["Državne"],
                     is_manufacturer=True,
                 )
             ],
@@ -314,3 +421,5 @@ if __name__ == "__main__":
     ]
     fields = assign_f264_publisher(publishing_info)
     print(fields)
+
+
