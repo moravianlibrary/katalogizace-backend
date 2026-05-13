@@ -1115,7 +1115,7 @@ if __name__ == "__main__":
     # I want all fields 264 (I don't want to get full records) where $a is "Brno" and $b is "Host"
     fields = anakon_search_matching_fields(
         field="264",
-        subfield_queries=[("a", "Peterburg"), ("b", "Izdanije knižnago sklada Rodina"), ("c", "1891")],
+        subfield_queries=[("a", "Cluj"), ("b", "Biblioteca Universității din Cluj")],
         bases=["MZK01", "MZK03"],
         library="mzk",
     )

@@ -1,3 +1,4 @@
+from app.MARC.notes_f500_520.notes import assign_f500_note
 from app.domain.enums import ImageCategory
 from app.MARC.index_f500_008.index import has_index, assign_f500_index
 import logging
@@ -119,12 +120,18 @@ async def assign_fields(
     if f040 is not None:
         workflow_ctx.data_fields.setdefault("040", []).append(f040)
 
+    has_translation = extracted_bibliography_data.translated_from is not None or len(extracted_bibliography_data.translators) > 0
     f041 = assign_f041_language(
         extracted_bibliography_data.language,
         extracted_bibliography_data.translated_from,
+        has_translation,
     )
     if f041 is not None:
         workflow_ctx.data_fields.setdefault("041", []).append(f041)
+
+    if has_translation and extracted_bibliography_data.translated_from is None:
+        f500_translated = assign_f500_note("překlad")
+        workflow_ctx.data_fields.setdefault("500", []).append(f500_translated)
 
     if country_codes_assignment and len(country_codes_assignment.places_assignment) > 1:
         f044 = await assign_f044_country_code(

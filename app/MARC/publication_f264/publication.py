@@ -401,23 +401,12 @@ if __name__ == "__main__":
         PublishingInfo(
             groups=[
                 PublishingGroup(
-                    places_of_publishing=["Beograd"],
-                    publisher_names=["Državne"],
+                    places_of_publishing=["Cluj"],
+                    publisher_names=["Biblioteca Universității din Cluj"],
                     is_manufacturer=True,
                 )
-            ],
-            year_of_publishing="1935",
-        ),
-        PublishingInfo(
-            groups=[
-                PublishingGroup(
-                    places_of_publishing=["Beograd"],
-                    publisher_names=["Publisher"],
-                    is_manufacturer=False,
-                )
-            ],
-            year_of_publishing="1935",
-        ),
+            ]
+        )
     ]
     fields = assign_f264_publisher(publishing_info)
     print(fields)
