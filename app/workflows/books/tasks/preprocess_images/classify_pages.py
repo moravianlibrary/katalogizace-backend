@@ -1,3 +1,6 @@
+from pathlib import Path
+from app.core.settings import get_workflow_settings
+from openai import OpenAI
 from app.utils import encode_image
 from PIL import Image
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionContentPartParam
@@ -8,7 +11,7 @@ from app.schemas.workflow.image import (
     BookImage,
 )
 from app.domain.enums.image import ImageCategory
-from .image_utils import pil_image_to_opencv, detect_apriltag
+from app.workflows.books.tasks.preprocess_images.image_utils import pil_image_to_opencv, detect_apriltag
 import cv2
 
 if TYPE_CHECKING:
@@ -34,6 +37,8 @@ Each page can be assigned multiple categories. E.g. Table of Contents can also b
 
 Step 1: Analyze each image and determine its type (e.g., "BookCover", "TitlePage", "Impressum", "Map", "TableofContents", "EndPage").
 Step 2: Respond with a JSON object containing the classification of each image in the order they were provided.
+
+Note: page type Article is used only for newspapers and should not be assigned to any of the book images.
 
 respond in JSON format containing "image_classification" field (list of identified image types in order of input).:
     example:
@@ -111,3 +116,22 @@ def assign_page_types(
         page_types.append(page_type)
 
     return page_types
+
+
+if __name__ == "__main__":
+    from app.workflows.workflow_services import LLMAdapter
+    workflow_settings = get_workflow_settings()
+    llm_api = LLMAdapter(
+        OpenAI(
+            base_url=workflow_settings.api_base_url,
+            api_key=workflow_settings.api_key,
+        )
+    )
+    img_paths = list(Path("data/ethyopeische").glob("*.jpg"))
+    print(img_paths)
+    images = [Image.open(img_path).convert("RGB") for img_path in img_paths]
+    print(f"Loaded {len(images)} images")
+    classification = classify_images(images, llm_api, model=workflow_settings.api_model)
+    page_types = assign_page_types(list(range(len(img_paths))), classification)
+    from rich import print
+    print(page_types)
