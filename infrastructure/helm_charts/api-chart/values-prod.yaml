@@ -2,7 +2,7 @@ replicaCount: 1
 env: prod
 image:
   repository: trinera/katalogizace-backend
-  tag: "1.0.0"
+  tag: "1.1.0"
 # imagePullSecret: ghcr-login-secret
 service:
   port: 8000
