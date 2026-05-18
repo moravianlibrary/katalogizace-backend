@@ -120,6 +120,7 @@ class CatalogueService:
         try:
             result = anakon_search_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
 
         return result
@@ -130,6 +131,7 @@ class CatalogueService:
         try:
             result = anakon_search_dictionary_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
         return result
 
@@ -139,6 +141,7 @@ class CatalogueService:
         try:
             result = anakon_search_person_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
         return result
 
@@ -406,7 +409,10 @@ class CatalogueService:
         }
 
     def _raise_http_upstream_error(self, error: AnakonRequestError) -> None:
+        # if elastic returns an error, it means something went wrong on their side or with the request (e.g. timeout).
+        # e.g. it might raise 401 when the keys are rotated or 500 when their service is down.
+        # in any case, we want to log the error and return a 502 Bad Gateway to the client, since it's an error in the upstream service.
         raise HTTPException(
-            status_code=error.status_code,
+            status_code=status.HTTP_502_BAD_GATEWAY,
             detail=error.detail,
         ) from error
