@@ -33,21 +33,34 @@ def order_points(pts: np.ndarray) -> np.ndarray:
 
 def preprocess_image(image: Image.Image) -> Image.Image:
     """
-    Preprocesses the image for better extraction of bibliographic information. The preprocessing steps include:
-    1. Convert to grayscale
-    2. Apply binary thresholding
-    3. Dilate the image to enhance features
+    Preprocesses the image for better extraction of bibliographic information.
+
 
     Args:
         image (PIL.Image): Input image to preprocess
     Returns:
         PIL.Image: Preprocessed image
     """
-    gray = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2GRAY)
-    gray = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)[1]
-    kernel = np.ones((1, 1), np.uint8)
-    gray = cv2.dilate(gray, kernel, iterations=1)
-    return Image.fromarray(gray)
+    rgb_image = image.convert("RGB")
+    gray = cv2.cvtColor(np.array(rgb_image), cv2.COLOR_RGB2GRAY)
+
+    height, width = gray.shape[:2]
+    background_sigma = max(min(height, width) / 30, 10)
+    background = cv2.GaussianBlur(gray, (0, 0), sigmaX=background_sigma)
+    normalized = cv2.divide(gray, background, scale=255)
+
+    low, high = np.percentile(normalized, (1, 99))
+    if high > low:
+        normalized = np.clip((normalized - low) * (255 / (high - low)), 0, 255).astype(
+            np.uint8
+        )
+
+    clahe = cv2.createCLAHE(clipLimit=1.5, tileGridSize=(8, 8))
+    enhanced = clahe.apply(normalized)
+
+    blurred = cv2.GaussianBlur(enhanced, (0, 0), sigmaX=1.0)
+    sharpened = cv2.addWeighted(enhanced, 1.5, blurred, -0.5, 0)
+    return Image.fromarray(sharpened)
 
 
 def create_thumbnail(
@@ -156,3 +169,10 @@ def opencv_image_to_pil(opencv_image: ImageArray) -> Image.Image:
         rgba = cv2.cvtColor(arr, cv2.COLOR_BGRA2RGBA)
         return Image.fromarray(rgba)
     return Image.fromarray(arr)
+
+
+if __name__ == "__main__":
+    img_path = Path("data/entwicklung/02.jpg")
+    image = Image.open(img_path)
+    preprocessed_image = preprocess_image(image)
+    preprocessed_image.save(img_path.parent / f"{img_path.stem}_preprocessed.jpg")

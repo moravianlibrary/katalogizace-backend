@@ -214,6 +214,7 @@ def normalize_title_llm(
                 5) Do not transliterate, translate, add, remove, or reorder words.
                 6) Preserve punctuation and diacritics.
                 7) If the subtitle is a direct continuation of the title, make sure the casing is consistent and gramaticaly correct. E.g. do not capitalize the first word of the subtitle if it is a continuation of the title.
+                8) If the subtitle begins with a conjunction or preposition or article, keep it lowercase unless it is gramatically correct to capitalize it (e.g. if the subtitle is a standalone sentence or starts with a proper noun, it should be capitalized).
 
                 Examples:
                 - "pRAŽSKÉ pŘÍBĚHY" -> "Pražské příběhy"
@@ -385,8 +386,8 @@ if __name__ == "__main__":
     res = normalize_title_llm(
         llm_client=llm_api,
         model=workflow_settings.api_model,
-        title="STIChOTVORENIJa",
-        subtitle=None,
+        title="Landwirthschaftliche Vermessungskunde.",
+        subtitle="Ein Handbuch für Landwirthschafts- und Bauschulen, sowie zum Selbstunterricht für Landwirthe, Bautechniker und Forstleute",
         original_subtitle=None,
         original_title=None,
         language_hint=""
