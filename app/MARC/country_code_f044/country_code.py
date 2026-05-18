@@ -664,7 +664,7 @@ def assign_country_codes(places: list[str] | None, llm_client: LLMAdapter, model
             "content": f"""
             Assign correct MARC21 country codes to the names of the cities / places where the work (book) was published.
 
-            For each place, assign a single most fitting country code.
+            For each place, assign a single most fitting country code. Assign the codes in the same order as the places are listed in the input.
 
             Country codes table:
             {COUNTRY_CODES}
