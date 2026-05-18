@@ -16,8 +16,10 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
+      {{- if .Values.imagePullSecret }}
       imagePullSecrets:
-      - name: {{ .Values.imagePullSecret }}
+        - name: {{ .Values.imagePullSecret }}
+      {{- end }}
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"

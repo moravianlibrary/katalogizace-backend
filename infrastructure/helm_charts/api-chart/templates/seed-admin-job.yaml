@@ -14,8 +14,10 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
+      {{- if .Values.imagePullSecret }}
       imagePullSecrets:
         - name: {{ .Values.imagePullSecret }}
+      {{- end }}
       restartPolicy: Never
       containers:
         - name: admin-seed

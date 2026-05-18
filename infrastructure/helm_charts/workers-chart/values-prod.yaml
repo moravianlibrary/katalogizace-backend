@@ -14,7 +14,7 @@ postgresql:
   secretName: postgresql-cluster-app
 
 s3:
-  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
   secretName: s3-api-creds
   imagesBucketName: images
 
