@@ -72,7 +72,11 @@ def assign_f250_edition(
 
     candidates = []
     subfields = []
-    subfields.append(MARCSubfield(code="a", value=edition.strip()))
+    edition_value = edition.strip() 
+    if edition_responsibility:
+        subfields.append(MARCSubfield(code="b", value=edition_responsibility.strip()))
+        edition_value += " /" 
+    subfields.insert(0, MARCSubfield(code="a", value=edition_value))
     aggregations, total_count = aggregate_edition_info(edition_query=edition)
     if aggregations:
         for agg in aggregations:
@@ -80,8 +84,6 @@ def assign_f250_edition(
             if candidate.score > 0.4:  # Threshold for considering the candidate
                 candidates.append(candidate)
 
-    if edition_responsibility:
-        subfields.append(MARCSubfield(code="b", value=edition_responsibility.strip()))
 
     extracted_candidate = MARCFieldCandidate(
         provenance=steps,
