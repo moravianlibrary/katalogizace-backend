@@ -15,7 +15,7 @@ from app.MARC.physical_description_f300.physical import assign_f300_physical_des
 from app.MARC.publication_f264.publication import assign_f264_publisher
 from app.MARC.series_f490_830.series import assign_series
 from app.MARC.standard_identifiers_f020.isbn import assign_f020_isbn
-from app.MARC.title_f245.title import assign_f245_title
+from app.MARC.title_f245.title import assign_title_fields
 from app.core.settings import LibrarySettings
 from app.schemas.MARC.fields import MARCControlField
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
@@ -141,7 +141,7 @@ async def assign_fields(
         if f044 is not None:
             workflow_ctx.data_fields.setdefault("044", []).append(f044)
 
-    f245 = assign_f245_title(
+    title_fields = assign_title_fields(
         extracted_bibliography_data.title,
         extracted_bibliography_data.subtitle,
         extracted_bibliography_data.responsibility_statement,
@@ -149,8 +149,8 @@ async def assign_fields(
         workflow_ctx.responsible_persons,
         steps_title_normalization,
     )
-    if f245 is not None:
-        workflow_ctx.data_fields.setdefault("245", []).append(f245)
+    for field in title_fields:
+        workflow_ctx.data_fields.setdefault(field.MARC_code, []).append(field)
 
     f250 = assign_f250_edition(
         extracted_bibliography_data.edition,

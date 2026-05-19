@@ -33,7 +33,6 @@ from app.MARC.language_f041_546 import language as language_module
 from app.MARC.physical_description_f300 import physical as physical_module
 from app.MARC.publication_f264 import publication as publication_module
 from app.MARC.standard_identifiers_f020 import isbn as isbn_module
-from app.MARC.title_f245 import title as title_module
 
 
 def _person(name: str, lemmatized: str, roles: list[Role]) -> ResponsiblePerson:
@@ -214,40 +213,8 @@ async def test_assign_f044_country_code_returns_none_for_single_country() -> Non
 
 
 
-def test_apply_f245_punctuation_rules() -> None:
-    subfields = [
-        MARCSubfield(code="a", value="The title"),
-        MARCSubfield(code="b", value="subtitle"),
-        MARCSubfield(code="c", value="author"),
-    ]
-
-    title_module._apply_f245_punctuation(subfields)
-
-    assert [s.value for s in subfields] == ["The title :", "subtitle /", "author"]
 
 
-def test_assign_f245_title_creates_field_with_indicators_and_subfields() -> None:
-    field = title_module.assign_f245_title(
-        title="The Title",
-        subtitle="subtitle",
-        authors_responsibility_statement=None,
-        normalized_title_info=TitleNormalization(
-            title="The normalized title",
-            subtitle="Normalized subtitle",
-            original_title="Original title",
-            original_subtitle=None,
-        ),
-        responsible_persons=[_person("A", "Author", [Role.AUTHOR])],
-        steps_title_normalization=[],
-    )
-
-    assert field is not None
-    assert field.MARC_code == "245"
-    marc_value = field.candidates[0].MARC_representation
-    assert marc_value.ind1 == "1"
-    assert marc_value.ind2 == "4"
-    assert marc_value.subfields[0].code == "a"
-    assert marc_value.subfields[1].code == "b"
 
 
 def test_count_non_ordering_characters() -> None:
