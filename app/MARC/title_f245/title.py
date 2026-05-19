@@ -1,6 +1,6 @@
+from app.MARC.helpers.article_matching import strip_initial_article
 from app.schemas.domain.bibliography_extraction import ScriptSystem, BibliographyRecord, PublishingInfo, PublishingGroup
 import logging
-from typing import Optional
 import re
 from app.MARC.helpers.indicators import count_non_ordering_characters
 from app.schemas.MARC.fields import MARCDataField, MARCFieldCandidate, MARCFieldValue, MARCSubfield
@@ -52,7 +52,7 @@ def _apply_f245_punctuation(subfields: list[MARCSubfield], has_translation: bool
     Returns:
         None (the subfields are modified in place)
     """
-    for i in range(len(subfields)):
+    for i in range(len(subfields)): 
         current = subfields[i]
 
         value = current.value.rstrip()
@@ -99,16 +99,49 @@ def _compact_initial_spaces(in_str: str) -> str:
 def _clean_responsibility_statement(statement: str) -> str:
     return _compact_initial_spaces(statement)
 
-def assign_f245_title(
+def assign_f246_variant_title(
+    variant_title: str,
+    ind1: int = 3,
+    ind2: int = 0
+) -> MARCDataField:
+    """
+    Assigns a MARC 246 field for a variant title (e.g., original title in case of translation).
+
+    Args:
+        variant_title: The variant title to assign (e.g., original title)
+        ind1: Indicator 1 for the 246 field (default is 3 for variant title)
+        ind2: Indicator 2 for the 246 field (default is 0)
+    Returns:
+        MARCDataField: The assigned MARC 246 field for the variant title
+    """
+    # if the variant title has an article at the beginning, we do not include it in $a
+    cleaned_variant_title = strip_initial_article(variant_title)
+    subfields = [MARCSubfield(code="a", value=cleaned_variant_title)]
+    candidate = MARCFieldCandidate(
+        provenance=[],
+        is_extracted=True,
+        score=0.75,
+        MARC_representation=MARCFieldValue(ind1=str(ind1), ind2=str(ind2), subfields=subfields),
+    )
+
+    f246_field = MARCDataField(
+        MARC_code="246",
+        repeatable=False,
+        stage=Stage.DRAFT,
+        candidates=[candidate],
+    )
+    return f246_field
+
+def assign_title_fields(
     title: str | None,
     subtitle: str | None,
     authors_responsibility_statement: str | None,
     normalized_title_info: TitleNormalization | None,
     responsible_persons: list[ResponsiblePerson],
     steps_title_normalization: list[Step],
-) -> Optional[MARCDataField]:
+) -> list[MARCDataField]:
     """
-    Assigns the MARC 245 field for title information based on the extracted bibliography data, including title, subtitle, original title, and responsible persons for the responsibility statement $c.
+    Assigns the MARC 245 (and possibly 246) field for title information based on the extracted bibliography data, including title, subtitle, original title, and responsible persons for the responsibility statement $c.
 
     Args:
         extracted_bib_data: The extracted bibliography data containing title information
@@ -120,11 +153,12 @@ def assign_f245_title(
     """
     if title is None:
         logging.warning("NO TITLE WAS EXTRACTED")
-        return None
+        return []
 
     steps = []
-
+    fields = []
     step_extraction = Step(
+
         kind=StepKind.EXTRACTION,
         description=f"Název '{title}' extrahován z fotografií pomocí vLLM.",
     )
@@ -158,7 +192,9 @@ def assign_f245_title(
         b_value = subtitle
         if normalized_original_title:
             b_value += f" = {normalized_original_title}"
+            fields.append(assign_f246_variant_title(normalized_original_title, ind1=3, ind2=1))
     elif normalized_original_title:
+        fields.append(assign_f246_variant_title(normalized_original_title, ind1=3, ind2=1))
         b_value = normalized_original_title
 
     if b_value:
@@ -187,14 +223,15 @@ def assign_f245_title(
         MARC_representation=MARCFieldValue(ind1=ind1, ind2=ind2, subfields=subfields),
     )
 
-    field = MARCDataField(
+    f245_field = MARCDataField(
         MARC_code="245",
         repeatable=False,
         stage=Stage.DRAFT,
         candidates=[candidate],
     )
+    fields.append(f245_field)
 
-    return field
+    return fields
 
 
 if __name__ == "__main__":
@@ -243,7 +280,7 @@ if __name__ == "__main__":
         )
     ]
 
-    field_245 = assign_f245_title(
+    fields = assign_title_fields(
         title=bib_data.title,
         subtitle=bib_data.subtitle,
         authors_responsibility_statement=bib_data.responsibility_statement,
@@ -255,6 +292,8 @@ if __name__ == "__main__":
         ),
         responsible_persons=responsible_persons,
         steps_title_normalization=steps_title_normalization
-    )
 
-    print(field_245)
+    )
+    for field in fields:
+        print(field)
+
