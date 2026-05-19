@@ -178,9 +178,9 @@ def normalize_title_llm(
         A TitleNomalization object containing the normalized title and subtitle
     """
     payload = {
-        "title": title,
+        "title": title.replace(".", "").strip(),
         "subtitle": subtitle,
-        "original_language_title": original_title,
+        "original_language_title": original_title.replace(".", "").strip() if original_title else None,
         "original_language_subtitle": original_subtitle,
         "language_hint": language_hint,
     }
@@ -214,13 +214,16 @@ def normalize_title_llm(
                 5) Do not transliterate, translate, add, remove, or reorder words.
                 6) Preserve punctuation and diacritics.
                 7) If the subtitle is a direct continuation of the title, make sure the casing is consistent and gramaticaly correct. E.g. do not capitalize the first word of the subtitle if it is a continuation of the title.
-                8) If the subtitle begins with a conjunction or preposition or article, keep it lowercase unless it is gramatically correct to capitalize it (e.g. if the subtitle is a standalone sentence or starts with a proper noun, it should be capitalized).
+                8) If the subtitle begins with a conjunction or preposition or article, make it lowercase unless it is gramatically correct to capitalize it (e.g. if the subtitle is a standalone sentence or starts with a proper noun, it should be capitalized).
 
                 Examples:
-                - "pRAŽSKÉ pŘÍBĚHY" -> "Pražské příběhy"
-                - "DĚJINY UNESCO V ČR" -> "Dějiny UNESCO v ČR"
+                input: {{title: 'STIChOTVORENIJa', subtitle: None, original_title: None, original_subtitle: None, language_hint: 'rus'}}
+                output: {{title: 'Stichotvorenija', subtitle: None, original_title: None, original_subtitle: None}}
 
-                input:
+                input: {{title: 'Die Verwandlung', subtitle: 'Ein Roman in 3 Teilen', original_title: None, original_subtitle: None, language_hint: 'deu'}}
+                output: {{title: 'Die Verwandlung', subtitle: 'ein Roman in 3 Teilen', original_title: None, original_subtitle: None}}
+
+                payload:
                 {payload}
                 """
 
@@ -376,6 +379,7 @@ def clean_record(llm_client: LLMClient, model: str, prompt: str) -> Bibliography
 
 if __name__ == "__main__":
 # {'title': 'STIChOTVORENIJa', 'subtitle': None, 'original_title': None, 'original_subtitle': None, 'language_hint': 'rus'}
+    from rich import print
     workflow_settings = get_workflow_settings()
     llm_api = LLMAdapter(
         OpenAI(
