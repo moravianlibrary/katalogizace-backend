@@ -41,6 +41,9 @@ dependencies = [
     "requests>=2.32.5",
     "datasets>=4.6.1",
     "stamina>=25.2.0",
+    "email-validator>=2.3.0",
+    "prometheus-fastapi-instrumentator>=7.1.0",
+    "pymupdf>=1.27.2.2",
 ]
 
 [dependency-groups]

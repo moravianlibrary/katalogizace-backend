@@ -1,10 +1,11 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from fastapi import Depends
 from app.core.dependencies import get_db
 from app.models.book import Book
 from app.models.batch import Batch
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from typing import Any, Optional
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.MARC.records import ExistingMARCRecord
 
 
@@ -37,6 +38,12 @@ class BookRepository:
         book = await self.db.get(Book, book_id)
         return book
 
+    async def get_batch_id_for_book(self, book_id: int) -> int | None:
+        result = await self.db.execute(
+            select(Book.batch_id).where(Book.id == book_id).limit(1)
+        )
+        return result.scalar_one_or_none()
+
     async def get_book_by_batch(self, batch_id: int) -> list[Book]:
         result = await self.db.execute(select(Book).where(Book.batch_id == batch_id))
         return result.scalars().all()
@@ -54,24 +61,49 @@ class BookRepository:
         self,
         page: int = 1,
         page_size: int = 20,
-        process_state: Optional[ProcessState] = None,
-        record_state: Optional[RecordState] = None,
-        batch_id: Optional[int] = None,
+        process_state: ProcessState | None = None,
+        record_state: RecordState | None = None,
+        batch_id: int | None = None,
+        search_query: str | None = None,
+        sort_by: TimestampSortField = TimestampSortField.CREATED_AT,
+        sort_order: SortOrder = SortOrder.DESC
     ) -> tuple[list[Book], int]:
+
+        sort_by_map = {
+            TimestampSortField.CREATED_AT: { 
+                SortOrder.DESC: Book.created_at.desc,
+                SortOrder.ASC: Book.created_at.asc 
+            },
+            TimestampSortField.MODIFIED_AT: { 
+                SortOrder.DESC: Book.modified_at.desc,
+                SortOrder.ASC: Book.modified_at.asc 
+            },
+        }
+        sort_by_func = sort_by_map[sort_by][sort_order]
+        sort_by_id_map = { SortOrder.ASC: Book.id.asc, SortOrder.DESC: Book.id.desc }
+        sort_by_id_func = sort_by_id_map[sort_order]
+
         query = select(Book)
 
-        if process_state:
+        if process_state is not None:
             query = query.where(Book.process_state == process_state.value)
-        if record_state:
+        if record_state is not None:
             query = query.where(Book.record_state == record_state.value)
-        if batch_id:
+        if batch_id is not None:
             query = query.where(Book.batch_id == batch_id)
+        if search_query:
+            query = query.where(
+                or_(
+                    Book.author.icontains(search_query),
+                    Book.title.icontains(search_query)
+                )
+            )
 
         count_query = select(func.count()).select_from(query.subquery())
         total_count_result = await self.db.execute(count_query)
         total_count = total_count_result.scalar()
         query = (
-            query.order_by(Book.modified_at.desc(), Book.id.desc())
+            query.order_by(sort_by_func(), sort_by_id_func())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -193,15 +225,24 @@ class BookRepository:
         await self.db.refresh(book)
         return True
 
+
+
     async def update_book_existing_records(
-        self, book_id: int, existing_records: list[ExistingMARCRecord]
+        self,
+        book_id: int,
+        existing_records: list[ExistingMARCRecord],
+        append_records: bool = False,
     ) -> bool:
         book = await self.db.get(Book, book_id)
         if not book:
             return False
 
         serialized_records = [record.model_dump() for record in existing_records]
-        book.existing_MARC_records = serialized_records
+        if append_records:
+            current_records = list(book.existing_MARC_records or [])
+            book.existing_MARC_records = current_records + serialized_records
+        else:
+            book.existing_MARC_records = serialized_records
         await self.db.commit()
         await self.db.refresh(book)
         return True

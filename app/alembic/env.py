@@ -31,12 +31,11 @@ if config.config_file_name is not None:
 # target_metadata = mymodel.Base.metadata
 from app.core.database.base import Base  # noqa: F401
 
-from app.models.user import User, Role, Permission  # noqa: F401
-from app.models.batch import Batch, BatchState  # noqa: F401
+from app.models.user import User, Permission  # noqa: F401
+from app.models.batch import Batch  # noqa: F401
 from app.models.warnings import BookWarning  # noqa: F401
 from app.models.book import Book  # noqa: F401
 from app.models.image import Image  # noqa: F401
-from app.models.cities_marc import CityMARC  # noqa: F401
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

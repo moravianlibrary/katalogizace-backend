@@ -1,13 +1,17 @@
+from datetime import datetime, timezone
+
 import pytest
 
 from app.models.batch import Batch
+from app.models.book import Book
 from app.models.user import User
+from app.domain.enums.sort import SortOrder, TimestampSortField
 from tests.test_db import AsyncSessionAdapter, TestingSessionLocal, reset_database
 from typing import Generator, Any
 from app.repositories.book_repository import BookRepository
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.workflow.provenance import Step, StepKind
-from app.schemas.workflow.state import ProcessState, RecordState
 
 
 @pytest.fixture
@@ -161,6 +165,146 @@ async def test_get_books_paginated_with_filters(book_repository: BookRepository)
     assert total == 1
     assert len(books) == 1
     assert books[0].id == matching.id
+
+
+@pytest.mark.asyncio
+async def test_get_books_paginated_filters_by_search_query_title_and_author(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="search-books")
+    title_match = await create_book(book_repository, batch_id)
+    author_match = await create_book(book_repository, batch_id)
+    non_match = await create_book(book_repository, batch_id)
+
+    await book_repository.update_book_extracted_metadata(
+        title_match.id,
+        title="The Hobbit",
+        author="J.R.R. Tolkien",
+        year_of_publishing=1937,
+    )
+    await book_repository.update_book_extracted_metadata(
+        author_match.id,
+        title="Silmarillion Notes",
+        author="Christopher Tolkien",
+        year_of_publishing=1977,
+    )
+    await book_repository.update_book_extracted_metadata(
+        non_match.id,
+        title="Dune",
+        author="Frank Herbert",
+        year_of_publishing=1965,
+    )
+
+    books, total = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        search_query="tolkien",
+    )
+
+    returned_ids = {book.id for book in books}
+    assert total == 2
+    assert returned_ids == {title_match.id, author_match.id}
+
+
+@pytest.mark.asyncio
+async def test_get_books_paginated_ignores_empty_search_query(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="empty-search-books")
+    book_without_metadata = await create_book(book_repository, batch_id)
+
+    books, total = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        search_query="",
+    )
+
+    assert total == 1
+    assert len(books) == 1
+    assert books[0].id == book_without_metadata.id
+
+
+@pytest.mark.asyncio
+async def test_get_books_paginated_sorts_by_created_and_modified_timestamps(
+    book_repository: BookRepository,
+):
+    batch_id = create_batch(name="sort-books")
+
+    oldest_created = Book(
+        batch_id=batch_id,
+        created_by="user",
+        created_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        modified_at=datetime(2024, 1, 3, tzinfo=timezone.utc),
+    )
+    middle_created = Book(
+        batch_id=batch_id,
+        created_by="user",
+        created_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+        modified_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+    )
+    newest_created = Book(
+        batch_id=batch_id,
+        created_by="user",
+        created_at=datetime(2024, 1, 3, tzinfo=timezone.utc),
+        modified_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+    )
+
+    book_repository.db.add(oldest_created)
+    book_repository.db.add(middle_created)
+    book_repository.db.add(newest_created)
+    await book_repository.db.commit()
+
+    by_created_desc, _ = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.DESC,
+    )
+    by_created_asc, _ = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.ASC,
+    )
+    by_modified_desc, _ = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        sort_by=TimestampSortField.MODIFIED_AT,
+        sort_order=SortOrder.DESC,
+    )
+    by_modified_asc, _ = await book_repository.get_books_paginated(
+        page=1,
+        page_size=10,
+        batch_id=batch_id,
+        sort_by=TimestampSortField.MODIFIED_AT,
+        sort_order=SortOrder.ASC,
+    )
+
+    assert [book.id for book in by_created_desc] == [
+        newest_created.id,
+        middle_created.id,
+        oldest_created.id,
+    ]
+    assert [book.id for book in by_created_asc] == [
+        oldest_created.id,
+        middle_created.id,
+        newest_created.id,
+    ]
+    assert [book.id for book in by_modified_desc] == [
+        oldest_created.id,
+        middle_created.id,
+        newest_created.id,
+    ]
+    assert [book.id for book in by_modified_asc] == [
+        newest_created.id,
+        middle_created.id,
+        oldest_created.id,
+    ]
 
 
 @pytest.mark.asyncio

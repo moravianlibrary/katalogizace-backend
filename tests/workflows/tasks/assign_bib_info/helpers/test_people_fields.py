@@ -5,7 +5,7 @@ import pytest
 from app.schemas.catalogues.authority import ResponsiblePerson, Role
 from app.schemas.domain.bibliography_extraction import BibliographyRecord
 from app.schemas.workflow.context import WorkflowContext
-from app.workflows.tasks.assign_bib_info.helpers.people_fields import process_people
+from app.MARC.people_f100_700.people import process_people
 
 
 def _make_context(people: list[ResponsiblePerson]) -> WorkflowContext:
@@ -33,7 +33,7 @@ def deterministic_candidate_uuids(monkeypatch):
 def _dump_fields(workflow_ctx: WorkflowContext) -> dict[str, list[dict]]:
     return {
         marc_code: [field.model_dump(mode="json") for field in fields]
-        for marc_code, fields in workflow_ctx.fields.items()
+        for marc_code, fields in workflow_ctx.data_fields.items()
     }
 
 

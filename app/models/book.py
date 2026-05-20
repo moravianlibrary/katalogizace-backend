@@ -2,7 +2,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database.base import Base
 from datetime import datetime
 from sqlalchemy import func, JSON, String, Text
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy import ForeignKey
 from typing import Optional, TYPE_CHECKING
@@ -21,8 +21,8 @@ class Book(Base):
     modified_at: Mapped[datetime] = mapped_column(
         server_default=func.now(), onupdate=func.now()
     )
-    title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    author: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    author: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     year_of_publishing: Mapped[Optional[int]] = mapped_column(nullable=True)
     process_state: Mapped[ProcessState] = mapped_column(
         SqlEnum(ProcessState, native_enum=False, length=50),
@@ -34,8 +34,8 @@ class Book(Base):
         default=RecordState.NEW,
         server_default=RecordState.NEW.value,
     )
-    created_by: Mapped[str] = mapped_column(
-        String(255), ForeignKey("users.email", ondelete="SET NULL")
+    created_by: Mapped[str | None] = mapped_column(
+        String(255), ForeignKey("users.email", ondelete="SET NULL"), nullable=True
     )
     images: Mapped[list["Image"]] = relationship(
         back_populates="book", cascade="all, delete-orphan", lazy="selectin"

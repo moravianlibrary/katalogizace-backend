@@ -12,7 +12,6 @@ from app.object_storage.S3Client import S3Client
 from app.repositories.book_repository import BookRepository
 from app.repositories.image_repository import ImageRepository
 from app.repositories.warning_repository import WarningRepository
-from app.repositories.city_marc_repository import CityMARCRepository
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
 from app.workflows.connection_pool import Z3950ConnectionPool
@@ -36,13 +35,11 @@ class WorkflowDbServices:
     session: AsyncSession
     book_service: BookService
     image_service: ImageService
-    city_marc_repository: CityMARCRepository
     warning_repository: WarningRepository
 
 
 class WorkflowServices:
     def __init__(self):
-        self._cities_MARC_lookup = None  # lazy loaded when first accessed
         self.vision_model = workflow_settings.api_model
         self.text_model = workflow_settings.api_model
         self.library_config = get_library_settings()
@@ -60,7 +57,6 @@ class WorkflowServices:
                 api_key=workflow_settings.api_key,
             )
         )
-
         self.connection_pool = Z3950ConnectionPool()
 
     @asynccontextmanager
@@ -70,7 +66,6 @@ class WorkflowServices:
             book_repository = BookRepository(db=session)
             image_repository = ImageRepository(db=session)
             warning_repository = WarningRepository(db=session)
-            city_marc_repository = CityMARCRepository(db=session)
 
             image_service = ImageService(image_repository=image_repository)
 
@@ -86,7 +81,6 @@ class WorkflowServices:
                 session=session,
                 book_service=book_service,
                 image_service=image_service,
-                city_marc_repository=city_marc_repository,
                 warning_repository=warning_repository,
             )
         finally:
@@ -96,23 +90,46 @@ class WorkflowServices:
         """Close shared resources"""
         self.connection_pool.close_all()
 
-    def get_aut_connection(self):
+    def get_MOKKA_connection(self):
+        """GET MOKKA (Hungarian Common Catalogue) connection from the pool"""
+        return self.connection_pool.get_connection("z3950.mokka.hu", 2210, "MOKKA")
+
+    def get_AUT_connection(self):
         """Get AUT connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "AUT")
 
-    def get_skc_connection(self):
+    def get_SKC_connection(self):
         """Get SKC connection from pool"""
         return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "SKC")
 
-    def get_loc_connection(self):
+    def get_ANL_connection(self):
+        """Get ANL connection from pool"""
+        return self.connection_pool.get_connection("aleph.nkp.cz", 9991, "ANL")
+
+    def get_RSL_connection(self):
+        return self.connection_pool.get_connection("aleph.rsl.ru", 9909, "rsl01")
+
+    def get_MZK01_connection(self):
+        """Get MZK01 connection from pool"""
+        return self.connection_pool.get_connection("aleph.mzk.cz", 9991, "MZK01-UTF")
+
+    def get_MZK03_connection(self):
+        """Get MZK03 connection from pool"""
+        return self.connection_pool.get_connection("aleph.mzk.cz", 9991, "MZK03-UTF")
+
+    def get_LOC_connection(self):
         """Get LOC connection from pool"""
         return self.connection_pool.get_connection("lx2.loc.gov", 210, "LCDB")
 
-    def get_sudoc_connection(self):
+    def get_SUDOC_connection(self):
         """Get SUDOC connection from pool"""
         return self.connection_pool.get_connection(
             "carmin.sudoc.abes.fr", 210, "abes-z39-public"
         )
+    
+    def get_SBN_connection(self):
+        """Get SBN connection from pool"""
+        return self.connection_pool.get_connection("opac.sbn.it", 3950, "nopac")
 
     def with_z3950_retry(
         self,

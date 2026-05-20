@@ -1,4 +1,7 @@
+from pathlib import Path
+from app.domain.enums.sort import TimestampSortField, SortOrder
 from typing import Annotated, Optional
+import asyncio
 from app.core.dependencies import get_s3_client, get_presign_s3_client
 from app.object_storage.PresignS3Client import PresignS3Client
 from app.object_storage.S3Client import S3Client
@@ -6,17 +9,19 @@ from app.repositories.book_repository import BookRepository
 from app.repositories.warning_repository import WarningRepository
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.book import BookRecord, BookRecordInfo
-from app.schemas.domain.bibliography_extraction import BibliographyRecord
+from app.schemas.workflow.context import BookWorkflowInput
 from app.schemas.workflow.provenance import Step
-from PIL import Image, ImageOps
-from app.schemas.workflow.state import ProcessState, RecordState
+from PIL import Image
+from PIL import UnidentifiedImageError
+from app.domain.enums.workflow import ProcessState, RecordState
+from app.domain.enums.image import ImageCategory
 from app.schemas.api.responses import (
     BookImageDeleteResponse,
     BookUploadResponse,
     BookImageUploadResponse,
     CandidateProvenanceResponse,
     BookResultResponse,
-    BookStatusResponse,
+    BookStatusResponse, BookImageUrlResponse, PresignedPostUploadResponse,
 )
 from app.exceptions import (
     BookCreationError,
@@ -25,27 +30,40 @@ from app.exceptions import (
     BookNoImagesError,
     WorkflowStartError,
     ImageUploadError,
+    ImageTooLargeError,
+    UnsupportedImageMediaTypeError,
+    InvalidImageContentError,
     ImageDeleteError,
     ImageDownloadError,
     BookProcessingIncompleteError,
     CandidateNotFoundError,
     ImageNotFoundError,
-    BookDeletionError, ImageIDNotFoundInBook,
+    BookDeletionError,
+    ImageIDNotFoundInBook,
 )
-from app.workflows.tasks.preprocess_images.classify_pages import contains_fiducial_mark
-from app.workflows.tasks.preprocess_images.crop_to_roi import crop_to_roi
 from fastapi import Depends, UploadFile
 from starlette.responses import StreamingResponse
 from botocore.exceptions import ClientError
 import io
 import logging
-from app.schemas.workflow.image import BookImage, PageType
+from app.schemas.workflow.image import BookImage
 from app.core.settings import get_common_settings
 
 from app.services.image_service import ImageService
 
 logger = logging.getLogger(__name__)
 common_settings = get_common_settings()
+if common_settings.max_image_pixels > 0:
+    Image.MAX_IMAGE_PIXELS = common_settings.max_image_pixels
+
+ALLOWED_UPLOAD_CONTENT_TYPES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "image/tiff",
+    "application/octet-stream",
+}
 
 
 class BookService:
@@ -56,8 +74,8 @@ class BookService:
         s3_storage_client: Annotated[S3Client, Depends(get_s3_client)],
         image_service: Annotated[ImageService, Depends(ImageService)],
         presign_s3_storage_client: Annotated[
-            PresignS3Client | None, Depends(get_presign_s3_client)
-        ] = None,
+            PresignS3Client, Depends(get_presign_s3_client)
+        ],
     ):
         self.book_repository = book_repository
         self.image_service = image_service
@@ -72,6 +90,10 @@ class BookService:
         process_state: Optional[ProcessState] = None,
         record_state: Optional[RecordState] = None,
         batch_id: int | None = None,
+        search_query: str | None = None,
+        sort_by: TimestampSortField = TimestampSortField.CREATED_AT,
+        sort_order: SortOrder = SortOrder.DESC
+
     ) -> tuple[list[BookRecordInfo], int, bool, bool]:
         books, total_count = await self.book_repository.get_books_paginated(
             page,
@@ -79,6 +101,9 @@ class BookService:
             batch_id=batch_id,
             process_state=process_state,
             record_state=record_state,
+            search_query=search_query,
+            sort_by=sort_by,
+            sort_order=sort_order,
         )
 
         has_next = page * page_size < total_count
@@ -98,10 +123,7 @@ class BookService:
         return BookRecord.from_orm_model(book)
 
     async def get_batch_id_for_book(self, book_id: int) -> Optional[int]:
-        book = await self.book_repository.get_book_by_id(book_id)
-        if not book:
-            return None
-        return book.batch_id
+        return await self.book_repository.get_batch_id_for_book(book_id)
 
     async def update_book_process_state(
         self, book_id: int, new_state: ProcessState, error_message: Optional[str] = None
@@ -148,10 +170,13 @@ class BookService:
         return BookRecord.from_orm_model(updated_book)
 
     async def update_existing_records(
-        self, book_id: int, existing_records: list[ExistingMARCRecord]
+        self,
+        book_id: int,
+        existing_records: list[ExistingMARCRecord],
+        append_records: bool = False,
     ) -> bool:
         was_updated = await self.book_repository.update_book_existing_records(
-            book_id, existing_records
+            book_id, existing_records, append_records=append_records
         )
         return was_updated
 
@@ -179,6 +204,45 @@ class BookService:
 
         return BookRecord.from_orm_model(new_book)
 
+
+    async def upload_book_image_presigned(
+        self,
+        book_id: int,
+        image_service: ImageService,
+        db,
+        ttl_seconds: int = 300
+    ):
+        book = await self.get_book_by_id(book_id)
+        if not book:
+            raise BookNotFoundError(book_id)
+
+        try:
+            new_image = await image_service.create_book_image(
+                book.book_id, [ImageCategory.UNKNOWN]
+            )
+            img_key=f"{book_id}/raw/{new_image.image_id}.jpg"
+            url_response = self.presign_s3_storage_client.post_signed_url(
+                img_key,
+                ttl_seconds=ttl_seconds,
+                max_content_length=common_settings.max_image_upload_bytes,
+            )
+            await image_service.commit_images()
+        except Exception as e:
+            logger.debug(e)
+            await db.rollback()
+            raise ImageUploadError(filename="", reason="Image DB record could not be created")
+        return PresignedPostUploadResponse(
+            upload_url=url_response.get("url"),
+            image_id = new_image.image_id,
+            object_key=img_key,
+            fields=url_response.get("fields"),
+            expires_in_seconds=ttl_seconds,
+            max_upload_bytes=common_settings.max_image_upload_bytes,
+        )
+
+
+
+
     async def upload_book_image(
         self,
         book_id: int,
@@ -191,39 +255,52 @@ class BookService:
         if not book:
             raise BookNotFoundError(book_id)
 
+        filename = image_file.filename or "unknown"
+        content_type = image_file.content_type
+        normalized_content_type = (
+            content_type.split(";", 1)[0].strip().lower() if content_type else None
+        )
+        if (
+            normalized_content_type is not None
+            and normalized_content_type not in ALLOWED_UPLOAD_CONTENT_TYPES
+        ):
+            raise UnsupportedImageMediaTypeError(
+                filename=filename,
+                content_type=content_type,
+            )
+
         try:
             content: bytes = await image_file.read()
-            image_stream = io.BytesIO(content)
-            pil_image = Image.open(image_stream)
-            pil_image = ImageOps.exif_transpose(pil_image).convert("RGB")
-            is_fiducial = contains_fiducial_mark(pil_image)
-            image_stream = io.BytesIO()
-            if not is_fiducial:
-                cropped_image = crop_to_roi(pil_image)
-                cropped_image.save(image_stream, format="JPEG")
-            else:
-                pil_image.save(image_stream, format="JPEG")
+            if not content:
+                raise InvalidImageContentError(filename, reason="empty file")
+            if len(content) > common_settings.max_image_upload_bytes:
+                raise ImageTooLargeError(
+                    filename=filename,
+                    size=len(content),
+                    max_size=common_settings.max_image_upload_bytes,
+                )
+            image_stream = await asyncio.to_thread(self._prepare_image_for_upload, content)
 
-            new_image = await image_service.create_book_image(book.book_id, is_fiducial)
+            new_image = await image_service.create_book_image(
+                book.book_id, [ImageCategory.UNKNOWN]
+            )
 
             logger.info(
-                f"Uploading image {image_file.filename} to object storage as {new_image.image_id}"
+                f"Uploading image {filename} to object storage as {new_image.image_id}"
             )
 
             try:
                 self.s3_storage_client.upload_image(
                     book.book_id,
                     str(new_image.image_id),
-                    "raw" if not is_fiducial else "fiducial",
+                    "raw",
                     image_stream,
                     len(content),
                 )
             except ClientError as e:
                 await db.rollback()
-                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
-                raise ImageUploadError(
-                    image_file.filename if image_file.filename else "unknown", str(e)
-                )
+                logger.error(f"Failed to upload image {filename}: {str(e)}")
+                raise ImageUploadError(filename, str(e))
 
             if auto_commit:
                 await image_service.commit_images()
@@ -231,13 +308,34 @@ class BookService:
                 book_id=book.book_id, image_id=new_image.image_id
             )
         except Exception as e:
+            if isinstance(
+                e,
+                (
+                    UnidentifiedImageError,
+                    Image.DecompressionBombError,
+                    OSError,
+                    ValueError,
+                ),
+            ):
+                await db.rollback()
+                logger.error(f"Failed to decode image {filename}: {str(e)}")
+                raise InvalidImageContentError(filename, reason="invalid image payload")
             if not isinstance(e, (ImageUploadError, BookNotFoundError)):
                 await db.rollback()
-                logger.error(f"Failed to upload image {image_file.filename}: {str(e)}")
-                raise ImageUploadError(
-                    image_file.filename if image_file.filename else "unknown", str(e)
-                )
+                logger.error(f"Failed to upload image {filename}: {str(e)}")
+                raise ImageUploadError(filename, str(e))
             raise e
+
+    def _prepare_image_for_upload(self, content: bytes) -> io.BytesIO:
+        image_stream = io.BytesIO(content)
+        pil_image = Image.open(image_stream)
+        pil_image.load()
+        pil_image = pil_image.convert("RGB")
+
+        output_stream = io.BytesIO()
+        pil_image.save(output_stream, format="JPEG")
+
+        return output_stream
 
     async def delete_book_image(
         self, book_id: int, image_id: int, image_service: ImageService
@@ -260,23 +358,31 @@ class BookService:
             book_id=book.book_id, image_id=image_id, deleted=deleted
         )
 
-    async def start_book_workflow(self, book_id: int) -> BookUploadResponse:
+    async def start_book_workflow(self, book_id: int, crop: bool = True) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
 
+        images_in_storage_ids = [
+            int(Path(img).stem) for img in self.s3_storage_client.list_book_images(book.images_bucket, book.book_id, "raw")
+        ]
+
+        for image in book.images:
+            if image.image_id not in images_in_storage_ids:
+                await self.image_service.delete_book_image(image.image_id)
+        
         if (
-            self.s3_storage_client.list_book_images(
+            not self.s3_storage_client.list_book_images(
                 book.images_bucket, book.book_id, "raw"
             )
-            == []
         ):
             raise BookNoImagesError(book.book_id, book.images_bucket)
 
-        from app.workflows.workflow import digitization_workflow
+        from app.workflows.books.book_workflow import book_workflow
 
         try:
-            workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
+            workflow_input = BookWorkflowInput(**book.model_dump(), crop=crop)
+            workflow_ref = book_workflow.run_no_wait(workflow_input)  # type: ignore
             book.hatchet_workflow_id = str(workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
         except Exception as e:
@@ -302,16 +408,17 @@ class BookService:
             created_at=book.created_at,
         )
 
-    async def rerun_book_workflow(self, book_id: int) -> BookUploadResponse:
+    async def rerun_book_workflow(self, book_id: int, crop: bool = True) -> BookUploadResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
 
-        from app.workflows.workflow import digitization_workflow
+        from app.workflows.books.book_workflow import book_workflow
 
         try:
-            digitization_workflow_ref = digitization_workflow.run_no_wait(book)  # type: ignore
-            book.hatchet_workflow_id = str(digitization_workflow_ref.workflow_run_id)
+            workflow_input = BookWorkflowInput(**book.model_dump(), crop=crop)
+            book_workflow_ref = book_workflow.run_no_wait(workflow_input)  # type: ignore
+            book.hatchet_workflow_id = str(book_workflow_ref.workflow_run_id)
             book.process_state = ProcessState.SCHEDULED
             book.error_message = None
         except Exception as e:
@@ -328,6 +435,8 @@ class BookService:
             await self.update_hatchet_workflow_id(
                 book.book_id, book.hatchet_workflow_id, book.process_state
             )
+            # Reset previously found external records so reruns always start clean.
+            await self.update_existing_records(book.book_id, [])
             await self.update_book_revision(book.book_id, None)
 
         return BookUploadResponse(
@@ -399,28 +508,33 @@ class BookService:
             raise BookNotFoundError(book_id)
 
         await self.update_book_revision(book_id, revised_record)
+        revised_book = await self.get_book_by_id(book_id)
+
+        if not revised_book:
+            raise BookNotFoundError(book_id)
+
         return BookUploadResponse(
-            book_id=book.book_id,
-            process_state=book.process_state,
-            record_state=book.record_state,
-            hatchet_workflow_id=book.hatchet_workflow_id,
-            batch_id=book.batch_id,
-            images=book.images,
-            created_at=book.created_at,
+            book_id=revised_book.book_id,
+            process_state=revised_book.process_state,
+            record_state=revised_book.record_state,
+            hatchet_workflow_id=revised_book.hatchet_workflow_id,
+            batch_id=revised_book.batch_id,
+            images=revised_book.images,
+            created_at=revised_book.created_at,
         )
 
     async def update_book_metadata(
-        self, book_id: int, extracted_book_bibliography: BibliographyRecord
+        self, book_id: int, title: str | None, authors: list[str] | None, year_of_publishing: int | None
     ) -> Optional[BookRecord]:
-        title = extracted_book_bibliography.title
+        title = title
         author = (
-            ", ".join(extracted_book_bibliography.authors)
-            if extracted_book_bibliography.authors
+            ", ".join(authors)
+            if authors
             else None
         )
-        year_of_publishing = (
-            int(extracted_book_bibliography.year_of_publishing)
-            if extracted_book_bibliography.year_of_publishing
+        publishing_year = (
+            int(year_of_publishing)
+            if year_of_publishing
             else None
         )
 
@@ -428,7 +542,7 @@ class BookService:
             book_id,
             title,
             author,
-            year_of_publishing,
+            publishing_year,
         )
         if not updated_book:
             return None
@@ -440,58 +554,79 @@ class BookService:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+        if image_id not in [image_record.image_id for image_record in book.images]:
+            raise ImageIDNotFoundInBook(book_id, image_id)
 
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
             raise ImageNotFoundError(book_id, str(image_id))
-        prefix = "raw"
-        if thumbnail:
-            prefix = "thumbnails"
-        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
-            prefix = "fiducial"
 
-        key = f"{book_id}/{prefix}/{image_id}.jpg"
+        if ImageCategory.FIDUCIAL in image.page_categories:
+            keys = [f"{book_id}/fiducial/{image_id}.jpg"]
+        elif thumbnail:
+            keys = [
+                f"{book_id}/thumbnails/{image_id}.jpg",
+                f"{book_id}/cropped/{image_id}.jpg",
+                f"{book_id}/raw/{image_id}.jpg",
+            ]
+        else:
+            keys = [
+                f"{book_id}/cropped/{image_id}.jpg",
+                f"{book_id}/raw/{image_id}.jpg",
+            ]
+        last_key = keys[-1]
+        image_bytes = None
 
         try:
-            image_bytes = self.s3_storage_client.download_file(key)
-            if not image_bytes:
-                logger.warning(f"Image not found: {key} for book {book_id}")
-                raise ImageNotFoundError(book_id, key)
-            logger.info(f"Streaming image {key} for book {book_id}")
-            return StreamingResponse(
-                io.BytesIO(image_bytes),
-                media_type="image/jpeg",
-            )
+            for key in keys:
+                image_bytes = self.s3_storage_client.download_file(key)
+                print(key)
+                if image_bytes is not None:
+                    break
         except ClientError as e:
-            logger.error(f"Failed to stream image for book {book_id}: {str(e)}")
             raise ImageDownloadError(book_id, key, str(e))
+        except Exception as e:
+            raise ImageDownloadError(book_id, key, str(e))
+
+        if image_bytes is None:
+            raise ImageNotFoundError(book_id, last_key)
+
+        return StreamingResponse(io.BytesIO(image_bytes), media_type="image/jpeg")
 
 
     async def get_book_image_url(
-        self, book_id: int, image_id: int, thumbnail: bool
-    ) -> str:
+        self, book_id: int, image_id: int, thumbnail: bool, expiration_seconds: int = 30
+    ) -> BookImageUrlResponse:
         book = await self.get_book_by_id(book_id)
         if not book:
             raise BookNotFoundError(book_id)
+        if image_id not in [image_record.image_id for image_record in book.images]:
+            raise ImageIDNotFoundInBook(book_id, image_id)
 
         image: BookImage | None = await self.image_service.get_image_by_id(image_id)
         if not image:
             raise ImageNotFoundError(book_id, str(image_id))
-        prefix = "raw"
+
         if thumbnail:
-            prefix = "thumbnails"
-        elif image.page_type is not None and image.page_type == PageType.FIDUCIAL.value:
-            prefix = "fiducial"
+            key = f"{book_id}/thumbnails/{image_id}.jpg"
+        elif ImageCategory.FIDUCIAL in image.page_categories:
+            key = f"{book_id}/fiducial/{image_id}.jpg"
+        else:
+            cropped_key = f"{book_id}/cropped/{image_id}.jpg"
+            raw_key = f"{book_id}/raw/{image_id}.jpg"
 
-        key = f"{book_id}/{prefix}/{image_id}.jpg"
-
-        if self.presign_s3_storage_client is None:
-            raise ImageDownloadError(book_id, key, "Presign S3 client is not configured")
-
-        url = self.presign_s3_storage_client.get_signed_url(key)
-        return url
-
-
+            key = (
+                cropped_key
+                if self.presign_s3_storage_client.object_exists(cropped_key)
+                else raw_key
+            )
+        print(key)
+        url = self.presign_s3_storage_client.get_signed_url(key, expiration_seconds)
+        if url is None:
+            raise ImageDownloadError(
+                book_id, key, "Could not get a url to the image"
+            )
+        return BookImageUrlResponse(url=url, expiration_seconds=expiration_seconds)
 
 
     async def get_book_warnings(self, book_id: int) -> list[str]:

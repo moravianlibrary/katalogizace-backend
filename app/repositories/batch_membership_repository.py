@@ -7,11 +7,13 @@ from app.models.batch import Batch
 from app.models.user import Permission, BatchUserPermission
 from app.exceptions import UserNotFoundError
 from app.schemas.user.user import (
+    BatchPermissionUpdate,
     BatchPermissionRequest,
     UserBatchPermissions,
-    UserPermission,
     UserBatchPermissionsItem,
+    UserPermissionsQueryRow,
 )
+from app.domain.enums.user import UserPermission
 
 
 class BatchMembershipRepository:
@@ -77,7 +79,11 @@ class BatchMembershipRepository:
         return inserted_count
 
     async def set_user_batch_permissions(
-        self, user_id: int, batch_id: int, permissions: list[UserPermission]
+        self,
+        user_id: int,
+        batch_id: int,
+        permissions: list[UserPermission],
+        auto_commit: bool = True,
     ) -> bool:
         user = await self.db.get(User, user_id)
         batch = await self.db.get(Batch, batch_id)
@@ -109,6 +115,61 @@ class BatchMembershipRepository:
             ]
             for link in links:
                 self.db.add(link)
+
+        if auto_commit:
+            await self.db.commit()
+        return True
+
+    async def replace_user_batch_permissions(
+        self, user_id: int, batch_permissions: list[BatchPermissionUpdate]
+    ) -> bool:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return False
+
+        batch_ids = {item.batch_id for item in batch_permissions}
+        if batch_ids:
+            result = await self.db.execute(select(Batch.id).where(Batch.id.in_(batch_ids)))
+            found_batch_ids = set(result.scalars().all())
+            if batch_ids != found_batch_ids:
+                return False
+
+        permission_names = {
+            permission.value
+            for item in batch_permissions
+            for permission in item.permissions
+        }
+        permission_name_to_id: dict[str, int] = {}
+        if permission_names:
+            result = await self.db.execute(
+                select(Permission.id, Permission.name).where(
+                    Permission.name.in_(permission_names)
+                )
+            )
+            permission_name_to_id = {name: permission_id for permission_id, name in result.all()}
+
+        await self.db.execute(
+            delete(BatchUserPermission).where(BatchUserPermission.user_id == user_id)
+        )
+
+        links_to_insert = []
+        seen = set()
+        for item in batch_permissions:
+            for permission in item.permissions:
+                dedupe_key = (item.batch_id, permission.value)
+                if dedupe_key in seen:
+                    continue
+                seen.add(dedupe_key)
+                links_to_insert.append(
+                    BatchUserPermission(
+                        user_id=user_id,
+                        batch_id=item.batch_id,
+                        permission_id=permission_name_to_id[permission.value],
+                    )
+                )
+
+        for link in links_to_insert:
+            self.db.add(link)
 
         await self.db.commit()
         return True
@@ -204,6 +265,35 @@ class BatchMembershipRepository:
         await self.db.commit()
         return result.rowcount or 0
 
+
+    async def get_users_with_permissions(
+        self, batch_id: int | None = None
+    ) -> list[UserPermissionsQueryRow]:
+        query = (
+            select(
+                User.id.label("user_id"),
+                User.full_name,
+                User.email,
+                User.role,
+                Batch.id.label("batch_id"),
+                Batch.name.label("batch_name"),
+                Batch.description,
+                Permission.name.label("permission"),
+            )
+            .select_from(User)
+            .outerjoin(BatchUserPermission, BatchUserPermission.user_id == User.id)
+            .outerjoin(Batch, Batch.id == BatchUserPermission.batch_id)
+            .outerjoin(Permission, Permission.id == BatchUserPermission.permission_id)
+            .order_by(User.id, Batch.id)
+        )
+        if batch_id is not None:
+            query = query.where(Batch.id == batch_id)
+        result = await self.db.execute(query)
+        return [
+            UserPermissionsQueryRow.model_validate(row)
+            for row in result.mappings().all()
+        ]
+
     async def get_user_batch_permissions_grouped(
         self, user_id: int
     ) -> dict[int, UserBatchPermissionsItem]:
@@ -222,6 +312,7 @@ class BatchMembershipRepository:
                 grouped[batch.id] = {
                     "batch_id": batch.id,
                     "batch_name": batch.name,
+                    "description": batch.description,
                     "permissions": [],
                 }
             grouped[batch.id]["permissions"].append(permission.name)
@@ -230,6 +321,7 @@ class BatchMembershipRepository:
             item["batch_id"]: UserBatchPermissionsItem(
                 batch_id=item["batch_id"],
                 batch_name=item["batch_name"],
+                description=item["description"],
                 permissions=item["permissions"],
             )
             for item in grouped.values()
@@ -275,20 +367,33 @@ class BatchMembershipRepository:
 
     async def get_batch_permissions(self, batch: Batch) -> list[UserBatchPermissions]:
         result = await self.db.execute(
-            select(BatchUserPermission, Permission)
+            select(BatchUserPermission, Permission, User)
             .join(Permission, Permission.id == BatchUserPermission.permission_id)
+            .join(User, User.id == BatchUserPermission.user_id)
             .where(BatchUserPermission.batch_id == batch.id)
         )
         rows = result.all()
-        grouped_per_user = dict()
-        for batch_user_perm, permission in rows:
+        grouped_per_user: dict[int, dict] = {}
+        for batch_user_perm, permission, user in rows:
             if grouped_per_user.get(batch_user_perm.user_id, None) is None:
-                grouped_per_user[batch_user_perm.user_id] = []
-            grouped_per_user[batch_user_perm.user_id].append(
+                grouped_per_user[batch_user_perm.user_id] = {
+                    "id": user.id,
+                    "email": user.email,
+                    "full_name": user.full_name or "",
+                    "role": user.role,
+                    "permissions": [],
+                }
+            grouped_per_user[batch_user_perm.user_id]["permissions"].append(
                 UserPermission(permission.name)
             )
         batch_members = [
-            UserBatchPermissions(user_id=user_id, permissions=permissions)
-            for user_id, permissions in grouped_per_user.items()
+            UserBatchPermissions(
+                id=user_data["id"],
+                email=user_data["email"],
+                full_name=user_data["full_name"],
+                role=user_data["role"],
+                permissions=user_data["permissions"],
+            )
+            for user_data in grouped_per_user.values()
         ]
         return batch_members

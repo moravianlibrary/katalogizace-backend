@@ -1,12 +1,24 @@
 from datetime import datetime, timedelta, timezone
 import jwt
 from pwdlib import PasswordHash
+import string
+import secrets
 
 from app.core.settings import get_api_auth_settings
 
 password_hash = PasswordHash.recommended()
-auth_settings = get_api_auth_settings()
 
+
+def create_random_password(length: int = 20) -> str:
+    """Generate a secure random password.
+
+    Args:
+        length (int): Length of the generated password. Default is 20.
+    Returns:
+        str: The generated password.
+    """
+    alphabet = string.ascii_letters + string.digits + "!#$^&*"
+    return "".join(secrets.choice(alphabet) for _ in range(length))
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)
@@ -33,6 +45,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     else:
         expire = datetime.now(timezone.utc) + timedelta(minutes=15)
     to_encode.update({"exp": expire})
+    auth_settings = get_api_auth_settings()
     encoded_jwt = jwt.encode(
         to_encode,
         auth_settings.passwd_secret_key,

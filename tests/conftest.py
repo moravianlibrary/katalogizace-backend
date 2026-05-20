@@ -5,21 +5,23 @@ from app.api.main import app
 from app.api.limiter import limiter
 from tests.test_db import get_test_session, reset_database
 from tests.test_db import TestingSessionLocal
-from app.models.user import User, Role
+from app.models.user import User
 from app.core.auth import get_password_hash
+from app.domain.enums.user import UserRole
 
 
 @pytest.fixture
-def auth_headers(client):
+def auth_headers(client, admin_auth_headers):
     def _make_auth_headers(
         email="user@example.com",
-        password="secret123",
         full_name="User",
     ):
-        client.post(
+        register = client.post(
             "/users/register",
-            json={"email": email, "password": password, "full_name": full_name},
+            headers=admin_auth_headers,
+            json={"email": email, "full_name": full_name},
         )
+        password = register.json()["password"]
         login = client.post(
             "/users/login",
             data={"username": email, "password": password},
@@ -36,13 +38,11 @@ def user_with_write_auth_headers(client):
     password = "secret123"
 
     with TestingSessionLocal() as db:
-        # Admin role bypasses batch-level permission checks in tests.
-        user_role = db.query(Role).filter(Role.name == "admin").one()
         user = User(
             email=email,
             full_name="Johny",
             hashed_password=get_password_hash(password),
-            roles=[user_role],
+            role=UserRole.ADMIN,
         )
         db.add(user)
         db.commit()
@@ -58,12 +58,11 @@ def non_admin_user_headers(client):
     password = "secret123"
 
     with TestingSessionLocal() as db:
-        user_role = db.query(Role).filter(Role.name == "user").one()
         user = User(
             email=email,
             full_name="Johny",
             hashed_password=get_password_hash(password),
-            roles=[user_role],
+            role=UserRole.USER,
         )
         db.add(user)
         db.commit()
@@ -79,12 +78,11 @@ def admin_auth_headers(client):
     password = "secret123"
 
     with TestingSessionLocal() as db:
-        admin_role = db.query(Role).filter(Role.name == "admin").one()
         user = User(
             email=email,
             full_name="Admin",
             hashed_password=get_password_hash(password),
-            roles=[admin_role],
+            role=UserRole.ADMIN,
         )
         db.add(user)
         db.commit()

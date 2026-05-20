@@ -3,14 +3,27 @@ from datetime import datetime
 from typing import Optional
 from app.schemas.book import BookRecord, BookRecordInfo
 from app.schemas.MARC.records import ExistingMARCRecord
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.workflow.image import BookImage
 from typing import Annotated
-from app.schemas.batch import BatchInfoWithPermissions
+from app.schemas.batch import BatchDetailWithPermissions
+
+from typing import Dict, Literal
+from pydantic import HttpUrl
 
 ########## BOOK RESPONSES #########
 
+class PresignedPostUploadResponse(BaseModel):
+    method: Literal["POST"] = "POST"
+    upload_url: HttpUrl
+    fields: Dict[str, str] = Field(
+        description="Form fields that must be sent unchanged in multipart/form-data"
+    )
+    image_id: int
+    object_key: str
+    expires_in_seconds: int
+    max_upload_bytes: int
 
 class BookStatusResponse(BookRecordInfo):
     """Response model for book status queries."""
@@ -114,13 +127,17 @@ class GetRecordByIdResponse(BaseModel):
     record: ExistingMARCRecord
 
 
+class BookImageUrlResponse(BaseModel):
+    url: str
+    expiration_seconds: int
+
 ######### BATCH RESPONSES #########
 
 
 class PaginatedBatchesResponse(BaseModel):
     """Response model for returning multiple batches."""
 
-    batches: list[BatchInfoWithPermissions] = Field(default_factory=list)
+    batches: list[BatchDetailWithPermissions] = Field(default_factory=list)
     total: int
     page: int
     page_size: int
@@ -153,3 +170,5 @@ class BatchPermissionDeleteResponse(BaseModel):
     """Response model for deleting members from batches"""
 
     num_permissions_deleted: int
+
+

@@ -16,19 +16,23 @@ spec:
       securityContext:
         runAsUser: 1000
         runAsNonRoot: true
+      {{- if .Values.imagePullSecret }}
       imagePullSecrets:
-      - name: {{ .Values.imagePullSecret }}
+        - name: {{ .Values.imagePullSecret }}
+      {{- end }}
       containers:
       - name: backend
         image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
         command: ["/src/.venv/bin/uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-        # resources:
-        #   limits:
-        #     memory: "512Mi"
-        #     cpu: "1"       
-        #   requests:
-        #     memory: "512Mi"  
-        #     cpu: "500m"    
+
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -41,11 +45,21 @@ spec:
           value: {{ if .Values.hatchet.host }}{{ .Values.hatchet.host | quote }}{{ else }}{{ printf "%s-engine.%s.svc.cluster.local:7070" .Release.Name (.Release.Namespace | default "default") | quote }}{{ end }}
         - name: WEBAPP_URL_CORS
           value: "*"
-        - name: ANAKON_ACCESS_KEY
+        - name: ANAKON_ELASTIC_USERNAME
           valueFrom:
             secretKeyRef:
               name: {{ .Values.anakon.secretName }}
-              key: ANAKON_ACCESS_KEY
+              key: ANAKON_ELASTIC_USERNAME
+        - name: ANAKON_ELASTIC_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ELASTIC_PASSWORD
+        - name: ANAKON_ELASTIC_URL
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.anakon.secretName }}
+              key: ANAKON_ELASTIC_URL
         - name: S3_ENDPOINT_INTERNAL
           value: {{ .Values.s3.internal_endpoint }}
         - name: S3_ENDPOINT_PUBLIC

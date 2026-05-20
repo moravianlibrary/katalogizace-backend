@@ -1,13 +1,14 @@
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from app.core.dependencies import get_db, get_s3_client
 from sqlalchemy import text
 from .routers.book import router as books_router
 from .routers.batch import router as batches_router
 from .routers.catalogue import router as catalogue_router
 from .routers.user import router as user_router
-from .routers.admin import router as admin_router
+from .routers.article import router as article_router
 from app.exceptions import (
     BatchCreationError,
     BookCreationError,
@@ -18,6 +19,9 @@ from app.exceptions import (
     WorkflowStartError,
     ImageIDNotFoundInBook,
     ImageUploadError,
+    ImageTooLargeError,
+    UnsupportedImageMediaTypeError,
+    InvalidImageContentError,
     ImageDeleteError,
     ImageDownloadError,
     BookProcessingIncompleteError,
@@ -27,6 +31,7 @@ from app.exceptions import (
     UserAlreadyExistsError,
     UserNotFoundError,
     UserCreationError,
+    PasswordResetError,
 )
 import urllib3
 from slowapi import _rate_limit_exceeded_handler
@@ -42,7 +47,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 app = FastAPI(title="Katalogizace API")
-
+Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 common_settings = get_common_settings()
 allowed_origins = common_settings.webapp_url_cors
 
@@ -52,7 +57,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH", "HEAD", "TRACE", "CONNECT"],
     allow_headers=["*"],
 )
 
@@ -60,7 +65,7 @@ app.include_router(user_router)
 app.include_router(books_router)
 app.include_router(batches_router)
 app.include_router(catalogue_router)
-app.include_router(admin_router)
+app.include_router(article_router)
 
 app.state.limiter = limiter
 # https://github.com/laurentS/slowapi/issues/188#event-14620258333
@@ -149,8 +154,16 @@ async def workflow_start_error_handler(request: Request, exc: WorkflowStartError
 
 @app.exception_handler(ImageUploadError)
 async def image_upload_error_handler(request: Request, exc: ImageUploadError):
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    if isinstance(exc, ImageTooLargeError):
+        status_code = status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    elif isinstance(exc, UnsupportedImageMediaTypeError):
+        status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    elif isinstance(exc, InvalidImageContentError):
+        status_code = status.HTTP_400_BAD_REQUEST
+
     return JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        status_code=status_code,
         content={"detail": str(exc)},
     )
 
@@ -206,6 +219,14 @@ async def user_login_error_handler(request: Request, exc: UserLoginError):
 
 @app.exception_handler(UserCreationError)
 async def user_creation_error_handler(request: Request, exc: UserCreationError):
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": str(exc)},
+    )
+
+
+@app.exception_handler(PasswordResetError)
+async def password_reset_error_handler(request: Request, exc: PasswordResetError):
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={"detail": str(exc)},

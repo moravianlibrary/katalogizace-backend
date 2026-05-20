@@ -8,9 +8,11 @@ import pytest
 from app.api.auth_operations import get_current_user
 from app.api.main import app
 from app.core.dependencies import get_db
-from app.exceptions import ImageIDNotFoundInBook
-from app.schemas.user.user import UserInfo, UserRole
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.sort import SortOrder, TimestampSortField
+from app.domain.enums.user import UserRole
+from app.domain.enums.workflow import ProcessState, RecordState
+from app.exceptions import ImageIDNotFoundInBook, ImageTooLargeError
+from app.schemas.user.user import UserInfo
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
 from app.services.image_service import ImageService
@@ -117,7 +119,7 @@ def mocked_book_router():
         id=1,
         email="mock@example.com",
         full_name="Mock User",
-        roles=[UserRole.ADMIN],
+        role=UserRole.ADMIN,
     )
 
     book_service.s3_storage_client = MagicMock()
@@ -175,6 +177,9 @@ def test_list_books_uses_filters_and_returns_paginated_data(mocked_book_router):
         process_state=ProcessState.CREATED,
         record_state=RecordState.NEW,
         batch_id=7,
+        search_query=None,
+        sort_by=TimestampSortField.CREATED_AT,
+        sort_order=SortOrder.DESC,
     )
 
 
@@ -203,7 +208,7 @@ def test_start_book_workflow_returns_accepted(mocked_book_router):
 
     assert response.status_code == 202
     assert response.json()["hatchet_workflow_id"] == "wf-123"
-    book_service.start_book_workflow.assert_awaited_once_with(9)
+    book_service.start_book_workflow.assert_awaited_once_with(9, crop=True)
 
 
 def test_delete_book_record_returns_success_message(mocked_book_router):
@@ -259,7 +264,7 @@ def test_upload_book_images_commits_transaction_on_success(mocked_book_router):
     assert book_service.upload_book_image.await_count == 2
     db.commit.assert_awaited_once()
     db.rollback.assert_not_awaited()
-    book_service.start_book_workflow.assert_awaited_once_with(501)
+    book_service.start_book_workflow.assert_awaited_once_with(501, crop=True)
     book_service.s3_storage_client.delete_book_image.assert_not_called()
 
     first_upload_call = book_service.upload_book_image.await_args_list[0]
@@ -302,3 +307,39 @@ def test_upload_book_images_rolls_back_and_cleans_up_if_upload_fails(
     assert failed_upload_call.args[0] == 502
     assert failed_upload_call.args[2] is image_service
     assert failed_upload_call.args[3] is db
+
+
+def test_upload_book_image_returns_413_on_oversized_payload(mocked_book_router):
+    client, book_service, _, _, _ = mocked_book_router
+    book_service.upload_book_image.side_effect = ImageTooLargeError(
+        filename="big.jpg",
+        size=11,
+        max_size=10,
+    )
+
+    response = client.post(
+        "/books/12/image",
+        files=[("image_file", ("big.jpg", b"content", "image/jpeg"))],
+    )
+
+    assert response.status_code == 413
+    assert "exceeds max allowed" in response.json()["detail"]
+
+
+def test_upload_book_images_rejects_more_than_ten_files(mocked_book_router):
+    client, book_service, _, _, _ = mocked_book_router
+
+    files = [
+        ("image_files", (f"img-{i}.jpg", b"content", "image/jpeg")) for i in range(11)
+    ]
+
+    response = client.post(
+        "/books/images",
+        params={"batch_id": 8},
+        files=files,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "A maximum of 10 images is allowed per request"
+    book_service.create_book.assert_not_awaited()
+    book_service.upload_book_image.assert_not_awaited()

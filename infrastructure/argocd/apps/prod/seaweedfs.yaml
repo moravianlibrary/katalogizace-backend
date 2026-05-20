@@ -4,7 +4,7 @@ metadata:
   name: seaweedfs
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-wave: "10"
 
 spec:
   destination:
@@ -13,12 +13,14 @@ spec:
   source:
     path: infrastructure/helm_charts/seaweedFS-chart
     repoURL: git@github.com:trineracz/katalogizace-backend.git
-    targetRevision: dev
+    targetRevision: main
     helm:
       valueFiles:
         - values-prod.yaml
-  sources: []
   project: default
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true

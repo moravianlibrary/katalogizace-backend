@@ -3,13 +3,13 @@ from app.core.dependencies import get_db
 from app.models.user import User
 from sqlalchemy import select
 from app.models.batch import Batch
-from app.models.user import Role
 from app.schemas.user.user import (
     UserCreateInDB,
-    UserRole,
     UserInfoUpdate,
+    UserReplace,
     UserUpdate,
 )
+from app.domain.enums.user import UserRole
 
 
 class UserRepository:
@@ -25,20 +25,23 @@ class UserRepository:
         return user
 
     async def create_user(self, user: UserCreateInDB) -> User:
-        user_data = user.model_dump(exclude={"roles"})
-
+        user_data = user.model_dump()
         db_user = User(**user_data)
-
-        role_names = [role.value for role in user.roles]
-        result = await self.db.execute(select(Role).where(Role.name.in_(role_names)))
-        db_roles = list(result.scalars().all())
-
-        db_user.roles = db_roles
 
         self.db.add(db_user)
         await self.db.commit()
         await self.db.refresh(db_user)
         return db_user
+
+    async def update_user_password(self, user_id: int, hashed_password: str) -> bool:
+        user = await self.db.get(User, user_id)
+        if not user:
+            return False
+        
+        user.hashed_password = hashed_password
+        await self.db.commit()
+        await self.db.refresh(user)
+        return True
 
     async def update_user_info(
         self, user_id: int, user_info_update: UserInfoUpdate
@@ -53,7 +56,9 @@ class UserRepository:
         await self.db.refresh(user)
         return user
 
-    async def update_user(self, user_id: int, user_update: UserUpdate) -> User | None:
+    async def update_user(
+        self, user_id: int, user_update: UserUpdate | UserReplace
+    ) -> User | None:
         user = await self.db.get(User, user_id)
         if not user:
             return None
@@ -61,31 +66,19 @@ class UserRepository:
         if user_update.full_name:
             user.full_name = user_update.full_name
 
-        if user_update.roles:
-            role_names = [role.value for role in user_update.roles]
-            result = await self.db.execute(
-                select(Role).where(Role.name.in_(role_names))
-            )
-            new_roles = result.scalars().all()
-
-            user.roles = list(new_roles)
+        if user_update.role is not None:
+            user.role = user_update.role
 
         await self.db.commit()
         await self.db.refresh(user)
         return user
 
-    async def update_user_roles(
-        self, user_id: int, roles: list[UserRole]
-    ) -> User | None:
+    async def update_user_role(self, user_id: int, role: UserRole) -> User | None:
         user = await self.db.get(User, user_id)
         if not user:
             return None
 
-        role_names = [role.value for role in roles]
-        result = await self.db.execute(select(Role).where(Role.name.in_(role_names)))
-        new_roles = result.scalars().all()
-
-        user.roles = list(new_roles)
+        user.role = role
 
         await self.db.commit()
         await self.db.refresh(user)

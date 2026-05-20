@@ -39,4 +39,4 @@ def setup_logging() -> None:
     logging.config.dictConfig(LOGGING_CONFIG)
 
     logger = logging.getLogger("uvicorn.error")
-    logger.info("Hello! Rich logging is set up.")
+

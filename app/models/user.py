@@ -1,48 +1,35 @@
-from sqlalchemy import Table, Column, ForeignKey, String, Index
+from sqlalchemy import Enum, ForeignKey, String, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database.base import Base
 from typing import Optional, TYPE_CHECKING
+from app.domain.enums.user import UserRole
 
 if TYPE_CHECKING:
     from .batch import Batch
 
-user_roles_association = Table(
-    "user_roles_link",
-    Base.metadata,
-    Column("user_id", ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
-    Column("role_id", ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True),
-)
-
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (Index("ix_users_email", "email"),)
+    __table_args__ = (Index("ix_users_email", "email"), Index("ix_users_role", "role"))
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     full_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     hashed_password: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-
-    roles: Mapped[list["Role"]] = relationship(
-        secondary=user_roles_association, back_populates="users", lazy="selectin"
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            native_enum=False,
+            values_callable=lambda enum_cls: [item.value for item in enum_cls],
+        ),
+        nullable=False,
+        default=UserRole.USER,
     )
 
     batch_permission_links: Mapped[list["BatchUserPermission"]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="selectin",
-    )
-
-
-class Role(Base):
-    __tablename__ = "roles"
-    __table_args__ = (Index("ix_roles_name", "name"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
-
-    users: Mapped[list["User"]] = relationship(
-        secondary=user_roles_association, back_populates="roles", lazy="selectin"
     )
 
 

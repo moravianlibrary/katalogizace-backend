@@ -6,17 +6,18 @@ from sqlalchemy import ForeignKey
 from sqlalchemy import Enum as SqlEnum
 from typing import Optional, TYPE_CHECKING
 from sqlalchemy.orm import relationship
-from enum import Enum
+
+from app.domain.enums.batch import BatchState
 
 if TYPE_CHECKING:
     from .book import Book
     from .user import BatchUserPermission
 
 
-class BatchState(str, Enum):
-    CREATED = "created"
-    IN_PROGRESS = "in_progress"
-    COMPLETED = "completed"
+def _batch_books_order_by():
+    from .book import Book
+
+    return (Book.created_at.desc(), Book.id.desc())
 
 
 class Batch(Base):
@@ -34,10 +35,13 @@ class Batch(Base):
         server_default=BatchState.CREATED.value,
     )
     books: Mapped[list["Book"]] = relationship(
-        back_populates="batch", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="batch",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by=_batch_books_order_by,
     )
-    created_by: Mapped[str] = mapped_column(
-        String(255), ForeignKey("users.email", ondelete="SET NULL")
+    created_by: Mapped[str | None] = mapped_column(
+        String(255), ForeignKey("users.email", ondelete="SET NULL"), nullable=True
     )
 
     user_permission_links: Mapped[list["BatchUserPermission"]] = relationship(

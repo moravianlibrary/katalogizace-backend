@@ -62,8 +62,33 @@ class S3Client:
         except ClientError as e:
             logger.error(f"Error uploading {image_id} for book {book_id}: {e}")
             raise e
+    
+    def upload_pdf(
+        self,
+        book_id: int,
+        data: io.BytesIO,
+        length: int,
+        pdf_name: str = "article",
+    ):
+        try:
+            self._ensure_bucket_exists(self.bucket_name)
+            data.seek(0)
 
+            object_name = f"{book_id}/{pdf_name}.pdf"
 
+            _ = self.client.upload_fileobj(
+                data,
+                self.bucket_name,
+                object_name,
+                ExtraArgs={"ContentType": "application/pdf"},
+            )
+
+            logger.info(f"Successfully uploaded {object_name} to {self.bucket_name}")
+            return object_name
+
+        except ClientError as e:
+            logger.error(f"Error uploading PDF for book {book_id}: {e}")
+            raise e
 
     def upload_text_file(
         self,
@@ -92,6 +117,16 @@ class S3Client:
         except ClientError as e:
             raise e
 
+    def object_exists(self, key: str) -> bool:
+        try:
+            self.client.head_object(Bucket=self.bucket_name, Key=key)
+            return True
+        except ClientError as e:
+            error_code = e.response.get("Error", {}).get("Code")
+            if error_code in {"404", "NoSuchKey", "NotFound"}:
+                return False
+            raise
+
     def list_book_images(
         self, bucket_name: str, book_id: int, prefix: str
     ) -> list[str]:
@@ -107,8 +142,17 @@ class S3Client:
         try:
             response = self.client.get_object(Bucket=self.bucket_name, Key=key)
             return response["Body"].read()
-        except Exception:
-            return None
+        except ClientError as e:
+            error_code = e.response.get("Error", {}).get("Code")
+            if error_code in {"NoSuchKey", "404", "NotFound"}:
+                logger.warning(
+                    f"Object not found during download: {key} in bucket {self.bucket_name}"
+                )
+                return None
+            logger.error(
+                f"Failed to download object {key} from bucket {self.bucket_name}: {e}"
+            )
+            raise
 
     def download_image(self, key: str) -> Optional[Image.Image]:
         img_bytes = self.download_file(key)
@@ -126,7 +170,7 @@ class S3Client:
             return None
 
     def delete_book_image(self, book_id: int, image_id: str):
-        image_types = ["raw", "processed", "thumbnails"]
+        image_types = ["raw", "processed", "thumbnails", "fiducial"]
         for image_type in image_types:
             object_name = f"{book_id}/{image_type}/{image_id}.jpg"
             try:
@@ -136,6 +180,35 @@ class S3Client:
                     f"Error deleting image {object_name} from bucket {self.bucket_name}: {e}"
                 )
                 raise e
+
+    def move_book_image(
+        self,
+        book_id: int,
+        image_id: str,
+        source_prefix: str,
+        destination_prefix: str,
+    ):
+        source_key = f"{book_id}/{source_prefix}/{image_id}.jpg"
+        destination_key = f"{book_id}/{destination_prefix}/{image_id}.jpg"
+        copy_source = {"Bucket": self.bucket_name, "Key": source_key}
+        try:
+            self.client.copy_object(
+                Bucket=self.bucket_name,
+                CopySource=copy_source,
+                Key=destination_key,
+                ContentType="image/jpeg",
+                MetadataDirective="REPLACE",
+            )
+            self.client.delete_object(Bucket=self.bucket_name, Key=source_key)
+        except ClientError as e:
+            logger.error(
+                "Error moving image %s -> %s in bucket %s: %s",
+                source_key,
+                destination_key,
+                self.bucket_name,
+                e,
+            )
+            raise e
 
     def delete_book_images(self, book_id: int):
         prefix = f"{book_id}/"

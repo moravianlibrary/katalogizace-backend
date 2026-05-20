@@ -14,7 +14,7 @@ postgresql:
   secretName: postgresql-cluster-app
 
 s3:
-  endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
+  internal_endpoint: "http://seaweedfs-s3.katalogizace.svc.cluster.local:8333"
   secretName: s3-api-creds
   imagesBucketName: images
 
@@ -24,7 +24,7 @@ hatchet:
   host: "hatchet-engine.katalogizace.svc.cluster.local:7070"
 
 llm:
-  model: "google/gemini-3.1-flash-lite-preview"
+  model: "google/gemini-3-flash-preview"
 
 udpipe:
   serviceUrl: "http://udpipe2.katalogizace.svc.cluster.local:8001"

@@ -1,4 +1,4 @@
-from app.workflows.tasks.query_catalogues import query_DNB
+from app.catalogue import query_SRU
 
 
 class _FakeResponse:
@@ -46,16 +46,16 @@ def test_search_for_existing_records_dnb_sets_http_timeout(monkeypatch) -> None:
         captured_timeout = timeout
         return _FakeResponse(_valid_response_xml())
 
-    monkeypatch.setattr(query_DNB.requests, "get", fake_get)
+    monkeypatch.setattr(query_SRU.requests, "get", fake_get)
     monkeypatch.setattr(
-        query_DNB,
+        query_SRU,
         "convert_MARCxml_to_existing_record_model",
         lambda record, source, namespaces: {"source": source},
     )
 
-    records = query_DNB.search_for_existing_records_DNB(query_str='dc.title="X*"')
+    records = query_SRU.search_for_existing_records_SRU(query_str='dc.title="X*"')
 
-    assert captured_timeout == query_DNB.DNB_HTTP_TIMEOUT_SECONDS
+    assert captured_timeout == query_SRU.DNB_HTTP_TIMEOUT_SECONDS
     assert records == [{"source": "DNB"}]
 
 
@@ -67,16 +67,16 @@ def test_search_for_existing_records_all_dnb_sets_http_timeout(monkeypatch) -> N
         captured_timeout = timeout
         return _FakeResponse(_valid_response_xml())
 
-    monkeypatch.setattr(query_DNB.requests, "get", fake_get)
+    monkeypatch.setattr(query_SRU.requests, "get", fake_get)
     monkeypatch.setattr(
-        query_DNB,
-        "search_for_existing_records_DNB",
-        lambda query_str, base_url, source, maximum_records: [],
+        query_SRU,
+        "search_for_existing_records_SRU",
+        lambda query_str, base_url, source, maximum_records, version, record_schema: [],
     )
 
-    records = query_DNB.search_for_existing_records_all_DNB(title="Kniha")
+    records = query_SRU.search_for_existing_records_all_SRU(title="Kniha")
 
-    assert captured_timeout == query_DNB.DNB_HTTP_TIMEOUT_SECONDS
+    assert captured_timeout == query_SRU.DNB_HTTP_TIMEOUT_SECONDS
     assert records == []
 
 
@@ -88,20 +88,20 @@ def test_search_for_existing_records_paginated_sets_http_timeout(monkeypatch) ->
         captured_timeout = timeout
         return _FakeResponse(_valid_response_xml())
 
-    monkeypatch.setattr(query_DNB.requests, "get", fake_get)
+    monkeypatch.setattr(query_SRU.requests, "get", fake_get)
     monkeypatch.setattr(
-        query_DNB,
+        query_SRU,
         "convert_MARCxml_to_existing_record_model",
         lambda record, source, namespaces: {"source": source},
     )
 
-    records, query_str, total = query_DNB.search_for_existing_records_DNB_paginated(
+    records, query_str, total = query_SRU.search_for_existing_records_SRU_paginated(
         title="Kniha",
         page=1,
         limit=10,
     )
 
-    assert captured_timeout == query_DNB.DNB_HTTP_TIMEOUT_SECONDS
+    assert captured_timeout == query_SRU.DNB_HTTP_TIMEOUT_SECONDS
     assert query_str
     assert total == 1
     assert records == [{"source": "DNB"}]
@@ -111,17 +111,17 @@ def test_search_for_existing_records_dnb_rejects_unsafe_xml(monkeypatch) -> None
     def fake_get(url, params, timeout):
         return _FakeResponse(_unsafe_xml())
 
-    monkeypatch.setattr(query_DNB.requests, "get", fake_get)
+    monkeypatch.setattr(query_SRU.requests, "get", fake_get)
 
     def fail_if_called(record, source, namespaces):
         raise AssertionError("Converter should not be called for unsafe XML")
 
     monkeypatch.setattr(
-        query_DNB,
+        query_SRU,
         "convert_MARCxml_to_existing_record_model",
         fail_if_called,
     )
 
-    records = query_DNB.search_for_existing_records_DNB(query_str='dc.title="X*"')
+    records = query_SRU.search_for_existing_records_SRU(query_str='dc.title="X*"')
 
     assert records == []

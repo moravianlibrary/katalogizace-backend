@@ -29,6 +29,14 @@ class CommonSettings(BaseSettings):
     s3_bucket_name: str = Field(default="images", validation_alias="S3_BUCKET_NAME")
 
     webapp_url_cors: str = Field(default="*", validation_alias="WEBAPP_URL_CORS")
+    max_image_upload_bytes: int = Field(
+        default=25 * 1024 * 1024,
+        validation_alias="MAX_IMAGE_UPLOAD_BYTES",
+    )
+    max_image_pixels: int = Field(
+        default=80_000_000,
+        validation_alias="MAX_IMAGE_PIXELS",
+    )
 
     @field_validator("database_uri", mode="before")
     @classmethod
@@ -66,8 +74,14 @@ class WorkflowSettings(BaseSettings):
         default="http://localhost:1234/v1", validation_alias="API_BASE_URL"
     )
     api_key: str = Field(default="lm-studio", validation_alias="API_KEY")
-    anakon_access_key: str | None = Field(
-        default=None, validation_alias="ANAKON_ACCESS_KEY"
+    anakon_elastic_username: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_USERNAME"
+    )
+    anakon_elastic_password: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_PASSWORD"
+    )
+    anakon_elastic_url: str | None = Field(
+        default=None, validation_alias="ANAKON_ELASTIC_URL"
     )
 
 

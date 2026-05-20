@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
 from typing import Any, Optional, TYPE_CHECKING
 import pytz
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
 from app.schemas.workflow.provenance import Step
 from app.schemas.MARC.records import ExistingMARCRecord
 from app.schemas.workflow.image import BookImage
@@ -46,7 +46,7 @@ class BookRecordInfo(BaseModel):
         images = [
             BookImage(
                 image_id=img.id,
-                page_type=img.page_type,
+                page_categories=img.page_categories,
             )
             for img in (book.images or [])
         ]
@@ -81,7 +81,7 @@ class BookRecord(BookRecordInfo):
         images = [
             BookImage(
                 image_id=img.id,
-                page_type=img.page_type,
+                page_categories=img.page_categories,
             )
             for img in (book.images or [])
         ]

@@ -1,6 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal, Optional
-from enum import Enum
+from pydantic import BaseModel, Field
+
+from app.domain.enums.image import ImageCategory
 
 
 # all_categories = [
@@ -46,48 +46,19 @@ from enum import Enum
 #     "NormalPage",
 # ]
 
-LLMAssignedCategories = Literal[
-    "TitlePage",
-    "TableOfContents",
-    "FrontCover",
-    "BackCover",
-    "Impressum",
-    "EndPage",
-    "Unknown",
-]
-PageTypeCategories = Literal[
-    "TitlePage",
-    "TableOfContents",
-    "FrontCover",
-    "BackCover",
-    "Impressum",
-    "EndPage",
-    "Fiducial",
-    "Unknown",
-]
-
-
-class PageType(str, Enum):
-    TITLE_PAGE = "TitlePage"
-    TABLE_OF_CONTENTS = "TableOfContents"
-    FRONT_COVER = "FrontCover"
-    BACK_COVER = "BackCover"
-    IMPRESSUM = "Impressum"
-    END_PAGE = "EndPage"
-    FIDUCIAL = "Fiducial"
-    UNKNOWN = "Unknown"
-
 
 class BookImagesClassificationLLMList(BaseModel):
     # does not include fiducial because it is assigned separately
-    image_classification: list[LLMAssignedCategories] = Field(
+    image_classification: list[list[ImageCategory]] = Field(
         ...,
         description="List of identified image types in order of input.",
     )
 
 
+
+
 class BookImagesClassificationList(BaseModel):
-    image_classification: list[PageTypeCategories] = Field(
+    image_classification: list[list[ImageCategory]] = Field(
         ...,
         description="List of identified image types in order of input.",
     )
@@ -95,6 +66,4 @@ class BookImagesClassificationList(BaseModel):
 
 class BookImage(BaseModel):
     image_id: int
-    page_type: Optional[PageType] = None
-
-    model_config = ConfigDict(use_enum_values=True)
+    page_categories: list[ImageCategory] = Field(default_factory=list)

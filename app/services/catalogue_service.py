@@ -14,29 +14,31 @@ from fastapi import HTTPException, status
 from PyZ3950.zoom import Connection
 
 from app.schemas.MARC.records import ExistingMARCRecord
-from app.workflows.tasks.query_catalogues.query_AUT import (
+from app.catalogue.query_AUT import (
     filter_people_records_100_a,
     search_aut_by_id,
     search_for_person_AUT_paginated,
 )
-from app.workflows.tasks.query_catalogues.query_DNB import (
-    search_for_existing_records_DNB_paginated,
+from app.catalogue.query_SRU import (
+    search_for_existing_records_SRU_paginated,
 )
-from app.workflows.tasks.query_catalogues.query_LOC import (
+from app.catalogue.query_LOC import (
     search_for_existing_records_LOC_paginated,
 )
-from app.workflows.tasks.query_catalogues.query_NKC import (
-    search_NKC_by_record_id,
+from app.catalogue.query_NKC import (
     search_for_existing_records_NKC_paginated,
 )
-from app.workflows.tasks.query_catalogues.query_SKC import (
-    search_SKC_by_SYS,
-    search_for_existing_records_SKC_paginated,
+from app.catalogue.query_aleph_common import (
+    search_by_record_id,
 )
-from app.workflows.tasks.query_catalogues.query_SUDOC import (
+from app.catalogue.query_records_caslin import (
+    search_by_SYS,
+    search_for_existing_records_paginated,
+)
+from app.catalogue.query_SUDOC import (
     search_for_existing_records_SUDOC_paginated,
 )
-from app.workflows.tasks.query_catalogues.query_anakon import (
+from app.catalogue.query_anakon import (
     AnakonRequestError,
     anakon_search_autocomplete,
     anakon_search_dictionary_autocomplete,
@@ -47,18 +49,70 @@ from app.workflows.tasks.query_catalogues.query_anakon import (
 logger = logging.getLogger(__name__)
 
 SearchResult: TypeAlias = tuple[list[ExistingMARCRecord], str, int]
+SearchFn: TypeAlias = Callable[..., SearchResult]
+RecordLookupFn: TypeAlias = Callable[[Connection, str, str], ExistingMARCRecord | None]
 
 
 class BibliographicProvider(str, Enum):
-    SKC = "skc"
-    NKC = "nkc"
-    LOC = "loc"
-    DNB = "dnb"
-    SUDOC = "sudoc"
+    SKC = "SKC"
+    NKC = "NKC"
+    LOC = "LOC"
+    DNB = "DNB"
+    SUDOC = "SUDOC"
+    MZK01 = "MZK01"
+    MZK03 = "MZK03"
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            normalized_value = value.upper()
+            for member in cls:
+                if member.value == normalized_value:
+                    return member
+        return None
 
 
 class AuthorityProvider(str, Enum):
-    AUT = "aut"
+    AUT = "AUT"
+
+    @classmethod
+    def _missing_(cls, value):
+        if isinstance(value, str):
+            normalized_value = value.upper()
+            for member in cls:
+                if member.value == normalized_value:
+                    return member
+        return None
+
+
+_BIBLIOGRAPHIC_SEARCH_HANDLERS: dict[
+    BibliographicProvider, tuple[str, SearchFn, bool]
+] = {
+    BibliographicProvider.SKC: ("SKC", search_for_existing_records_paginated, True),
+    BibliographicProvider.MZK01: ("MZK01", search_for_existing_records_paginated, True),
+    BibliographicProvider.MZK03: ("MZK03", search_for_existing_records_paginated, True),
+    BibliographicProvider.NKC: ("NKC", search_for_existing_records_NKC_paginated, True),
+    BibliographicProvider.LOC: ("LOC", search_for_existing_records_LOC_paginated, True),
+    BibliographicProvider.DNB: (
+        "DNB",
+        search_for_existing_records_SRU_paginated,
+        False,  # DNB does not use z39.50 but SRU
+    ),
+    BibliographicProvider.SUDOC: (
+        "SUDOC",
+        search_for_existing_records_SUDOC_paginated,
+        True,
+    ),
+}
+
+_BIBLIOGRAPHIC_RECORD_LOOKUP_HANDLERS: dict[
+    BibliographicProvider, tuple[str, RecordLookupFn, str]
+] = {
+    BibliographicProvider.SKC: ("SKC", search_by_SYS, "SYS"),
+    BibliographicProvider.NKC: ("NKC", search_by_record_id, "ID"),
+    BibliographicProvider.MZK01: ("MZK01", search_by_record_id, "ID"),
+    BibliographicProvider.MZK03: ("MZK03", search_by_SYS, "SYS"),
+}
 
 
 class CatalogueService:
@@ -66,6 +120,7 @@ class CatalogueService:
         try:
             result = anakon_search_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
 
         return result
@@ -76,6 +131,7 @@ class CatalogueService:
         try:
             result = anakon_search_dictionary_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
         return result
 
@@ -85,6 +141,7 @@ class CatalogueService:
         try:
             result = anakon_search_person_autocomplete(context)
         except AnakonRequestError as e:
+            logger.error(f"Anakon dictionary autocomplete request failed: {e}")
             self._raise_http_upstream_error(e)
         return result
 
@@ -96,69 +153,25 @@ class CatalogueService:
         year: int | None,
         page: int,
         limit: int,
-        skc_connection: Connection | None = None,
-        nkc_connection: Connection | None = None,
-        loc_connection: Connection | None = None,
-        sudoc_connection: Connection | None = None,
+        connection: Connection | None = None,
     ) -> dict:
-        if provider == BibliographicProvider.SKC:
-            return self._search_records_paginated(
-                source="SKC",
-                search_fn=search_for_existing_records_SKC_paginated,
-                title=title,
-                authors=authors,
-                year=year,
-                page=page,
-                limit=limit,
-                fn_args=(self._require_connection(skc_connection, "SKC"),),
+        handler = _BIBLIOGRAPHIC_SEARCH_HANDLERS.get(provider)
+        if handler is not None:
+            source, search_fn, requires_connection = handler
+            fn_args = (
+                (self._require_connection(connection, source),)
+                if requires_connection
+                else ()
             )
-
-        if provider == BibliographicProvider.NKC:
             return self._search_records_paginated(
-                source="NKC",
-                search_fn=search_for_existing_records_NKC_paginated,
+                source=source,
+                search_fn=search_fn,
                 title=title,
                 authors=authors,
                 year=year,
                 page=page,
                 limit=limit,
-                fn_args=(self._require_connection(nkc_connection, "NKC"),),
-            )
-
-        if provider == BibliographicProvider.LOC:
-            return self._search_records_paginated(
-                source="LOC",
-                search_fn=search_for_existing_records_LOC_paginated,
-                title=title,
-                authors=authors,
-                year=year,
-                page=page,
-                limit=limit,
-                fn_args=(self._require_connection(loc_connection, "LOC"),),
-            )
-
-        if provider == BibliographicProvider.DNB:
-            return self._search_records_paginated(
-                source="DNB",
-                search_fn=search_for_existing_records_DNB_paginated,
-                title=title,
-                authors=authors,
-                year=year,
-                page=page,
-                limit=limit,
-                fn_args=(),
-            )
-
-        if provider == BibliographicProvider.SUDOC:
-            return self._search_records_paginated(
-                source="SUDOC",
-                search_fn=search_for_existing_records_SUDOC_paginated,
-                title=title,
-                authors=authors,
-                year=year,
-                page=page,
-                limit=limit,
-                fn_args=(self._require_connection(sudoc_connection, "SUDOC"),),
+                fn_args=fn_args,
             )
 
         raise HTTPException(
@@ -170,30 +183,21 @@ class CatalogueService:
         self,
         provider: BibliographicProvider,
         record_id: str,
-        skc_connection: Connection | None = None,
-        nkc_connection: Connection | None = None,
+        connection: Connection | None = None,
     ) -> dict:
-        if provider == BibliographicProvider.SKC:
-            record = search_SKC_by_SYS(
-                self._require_connection(skc_connection, "SKC"), record_id
+        handler = _BIBLIOGRAPHIC_RECORD_LOOKUP_HANDLERS.get(provider)
+        if handler is not None:
+            source, lookup_fn, record_id_label = handler
+            record = lookup_fn(
+                self._require_connection(connection, source), record_id, source
             )
             return {
                 "record": self._require_record(
                     record=record,
-                    detail=f"SKC record with SYS '{record_id}' not found",
-                    log_message=f"SKC record with SYS '{record_id}' not found",
-                )
-            }
-
-        if provider == BibliographicProvider.NKC:
-            record = search_NKC_by_record_id(
-                self._require_connection(nkc_connection, "NKC"), record_id
-            )
-            return {
-                "record": self._require_record(
-                    record=record,
-                    detail=f"NKC record with ID '{record_id}' not found",
-                    log_message=f"NKC record with ID '{record_id}' not found",
+                    detail=f"{source} record with {record_id_label} '{record_id}' not found",
+                    log_message=(
+                        f"{source} record with {record_id_label} '{record_id}' not found"
+                    ),
                 )
             }
 
@@ -201,7 +205,7 @@ class CatalogueService:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Provider '{provider.value}' does not support record lookup by ID. "
-                "Supported providers: skc, nkc"
+                "Supported providers: SKC, NKC, MZK01, MZK03"
             ),
         )
 
@@ -240,8 +244,13 @@ class CatalogueService:
         self,
         provider: AuthorityProvider,
         record_id: str,
-        aut_connection: Connection,
+        aut_connection: Connection | None,
     ) -> dict:
+        if aut_connection is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Connection could not be made.",
+            )
         if provider != AuthorityProvider.AUT:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -325,6 +334,7 @@ class CatalogueService:
             title=title,
             authors=authors,
             year=year,
+            source=source,
             page=page,
             limit=limit,
         )
@@ -399,7 +409,10 @@ class CatalogueService:
         }
 
     def _raise_http_upstream_error(self, error: AnakonRequestError) -> None:
+        # if elastic returns an error, it means something went wrong on their side or with the request (e.g. timeout).
+        # e.g. it might raise 401 when the keys are rotated or 500 when their service is down.
+        # in any case, we want to log the error and return a 502 Bad Gateway to the client, since it's an error in the upstream service.
         raise HTTPException(
-            status_code=error.status_code,
+            status_code=status.HTTP_502_BAD_GATEWAY,
             detail=error.detail,
         ) from error

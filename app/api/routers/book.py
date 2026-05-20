@@ -1,3 +1,4 @@
+from app.domain.enums.sort import TimestampSortField, SortOrder
 import logging
 from fastapi import (
     APIRouter,
@@ -5,17 +6,19 @@ from fastapi import (
     Query,
     Depends,
     Request,
+    HTTPException,
     status,
     UploadFile,
 )
-from typing import Optional, Annotated
-from app.schemas.user.user import UserInfo, UserPermission
+from typing import Annotated
+from app.schemas.user.user import UserInfo
 from app.api.authz import (
     require_batch_permissions,
     _default_batch_id_provider,
     batch_id_from_book_id,
 )
-from app.schemas.workflow.state import ProcessState, RecordState
+from app.domain.enums.workflow import ProcessState, RecordState
+from app.domain.enums.user import UserPermission
 from app.core.dependencies import get_db
 from app.api.auth_operations import get_current_user
 from app.schemas.MARC.records import ExistingMARCRecord
@@ -27,7 +30,7 @@ from app.schemas.api.responses import (
     BookStatusResponse,
     BookUploadResponse,
     CandidateProvenanceResponse,
-    BookResultResponse,
+    BookResultResponse, BookImageUrlResponse, PresignedPostUploadResponse,
 )
 from app.services.batch_service import BatchService
 from app.services.book_service import BookService
@@ -37,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
+MAX_IMAGES_PER_UPLOAD_REQUEST = 10
 
 
 @router.get(
@@ -58,11 +62,14 @@ async def list_books(
     batch_id: Annotated[int, Query(description="Filter by batch ID")],
     page: Annotated[int, Query(ge=1, description="Page number")] = 1,
     page_size: Annotated[int, Query(ge=1, le=100, description="Items per page")] = 20,
+    sort_by: Annotated[TimestampSortField, Query(description="The field to sort_by")] = TimestampSortField.CREATED_AT,
+    sort_order: Annotated[SortOrder, Query(description="The order of sorting (asc / desc)")] = SortOrder.DESC,
+    search_query: Annotated[str | None, Query(description="Optional search for title / authors")] = None,
     process_state: Annotated[
-        Optional[ProcessState], Query(description="Filter by task state")
+        ProcessState | None, Query(description="Filter by task state")
     ] = None,
     record_state: Annotated[
-        Optional[RecordState], Query(description="Filter by record state")
+        RecordState | None, Query(description="Filter by record state")
     ] = None,
 ):
     """
@@ -81,8 +88,10 @@ async def list_books(
         process_state=process_state,
         record_state=record_state,
         batch_id=batch_id,
+        search_query=search_query,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
-
     return PaginatedBooksResponse(
         books=books,
         total=total,
@@ -150,6 +159,28 @@ async def upload_book_image(
     return await book_service.upload_book_image(book_id, image_file, image_service, db)
 
 
+@router.post(
+    "/{book_id}/image/presign-upload",
+    response_model=PresignedPostUploadResponse,
+    dependencies=[
+        Depends(
+            require_batch_permissions(
+                [UserPermission.WRITE], batch_id_provider=batch_id_from_book_id
+            )
+        )
+    ],
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_book_image_presigned(
+    request: Request,
+    current_user: Annotated[UserInfo, Depends(get_current_user)],
+    book_id: Annotated[int, Path(description="The ID of the book")],
+    book_service: Annotated[BookService, Depends(BookService)],
+    image_service: Annotated[ImageService, Depends(ImageService)],
+    db=Depends(get_db),
+):
+    return await book_service.upload_book_image_presigned(book_id, image_service, db)
+
 @router.delete(
     "/{book_id}/{image_id}",
     response_model=BookImageDeleteResponse,
@@ -198,11 +229,12 @@ async def start_book_workflow(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_service: Annotated[BookService, Depends(BookService)],
     book_id: Annotated[int, Path(description="The ID of the book")],
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = True,
 ):
     """
     Start the digitization workflow for an existing book record.
     """
-    return await book_service.start_book_workflow(book_id)
+    return await book_service.start_book_workflow(book_id, crop=crop)
 
 
 @router.post(
@@ -227,7 +259,16 @@ async def upload_book_images(
     image_files: list[UploadFile],
     batch_id: Annotated[int, Query(description="Batch ID")],
     db: Annotated[AsyncSession, Depends(get_db)],
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = True,
 ):
+    if len(image_files) > MAX_IMAGES_PER_UPLOAD_REQUEST:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"A maximum of {MAX_IMAGES_PER_UPLOAD_REQUEST} images is allowed per request"
+            ),
+        )
+
     book_id: int | None = None
     uploaded_image_ids: list[int] = []
 
@@ -259,7 +300,7 @@ async def upload_book_images(
                     )
         raise
 
-    return await book_service.start_book_workflow(book_id)
+    return await book_service.start_book_workflow(book_id, crop=crop)
 
 
 @router.get(
@@ -357,6 +398,7 @@ async def rerun_book_workflow(
     current_user: Annotated[UserInfo, Depends(get_current_user)],
     book_id: Annotated[int, Path(description="The ID of the book")],
     book_service: Annotated[BookService, Depends(BookService)],
+    crop: Annotated[bool, Query(description="Whether to crop images during workflow preprocessing")] = False,
 ):
     """
     Rerun the digitization workflow for a previously uploaded book.
@@ -366,7 +408,7 @@ async def rerun_book_workflow(
     Returns:
         BookUploadResponse with updated book information
     """
-    return await book_service.rerun_book_workflow(book_id)
+    return await book_service.rerun_book_workflow(book_id, crop=crop)
 
 
 @router.get(
@@ -458,7 +500,6 @@ async def get_book_image(
     """
     return await book_service.get_book_image(book_id, image_id, thumbnail)
 
-
 @router.get(
     "/{book_id}/images/{image_id}/url",
     dependencies=[
@@ -477,7 +518,7 @@ async def get_book_image_url(
     book_id: Annotated[int, Path(description="The ID of the book")],
     image_id: Annotated[int, Path(description="The ID of the image file")],
     thumbnail: Annotated[bool, Query(description="Whether to fetch thumbnail")] = False,
-) -> str:
+) -> BookImageUrlResponse:
     """
     Stream a specific image directly through the API.
 

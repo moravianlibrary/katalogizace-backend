@@ -9,41 +9,28 @@ from sqlalchemy import select
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+from app.domain.enums import UserPermission
+
 from app.models.user import Permission
-from app.models.user import Role
 from app.core.database.db import AsyncSessionLocal
 
 
 async def seed_roles_permissions():
-    roles_to_seed = ["admin", "user"]
-    permissions_to_seed = ["read", "write", "delete", "save"]
+    permissions_to_seed = [permission.value for permission in UserPermission]
+
     async with AsyncSessionLocal() as session:
-        existing_roles = await session.execute(
-            select(Role).where(Role.name.in_(roles_to_seed))
-        )
         existing_permissions = await session.execute(
             select(Permission).where(Permission.name.in_(permissions_to_seed))
         )
-        existing_role_names = {role.name for role in existing_roles.scalars()}
-        existing_permission_names = {
-            perm.name for perm in existing_permissions.scalars()
-        }
-        if existing_role_names == set(
-            roles_to_seed
-        ) and existing_permission_names == set(permissions_to_seed):
-            print("Roles and permissions are already seeded, exiting!")
-            return
-        role_objects = []
-        for role in roles_to_seed:
-            role_obj = Role(name=role)
-            session.add(role_obj)
-            role_objects.append(role_obj)
+        existing_permission_names = {perm.name for perm in existing_permissions.scalars()}
 
-        permission_objects = []
+        if existing_permission_names == set(permissions_to_seed):
+            print("Permissions are already seeded, exiting!")
+            return
+
         for permission in permissions_to_seed:
-            perm_obj = Permission(name=permission)
-            session.add(perm_obj)
-            permission_objects.append(perm_obj)
+            if permission not in existing_permission_names:
+                session.add(Permission(name=permission))
 
         await session.commit()
 

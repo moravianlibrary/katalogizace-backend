@@ -1,5 +1,6 @@
 from hatchet_sdk import Hatchet
-from app.workflows.workflow import digitization_workflow
+from app.workflows.books.book_workflow import book_workflow
+from app.workflows.articles.article_workflow import article_workflow
 from app.logs import setup_logging
 from app.core.settings import get_worker_settings
 
@@ -12,7 +13,7 @@ hatchet.config.host_port = worker_settings.hatchet_client_host
 
 
 def main() -> None:
-    worker = hatchet.worker("test-worker", workflows=[digitization_workflow])
+    worker = hatchet.worker("test-worker", workflows=[book_workflow, article_workflow])
     worker.start()
 
 
